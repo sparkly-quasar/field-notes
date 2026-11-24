@@ -103,9 +103,16 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: ./src-tauri -> target
+          # Restores what warm-cache.yml saves on main. A tag run can only
+          # restore caches from its own tag or main, so it never saves: a cache
+          # saved under a tag can't be reached by the next release.
+          shared-key: tauri-release
+          save-if: false
 
       - name: Set up Go
         # For the bundled Tailscale helper (tailnet/), which Tauri ships as a sidecar.
+        # Its cache is keyed on the Go version and go.sum, so it restores what
+        # warm-cache.yml saved on main.
         uses: actions/setup-go@v5
         with:
           go-version-file: tailnet/go.mod
