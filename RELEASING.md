@@ -66,6 +66,12 @@ git push origin main vX.Y.Z
 
 - The `Release` workflow builds macOS (universal), Linux, and Windows in
   parallel (~15–25 min) and creates a **draft** release with all assets.
+- Its Rust and Go caches come from main, kept warm by **`warm-cache.yml`** (on
+  each push to main that touches Rust, Go or dependencies, and twice a week). A
+  tag build can only restore caches from its own tag or main, so it never saves
+  its own. The two workflows' matrices must match, or the cache won't; change
+  them together. Merging to main starts a warm run; it doesn't need to finish
+  before you tag, though a tag pushed after it finishes gets the freshest cache.
 - **The workflow never publishes.** A draft is invisible to the in-app updater.
   The release goes out to everyone at step 5, and only then. If you (or a script
   or agent on your machine) run steps 4 and 5 as soon as the build finishes, the
