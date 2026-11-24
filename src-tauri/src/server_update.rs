@@ -15,11 +15,15 @@
 //!   would lose its journal until someone walked to the desk: device access has to
 //!   start at launch (`serve_on_launch`), and an encrypted journal has to be able to
 //!   unlock itself (its password saved in the keychain).
-//! - **Never during an open session.** A restart mid-sit drops every device's
-//!   access at the worst moment. That goes for the owner's journal and for anyone
-//!   else's that's open, as long as one of their devices has been in touch lately
-//!   (`CONNECTED_WITHIN`). A session nobody has touched in hours was most likely
-//!   just never ended, and the owner can't end it for them.
+//! - **Your own open session doesn't stop you; anyone else's does.** The session
+//!   itself survives a restart (it's a row with no end time), and the phone that
+//!   pressed "Install" waits, reconnects and keeps what's logged in the meantime in
+//!   its outbox. So the person holding the phone may update mid-sit, told first
+//!   what happens (`live_note`). Someone else's open session still blocks it, as
+//!   long as one of their devices has been in touch lately (`CONNECTED_WITHIN`):
+//!   their access would drop mid-sit without their say. A session nobody has
+//!   touched in hours was most likely just never ended, and the owner can't end it
+//!   for them. For anyone but the owner, the owner's open session is someone else's.
 //! - **Other people's journals locking is the owner's call.** A journal kept
 //!   unlocked only in memory locks on restart. That's an inconvenience, not a
 //!   danger, so the phone names who it would affect and offers "Install anyway".
@@ -74,8 +78,11 @@ pub struct ServerUpdateStatus {
     /// the phone. `None` means it can.
     pub blocked: Option<String>,
     /// The phone may install anyway after saying so: what `blocked` describes only
-    /// locks other people's journals, and nobody is mid-session.
+    /// locks other people's journals, and nobody else is mid-session.
     pub can_override: bool,
+    /// The asker's own live trip report is open: what the restart does to it, for
+    /// the phone to say before installing. Doesn't block anything.
+    pub live_note: Option<String>,
     pub installing: bool,
     /// A check is running in the background; ask again in a few seconds.
     pub checking: bool,
@@ -135,13 +142,6 @@ pub(crate) fn blocked_reason(g: &Gates) -> Option<Blocked> {
     if g.encrypted && !g.remembered {
         return hard("The journal is encrypted and its password isn't saved on the computer, so it would stay locked after the restart. Install it at the computer.");
     }
-    if let Some(t) = &g.open_session {
-        if !g.by_owner {
-            return hard("Your live trip report is still open. End it first: the restart would cut off every device.");
-        }
-        let t = if t.is_empty() { "untitled" } else { t.as_str() };
-        return hard(format!("A live trip report (\"{t}\") is still open. End it first: the restart would cut off every device."));
-    }
     if g.others_live_session {
         return hard("Someone else on this server has a live trip report going. Wait until it's ended: the restart would cut them off.");
     }
@@ -161,8 +161,25 @@ pub(crate) fn blocked_reason(g: &Gates) -> Option<Blocked> {
     if g.others_stale_session {
         why.push("Someone else has a live trip report that was never ended, but nobody has used it in over two hours.".into());
     }
-    why.push("Nobody has a live trip report going right now.".into());
+    why.push(if g.open_session.is_some() {
+        "Nobody else has a live trip report going right now.".into()
+    } else {
+        "Nobody has a live trip report going right now.".into()
+    });
     Some(Blocked { why: why.join(" "), can_override: true })
+}
+
+/// What a restart does to the asker's own open session, said before installing.
+/// The owner sees its title; anyone else gets the same words without one, as in
+/// every other message here.
+pub(crate) fn live_note(g: &Gates) -> Option<String> {
+    let t = g.open_session.as_ref()?;
+    let named = if g.by_owner && !t.trim().is_empty() { format!(" (\"{}\")", t.trim()) } else { String::new() };
+    Some(format!(
+        "Your live trip report{named} stays open through the restart, with everything logged so far. \
+         While the computer restarts, doses and moments you log here are kept on this phone and sent \
+         once it's back; edits wait until then."
+    ))
 }
 
 /// The title of the session in `db` that hasn't been ended, if there is one.
@@ -279,12 +296,15 @@ pub fn status<R: Runtime>(app: &AppHandle<R>, asker: u32) -> ServerUpdateStatus 
     // Copy what we need and let go of the lock before gates(), which reads the
     // database: a slow query there shouldn't hold up the background check.
     let s = state.inner.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let blocked = if s.available.is_some() { blocked_reason(&gates(app, asker)) } else { None };
+    let g = s.available.is_some().then(|| gates(app, asker));
+    let blocked = g.as_ref().and_then(blocked_reason);
+    let note = g.as_ref().and_then(live_note);
     ServerUpdateStatus {
         current: app.package_info().version.to_string(),
         available: s.available.clone(),
         can_override: blocked.as_ref().is_some_and(|b| b.can_override),
         blocked: blocked.map(|b| b.why),
+        live_note: note,
         installing: s.installing,
         checking: s.checking,
         error: s.error.clone(),
@@ -374,8 +394,6 @@ mod tests {
         assert!(why(Gates { allowed: false, ..ready() }).0.contains("turned off"));
         assert!(why(Gates { serve_on_launch: false, ..ready() }).0.contains("lose access"));
         assert!(why(Gates { remembered: false, ..ready() }).0.contains("stay locked"));
-        let open = why(Gates { open_session: Some("Autumn sit".into()), ..ready() }).0;
-        assert!(open.contains("Autumn sit"), "{open}");
         assert!(why(Gates { others_live_session: true, ..ready() }).0.contains("trip report going"));
     }
 
@@ -396,13 +414,38 @@ mod tests {
     }
 
     #[test]
+    fn your_own_live_session_is_yours_to_restart_but_not_anyone_elses() {
+        // Your own open session: nothing blocks, and the phone is told what happens.
+        let mine = Gates { open_session: Some("Autumn sit".into()), ..ready() };
+        assert!(blocked_reason(&mine).is_none());
+        let n = live_note(&mine).unwrap();
+        assert!(n.contains("(\"Autumn sit\") stays open") && n.contains("sent once it's back"), "{n}");
+        assert!(live_note(&ready()).is_none());
+        // An untitled one isn't named.
+        let n = live_note(&Gates { open_session: Some(" ".into()), ..ready() }).unwrap();
+        assert!(n.starts_with("Your live trip report stays open"), "{n}");
+        // Someone else mid-sit still blocks it, yours open or not, with no override.
+        let both = Gates { open_session: Some("Autumn sit".into()), others_live_session: true, ..ready() };
+        let (w, can) = why(both);
+        assert!(!can && w.contains("Someone else"), "{w}");
+        // What the owner can wave through doesn't claim nobody's in a session.
+        let lock = Gates { open_session: Some("Autumn sit".into()), others_would_lock: vec!["Sam".into()], ..ready() };
+        let (w, can) = why(lock);
+        assert!(can && w.contains("Nobody else has a live trip report"), "{w}");
+        // The hard guards still win over your own session.
+        assert!(!why(Gates { open_session: Some("x".into()), serve_on_launch: false, ..ready() }).1);
+    }
+
+    #[test]
     fn someone_else_installs_only_when_nothing_is_left_to_the_owner() {
         let them = || Gates { by_owner: false, ..ready() };
         assert!(blocked_reason(&them()).is_none());
         assert!(why(Gates { allowed: false, ..them() }).0.contains("other people's phones"));
-        // Their own session, without the owner's titles.
-        let (w, can) = why(Gates { open_session: Some("Autumn sit".into()), ..them() });
-        assert!(!can && w.contains("Your live trip report") && !w.contains("Autumn"), "{w}");
+        // Their own session doesn't stop them either, and the note has no title.
+        let mine = Gates { open_session: Some("Autumn sit".into()), ..them() };
+        assert!(blocked_reason(&mine).is_none());
+        let n = live_note(&mine).unwrap();
+        assert!(n.contains("Your live trip report stays open") && !n.contains("Autumn"), "{n}");
         // What the owner could wave through is a hard stop for anyone else, and
         // doesn't say whose journal it is.
         let (w, can) = why(Gates { others_would_lock: vec!["Sam".into()], ..them() });

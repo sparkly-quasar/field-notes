@@ -195,6 +195,27 @@ turns it off, and the list stays in Settings either way.
 
 ---
 
+## Shipped in v0.35.4: updating mid-sit
+
+- **A phone may update the server during its own live trip report** (owner's
+  request, 2026-11-24). `server_update::blocked_reason` no longer blocks on the
+  asker's own open session: the session survives a restart, and the phone
+  waits, reconnects and keeps new entries in its outbox. `live_note` tells the
+  phone what happens, shown in the confirm step. Someone else's recently active
+  session still blocks, with no override; for anyone but the owner, the owner's
+  open session is someone else's. Needs the server on v0.35.4.
+- **The laptop says what an update restart does to a live trip report**
+  (`updateLiveNote`, Restart now / Not now, in the banner and Settings), and
+  reopens that report's live view once the app is back
+  (`fieldnotes.resumeLiveAfterUpdate`, used once). The live view covers the
+  banner, so it's keyed on the report going, not on the view being open; one
+  started over a day ago doesn't count.
+- **CI: release caches kept warm on main** (`warm-cache.yml`). Tag builds can
+  only restore caches from their own tag or main, so every release had compiled
+  from scratch; Release now restores main's and saves none.
+
+---
+
 ## Shipped in v0.35.3: the chart first
 
 - **Every trip report leads with its chart** (owner's request, 2026-11-24, for
