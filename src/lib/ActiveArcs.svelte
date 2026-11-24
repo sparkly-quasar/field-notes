@@ -216,20 +216,27 @@
 
     const lines = drawn.map((s) => {
       const lastNow = s.doses.filter((d) => d.at <= minute).at(-1);
-      const base = { s, color: colorFor(s), line: "", band: "", tail: "", preview: "", marker: null as null | { x: number; y: number; to: number } };
+      // `path` is every point of the line as drawn (solid and dotted tail), so a
+      // moment can be put on the line itself rather than on a second reckoning of it.
+      const base = { s, color: colorFor(s), line: "", band: "", tail: "", preview: "", path: [] as [number, number][], marker: null as null | { x: number; y: number; to: number } };
       const tick = s.doses.map((d) => ({ x: x(d.at), future: d.at > minute }));
       const hasFuture = s.doses.some((d) => d.at > minute);
       if (s.kind === "drinks") {
         if (hasFuture) base.preview = live(drinksTrack(s, t1, Infinity, step).map(([t, v]) => [x(t), y(heightFor(s, v))]));
         if (lastNow) {
           const clear = drinksClearAt(s, minute);
-          base.line = live(drinksTrack(s, clear ? Math.min(t1, clear) : t1, minute, step).map(([t, v]) => [x(t), y(heightFor(s, v))]));
+          const track: [number, number][] = drinksTrack(s, clear ? Math.min(t1, clear) : t1, minute, step).map(([t, v]) => [x(t), y(heightFor(s, v))]);
+          base.line = live(track);
+          base.path = track;
           const after = s.stages.after;
           if (clear && after) {
             const until = clear + ((after[0] + after[1]) / 2) * 3_600_000;
             const tail: [number, number][] = [];
             for (let t = clear; t <= Math.min(t1, until); t += step) tail.push([x(t), y(afterLift(t, clear, clear + 15 * 60_000, until))]);
-            if (tail.length > 1) base.tail = pts(tail);
+            if (tail.length > 1) {
+              base.tail = pts(tail);
+              base.path = [...track, ...tail];
+            }
           }
         }
       } else if (s.kind === "shape") {
@@ -273,6 +280,7 @@
           up = soft(up, s, taken);
           dn = soft(dn, s, taken);
           base.line = live(line);
+          base.path = softened;
           base.band = up.length ? pts(up) + "L" + dn.reverse().map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join("L") + "Z" : "";
           const rest = softened.slice(Math.max(0, solid - 1));
           if (tailUntil && rest.length > 1) base.tail = live(rest);
@@ -285,6 +293,8 @@
         const c = x(lastNow.at + s.stages.total![1] * 3_600_000);
         base.band = `M${a},${y(0)}L${a},${y(h)}L${c},${y(h)}L${c},${y(0)}Z`;
         base.line = `M${a},${y(0)}L${a},${y(h)}L${b},${y(h)}`;
+        // Flat across the block's top, out to the end of its band.
+        base.path = [[a, y(h)], [c, y(h)]];
       } else if (s.kind === "marker" && lastNow) {
         base.marker = { x: x(lastNow.at), y: y(0.5), to: x(Math.max(minute, lastNow.at + 1_800_000)) };
       }
@@ -295,18 +305,35 @@
     // the lines with a dose from that entry, the highest then, so a dose taken
     // later doesn't pull a moment down to nothing. Other recent entries' doses
     // are drawn too; with none from this entry, the first line.
-    const heightAt = (s: Series, t: number) => (s.kind === "marker" ? 0.5 : heightFor(s, amountAt(s, t, t)));
-    const lineFor = (mo: TimelineEvent, t: number) => {
-      const own = drawn.filter((s) => s.doses.some((d) => d.dose.experience_id === mo.experience_id));
-      return own.length ? own.reduce((a, b) => (heightAt(b, t) > heightAt(a, t) ? b : a)) : drawn[0];
+    // The height is read off the line as drawn (softened knees, the dotted
+    // after-effects tail, a block's flat top), not worked out again from the
+    // model: the two differ, and a dot beside its line reads as a mistake.
+    // Where nothing is drawn at that time (before the first dose, after the
+    // line ends), the line is resting on the baseline, so the dot is too.
+    const yOn = (l: (typeof lines)[number], t: number) => {
+      if (l.s.kind === "marker") return y(0.5);
+      const p = l.path;
+      const px = x(t);
+      if (!p.length) return y(heightFor(l.s, amountAt(l.s, t, t)));
+      if (px < p[0][0] || px > p[p.length - 1][0]) return y(0);
+      let i = 1;
+      while (i < p.length - 1 && p[i][0] < px) i++;
+      const [ax, ay] = p[i - 1];
+      const [bx, by] = p[i];
+      return bx === ax ? ay : ay + ((px - ax) / (bx - ax)) * (by - ay);
     };
-    const dots = drawn.length
+    const lineFor = (mo: TimelineEvent, t: number) => {
+      const own = lines.filter((l) => l.s.doses.some((d) => d.dose.experience_id === mo.experience_id));
+      // Highest on screen is the smallest y.
+      return own.length ? own.reduce((a, b) => (yOn(b, t) < yOn(a, t) ? b : a)) : lines[0];
+    };
+    const dots = lines.length
       ? moments
           .map((mo) => ({ t: Date.parse(mo.at), mo }))
           .filter(({ t }) => Number.isFinite(t) && t >= t0 && t <= t1)
           .map(({ t, mo }) => ({
             x: x(t),
-            y: y(heightAt(lineFor(mo, t), t)),
+            y: yOn(lineFor(mo, t), t),
             title: `${clock(t)} ${[mo.mood, mo.note].filter(Boolean).join(" · ")}`,
           }))
       : [];
