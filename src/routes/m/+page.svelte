@@ -2312,7 +2312,7 @@
         <section class="pane update-card" role="status">
           {#if srvUpdStage === "installing"}
             <p><strong>Installing v{srvUpdTarget} on the server…</strong></p>
-            <p class="muted">Field Notes on the computer will restart. This phone reconnects by itself.</p>
+            <p class="muted">Field Notes on the computer will restart. This phone reconnects by itself{session ? ", and your live trip report carries on" : ""}.</p>
           {:else if srvUpdStage === "restarting"}
             <p><strong>The server is restarting…</strong></p>
             <p class="muted">This usually takes a minute or two.</p>
@@ -2328,6 +2328,8 @@
               <p class="muted">
                 Field Notes on the computer will restart, and every paired device loses access for a minute or two.
               </p>
+              <!-- Your own live report doesn't stop an update: say what happens to it. -->
+              {#if srvUpd.live_note}<p>{srvUpd.live_note}</p>{/if}
               <div class="pair">
                 <button class="primary" onclick={installServerUpdate}>Install now</button>
                 <button onclick={() => (srvUpdStage = "idle")}>Cancel</button>
