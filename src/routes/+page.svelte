@@ -2809,7 +2809,8 @@
           </div>
           <span class="muted small">{fmtDate(selected.started_at)} · {fmtTime(selected.started_at)}{selected.ended_at ? " → " + fmtTime(selected.ended_at) : " · ongoing"}</span>
           {#if selected.sitting}
-            <p class="muted small sitting-note">You sat for someone in this one. Its doses are theirs: they aren't counted as yours in Stats, active doses or combination checks.</p>
+            <!-- Present tense while it's live: the sit is still going. -->
+            <p class="muted small sitting-note">{selected.ended_at ? "You sat for someone in this one." : "You're sitting for someone in this one."} Its doses are theirs: they aren't counted as yours in Stats, active doses or combination checks.</p>
           {/if}
 
           {#if !selected.ended_at}

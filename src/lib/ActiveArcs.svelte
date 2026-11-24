@@ -182,7 +182,14 @@
         [at + ((b.peak + b.off) / 2) * 3_600_000, (b.off - b.peak) * 3_600_000],
       ]);
       const dx = Math.max(0.5, list[1][0] - list[0][0]);
-      return list.map(([a], i) => {
+      // Doses taken from rest: nothing of this line counting just before them.
+      // The blur mustn't reach back past one, or a fast come-up (a vape, a
+      // smoke) is averaged into the baseline before it and the line starts in
+      // mid-air at the dose, or rises before anything was taken. So within
+      // three blurs of such a dose, the blur narrows to fit: the line leaves the
+      // baseline at the dose and rounds more as it goes.
+      const rests = doses.filter((at) => combined(s, at - 1, 0.5, at - 1) < 1e-9);
+      return list.map(([a, v], i) => {
         // Blend the nearby stages' lengths so the blur changes smoothly.
         const t = t0 + (a - m.l) / pxPerMs;
         let sw = 0, sl = 0;
@@ -191,8 +198,15 @@
           sw += w;
           sl += w * len;
         }
-        const sigMs = Math.min(25 * 60_000, Math.max(10 * 60_000, (0.3 * sl) / sw));
+        let sigMs = Math.min(25 * 60_000, Math.max(10 * 60_000, (0.3 * sl) / sw));
+        // Both ways: after such a dose, and before the next, so the baseline
+        // ahead of a later dose isn't lifted toward it either.
+        const rest = rests.filter((r) => r <= t).at(-1);
+        const next = rests.find((r) => r > t);
+        if (rest != null) sigMs = Math.min(sigMs, (t - rest) / 3);
+        if (next != null) sigMs = Math.min(sigMs, (next - t) / 3);
         const sig = (sigMs * pxPerMs) / dx;
+        if (sig < 0.2) return [a, v];
         const r = Math.ceil(sig * 3);
         let tw = 0, tv = 0;
         for (let j = -r; j <= r; j++) {
