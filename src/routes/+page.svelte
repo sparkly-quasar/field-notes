@@ -2812,6 +2812,13 @@
             <p class="muted small sitting-note">You sat for someone in this one. Its doses are theirs: they aren't counted as yours in Stats, active doses or combination checks.</p>
           {/if}
 
+          {#if selected.sitting && selected.ended_at && selected.doses.length}
+            <!-- A finished sit: the chart first, above the intention and write-up,
+                 as on the phone, so looking back starts with how it played out. -->
+            <h3>Arcs</h3>
+            <ActiveArcs doses={selected.doses} moments={selected.timeline} now={Date.parse(selected.ended_at)} past />
+          {/if}
+
           {#if editExp}
             <div class="edit-form">
               <label>Title<input bind:value={eTitle} /></label>
@@ -2847,8 +2854,9 @@
 
           {@render doseWarnings()}
 
-          {#if selected.ended_at && selected.doses.length}
-            <!-- How the doses likely played out, with the moments on top. -->
+          {#if selected.ended_at && !selected.sitting && selected.doses.length}
+            <!-- How the doses likely played out, with the moments on top. A
+                 finished sit has its chart at the top instead. -->
             <h3>Arcs</h3>
             <ActiveArcs doses={selected.doses} moments={selected.timeline} now={Date.parse(selected.ended_at)} past />
           {/if}
