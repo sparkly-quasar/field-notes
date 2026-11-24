@@ -2494,6 +2494,13 @@
           {/if}
 
           {#if e.kind === "session"}
+            {#if !e.ended_at && e.sitting && e.doses.length}
+              <!-- A live report you're sitting for: its chart lives here, theirs alone.
+                   First on the page, above a timeline that only grows through the
+                   sit, so it's what a sitter sees the moment they open it. -->
+              <h2 class="sec">Likely still active in them</h2>
+              <ActiveArcs doses={e.doses} moments={e.timeline} now={nowTick} />
+            {/if}
             <h2 class="sec">Timeline</h2>
             {@render timeline(e)}
             {#if e.ended_at && e.doses.length}
@@ -2501,10 +2508,6 @@
                    against expected, for looking back. -->
               <h2 class="sec">Arcs</h2>
               <ActiveArcs doses={e.doses} moments={e.timeline} now={Date.parse(e.ended_at)} past />
-            {:else if !e.ended_at && e.sitting && e.doses.length}
-              <!-- A live report you're sitting for: its chart lives here, theirs alone. -->
-              <h2 class="sec">Likely still active in them</h2>
-              <ActiveArcs doses={e.doses} moments={e.timeline} now={nowTick} />
             {/if}
           {/if}
 
