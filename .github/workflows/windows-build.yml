@@ -33,6 +33,11 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: ./src-tauri -> target
+          # The same cache as release.yml's Windows build, kept warm on main by
+          # warm-cache.yml. Saves only when run on main, so a run from a branch
+          # doesn't use up the repository's cache space.
+          shared-key: tauri-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up Go
         # For the bundled Tailscale helper (tailnet/), which Tauri ships as a sidecar.

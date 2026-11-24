@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+# Keep the release build's caches warm on main, so a release doesn't compile
+# every Rust crate and the Tailscale helper from scratch.
+#
+# Why this exists: GitHub lets a workflow run restore only caches saved on its
+# own ref or on the default branch. The Release workflow runs only on v* tags,
+# so each release saved its caches under its own tag, where no later release
+# can reach them, and every release started cold (v0.35.2: "No cache found" on
+# all three platforms). This builds the same thing as Release, on main, without
+# packaging or releasing, so main holds the caches every tag build restores.
+#
+# It must compile exactly what Release compiles, or the cache won't match: same
+# runners, Rust targets, sidecar targets and `tauri build` args, and the same
+# rust-cache shared-key. Change the matrix in both files together.
+name: Warm release caches
+
+on:
+  push:
+    branches: [main]
+    # Only what changes the compiled Rust or Go. A frontend-only change
+    # recompiles just the app crate, which the release does in a minute.
+    paths:
+      - "src-tauri/**"
+      - "tailnet/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/build-wasm.mjs"
+      - "scripts/build-tailnet.sh"
+      - ".github/workflows/warm-cache.yml"
+      - ".github/workflows/release.yml"
+  # GitHub evicts a cache nobody has used for 7 days. Releases can be further
+  # apart than that, so refresh twice a week; with nothing changed the cache key
+  # matches exactly, nothing new is saved, and only the app crate rebuilds.
+  schedule:
+    - cron: "17 9 * * 1,4"
+  workflow_dispatch:
+
+concurrency:
+  group: warm-cache
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+            rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin,wasm32-unknown-unknown"
+            sidecar-target: universal-apple-darwin
+          - platform: ubuntu-22.04
+            args: ""
+            rust-targets: "wasm32-unknown-unknown"
+            sidecar-target: x86_64-unknown-linux-gnu
+          - platform: windows-latest
+            args: ""
+            rust-targets: "wasm32-unknown-unknown"
+            sidecar-target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential curl wget file \
+            libxdo-dev libssl-dev \
+            libdbus-1-dev pkg-config \
+            libayatana-appindicator3-dev \
+            librsvg2-dev patchelf
+
+      - name: Install NASM (Windows)
+        # The vendored OpenSSL that backs SQLCipher assembles with NASM on MSVC.
+        if: matrix.platform == 'windows-latest'
+        uses: ilammy/setup-nasm@v1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+          # Shared with release.yml, so a tag build finds this cache.
+          shared-key: tauri-release
+          # Only main's caches are reachable from a tag; a run on any other
+          # branch (a manual test) builds but saves nothing.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Set up Go
+        # setup-go keys its cache on the Go version and go.sum, the same in
+        # release.yml, so a tag build restores what this saves.
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tailnet/go.mod
+          cache-dependency-path: tailnet/go.sum
+
+      - name: Build the bundled Tailscale helper
+        shell: bash
+        run: scripts/build-tailnet.sh ${{ matrix.sidecar-target }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Compile as a release would, without packaging
+        # Same `tauri build` as tauri-action runs in release.yml (release
+        # profile, same features and targets, the frontend and offline checker
+        # first), minus the installers, which aren't cached anyway.
+        shell: bash
+        env:
+          # Harmless without packaging; passed so `tauri build` never stops for
+          # the updater key it wants when it does package.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --no-bundle ${{ matrix.args }}
