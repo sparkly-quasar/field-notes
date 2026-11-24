@@ -11,6 +11,23 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.35.3
+
+- **The chart comes first.** Every trip report now opens with its chart at the
+  top: live or finished, yours or one you're sitting for, on the phone and the
+  laptop. On the phone it sits above the timeline; on the laptop, above the
+  intention, setting and write-up. Your own live report shows its chart when you
+  open it, too, not only on Today.
+- **Moments sit on their line.** A moment's dot on the chart could land beside
+  its line, most often during a come-up or as the peak starts to fall. Each dot
+  now sits on the line it belongs to.
+- **A fast come-up starts at the bottom.** For something that kicks in within
+  minutes, like vaped cannabis, the line started partway up the chart. It now
+  rises from the bottom at the time of the dose, and never before it.
+- **"You're sitting" while it's live.** A trip report you're sitting for said
+  "You sat for someone" even while the sit was still going. It now says "You're
+  sitting for someone" until it ends.
+
 ## v0.35.2
 
 - **Everyone on a server can choose their own name.** Until now only the
