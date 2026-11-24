@@ -2818,9 +2818,10 @@
                  one you're sitting for, only their doses. The chart has its own
                  heading and draws nothing once nothing's active. -->
             <ActiveArcs doses={arcDosesFor(selected, activeDoses)} moments={selected.timeline} now={minuteNow} />
-          {:else if selected.sitting && selected.doses.length}
-            <!-- A finished sit: the chart first, above the intention and write-up,
-                 as on the phone, so looking back starts with how it played out. -->
+          {:else if selected.doses.length}
+            <!-- A finished report: the chart first, above the intention and write-up,
+                 as on the phone, so looking back starts with how it played out,
+                 with the moments on top. -->
             <h3>Arcs</h3>
             <ActiveArcs doses={selected.doses} moments={selected.timeline} now={Date.parse(selected.ended_at)} past />
           {/if}
@@ -2859,13 +2860,6 @@
           {/if}
 
           {@render doseWarnings()}
-
-          {#if selected.ended_at && !selected.sitting && selected.doses.length}
-            <!-- How the doses likely played out, with the moments on top. A
-                 finished sit has its chart at the top instead. -->
-            <h3>Arcs</h3>
-            <ActiveArcs doses={selected.doses} moments={selected.timeline} now={Date.parse(selected.ended_at)} past />
-          {/if}
 
           <h3>Doses</h3>
           {#if selected.doses.length}
