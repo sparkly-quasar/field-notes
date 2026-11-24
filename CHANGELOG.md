@@ -11,6 +11,21 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.35.4
+
+- **Update from your phone during your own live trip report.** Installing an
+  update on the computer from a paired phone used to be refused while your
+  trip report was open. Now the phone says what happens and lets you go ahead:
+  the report stays open through the restart, and doses and moments you log
+  while the computer restarts are kept on the phone and sent once it's back.
+  Someone else's live trip report on the same server still holds it back, so
+  nobody is cut off mid-sit without a say. This takes effect once the computer
+  is on v0.35.4, so update it from the computer this once.
+- **Updating the laptop mid-sit.** Pressing Install with a live trip report
+  going now says what the restart does first, with Restart now or Not now.
+  When Field Notes comes back, it opens that report's live view again by
+  itself.
+
 ## v0.35.3
 
 - **The chart comes first.** Every trip report now opens with its chart at the

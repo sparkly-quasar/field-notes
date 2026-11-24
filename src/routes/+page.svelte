@@ -549,6 +549,21 @@
   let updateBusy = $state(false);
   let updateMsg = $state("");
   let updateDismissed = $state(false);
+  /** Install was pressed with a live trip report open: say what the restart does
+   *  to it, and ask once more, before restarting. */
+  let updateConfirm = $state(false);
+  /** The live trip report an update restart would interrupt: the one open on
+   *  screen, else the latest started still open. One started over a day ago is a
+   *  report nobody ended, not a sit in progress, so it doesn't count. */
+  const liveForUpdate = $derived.by(() => {
+    const recent = (e: { kind: string; ended_at: string | null; started_at: string }) =>
+      e.kind === "session" && !e.ended_at && Date.now() - Date.parse(e.started_at) < 24 * 3600_000;
+    if (selected && recent(selected)) return selected;
+    return experiences.filter(recent).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0] ?? null;
+  });
+  /** Set just before an update restart: the live trip report whose live view
+   *  opens again once the app is back. */
+  const RESUME_LIVE_KEY = "fieldnotes.resumeLiveAfterUpdate";
   // Re-check on a timer so a machine that stays open for days still learns about
   // a release without being restarted. Six hours is often enough to catch a
   // release the same day without hammering GitHub.
@@ -769,6 +784,13 @@
 
   async function installUpdate() {
     if (!update) return;
+    // With a live trip report going, say what happens to it first.
+    if (liveForUpdate && !updateConfirm) {
+      updateConfirm = true;
+      return;
+    }
+    updateConfirm = false;
+    const resume = liveForUpdate?.id ?? null;
     updateBusy = true;
     updateMsg = "Downloading…";
     try {
@@ -777,10 +799,37 @@
         if (e.event === "Finished") updateMsg = "Installing…";
       });
       updateMsg = "Restarting…";
+      try {
+        if (resume != null) localStorage.setItem(RESUME_LIVE_KEY, String(resume));
+      } catch {
+        // Not remembered: the report is still open, just not reopened on screen.
+      }
       await relaunch();
     } catch (e) {
+      try { localStorage.removeItem(RESUME_LIVE_KEY); } catch {}
       updateMsg = `Update failed: ${typeof e === "string" ? e : String(e)}`;
       updateBusy = false;
+    }
+  }
+
+  /** After an update restart that interrupted a live trip report, open its live
+   *  view again, as long as it's still open. Once only: the note is cleared
+   *  whether or not it's used. */
+  async function resumeLiveAfterUpdate() {
+    let id: number | null = null;
+    try {
+      const v = localStorage.getItem(RESUME_LIVE_KEY);
+      localStorage.removeItem(RESUME_LIVE_KEY);
+      id = v ? Number(v) : null;
+    } catch {
+      return;
+    }
+    if (!id || !experiences.some((e) => e.id === id && e.kind === "session" && !e.ended_at)) return;
+    try {
+      await openExperience(id);
+      startLiveSession();
+    } catch {
+      // Gone or unreachable: the journal shows as usual.
     }
   }
 
@@ -800,6 +849,7 @@
     acknowledged = true;
     await loadRemote();
     await Promise.all([loadJournal(), loadSubstances()]);
+    await resumeLiveAfterUpdate();
   }
 
   /** Which journal are we talking to? Must run before anything reads the journal —
@@ -2530,6 +2580,26 @@
   {/if}
 {/snippet}
 
+{#snippet updateLiveNote()}
+  <!-- What an update restart does to a live trip report, said before it happens.
+       Phones are only mentioned when this computer is the one they use. -->
+  {@const t = liveForUpdate?.title?.trim()}
+  <div class="update-live-note" role="status">
+    <p>
+      A live trip report{t ? ` ("${t}")` : ""} is going. It stays open through the restart, with
+      everything logged so far, and its live view opens again when Field Notes is back{db.encrypted ? " and unlocked" : ""}.
+      {#if !remote.connected}
+        Any phone using this computer loses it while it restarts: doses and moments logged in the
+        meantime are sent once it's back, and edits wait until then.
+      {/if}
+    </p>
+    <span class="row-actions">
+      <button class="primary small-btn" onclick={installUpdate}>Restart now</button>
+      <button class="ghost small-btn" onclick={() => (updateConfirm = false)}>Not now</button>
+    </span>
+  </div>
+{/snippet}
+
 {#snippet doseWarnings()}
   {#if lastWarnings.length}
     <RiskNotes warnings={lastWarnings} />
@@ -2665,13 +2735,14 @@
           <span>A new version <strong>v{update.version}</strong> of Field Notes is available.</span>
           {#if updateBusy}
             <span class="muted small">{updateMsg}</span>
-          {:else}
+          {:else if !updateConfirm}
             <span class="row-actions">
               <button class="primary small-btn" onclick={installUpdate}>Install &amp; restart</button>
               <button class="ghost small-btn" onclick={() => (updateDismissed = true)}>Later</button>
             </span>
           {/if}
         </div>
+        {#if updateConfirm && !updateBusy}{@render updateLiveNote()}{/if}
         {#if update.body?.trim()}
           <!-- The changelog section for this version, straight from latest.json.
                Shown as plain text (not rendered as markdown) — it's short and the
@@ -3714,10 +3785,11 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
             <button class="ghost small-btn" disabled={manualCheck === "checking" || updateBusy} onclick={checkForUpdateNow}>
               {manualCheck === "checking" ? "Checking…" : "Check for updates"}
             </button>
-            {#if manualCheck === "found" && update}
+            {#if manualCheck === "found" && update && !updateConfirm}
               <button class="primary small-btn" disabled={updateBusy} onclick={installUpdate}>Install v{update.version} &amp; restart</button>
             {/if}
           </div>
+          {#if updateConfirm && !updateBusy}{@render updateLiveNote()}{/if}
           <p class="muted small" role="status">
             {#if updateBusy}{updateMsg}
             {:else if manualCheck === "current"}You're on the latest version{appVersion ? ` (v${appVersion})` : ""}.
@@ -5085,6 +5157,8 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .dose-class.muted { color: var(--muted); }
   .update-banner { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; font-size: 0.9rem; }
   .update-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; justify-content: space-between; }
+  .update-live-note { margin: 0.6rem 0 0.2rem; font-size: 0.9rem; line-height: 1.45; }
+  .update-live-note p { margin: 0 0 0.5rem; }
   .update-body { margin: 0.6rem 0 0.1rem; padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); color: var(--muted); font-size: 0.83rem; line-height: 1.5; white-space: pre-wrap; max-height: 11rem; overflow-y: auto; }
   .ai-log { max-height: 150px; overflow: auto; background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 8px; padding: 0.6rem; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; color: var(--muted); margin: 0.2rem 0 0; }
   .import-panel { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 0.6rem 0 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
