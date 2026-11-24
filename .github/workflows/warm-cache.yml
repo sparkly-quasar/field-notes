@@ -35,9 +35,12 @@ on:
     - cron: "17 9 * * 1,4"
   workflow_dispatch:
 
+# One run at a time, and never cancel one partway: a cold macOS build takes
+# ~20 min, and cancelling it saves nothing. A newer push waits, and replaces any
+# run already waiting.
 concurrency:
   group: warm-cache
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   warm:
@@ -117,7 +120,10 @@ jobs:
         # Same `tauri build` as tauri-action runs in release.yml (release
         # profile, same features and targets, the frontend and offline checker
         # first), minus the installers, which aren't cached anyway.
-        shell: bash
+        # The runner's default shell, not bash: on Windows, bash is Git Bash,
+        # whose own Perl comes first on PATH and lacks a module the vendored
+        # OpenSSL's Configure needs. tauri-action uses Strawberry Perl, so this
+        # must too.
         env:
           # Harmless without packaging; passed so `tauri build` never stops for
           # the updater key it wants when it does package.
