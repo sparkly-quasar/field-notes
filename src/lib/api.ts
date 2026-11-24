@@ -1068,6 +1068,9 @@ export interface ServerUpdateStatus {
   blocked: string | null;
   /** `blocked` only locks other people's journals: the owner may install anyway. Never set for anyone else. */
   can_override: boolean;
+  /** This phone's own live trip report is open: what the restart does to it, to
+   *  say before installing. Doesn't block. Absent from older servers. */
+  live_note?: string | null;
   installing: boolean;
   /** A check is running on the server; ask again shortly. */
   checking: boolean;
