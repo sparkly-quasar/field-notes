@@ -195,6 +195,25 @@ turns it off, and the list stays in Settings either way.
 
 ---
 
+## Shipped in v0.35.3: the chart first
+
+- **Every trip report leads with its chart** (owner's request, 2026-11-24, for
+  sitting with clients). Phone (`m/+page.svelte`, the open entry): the arcs sit
+  above the timeline, live (your own: `arcDosesFor`, as on Today; a sit: theirs
+  alone) and finished (`past`). Not while building a past session. Desktop
+  (`+page.svelte`, the entry card): above the intention, setting and write-up.
+- **Moment dots read their height off the drawn line** (`ActiveArcs.svelte`,
+  each line's `path`), not the dose model, which differs from the drawn line at
+  the softened knees, the after-effects tail and a block's flat top.
+- **A fast come-up leaves the baseline at the dose.** The knee-softening blur
+  narrows within three blurs of a dose taken from rest, both ways, so it can't
+  lift the line's first point (vaped cannabis started mid-air) or raise the
+  baseline before a dose.
+- **Live sit note in the present tense**: "You're sitting for someone" until it
+  ends.
+
+---
+
 ## Shipped in v0.35.2: everyone names themselves
 
 - **Anyone on a server chooses the name others see them by** (owner's request,

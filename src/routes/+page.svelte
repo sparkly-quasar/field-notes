@@ -2809,7 +2809,22 @@
           </div>
           <span class="muted small">{fmtDate(selected.started_at)} · {fmtTime(selected.started_at)}{selected.ended_at ? " → " + fmtTime(selected.ended_at) : " · ongoing"}</span>
           {#if selected.sitting}
-            <p class="muted small sitting-note">You sat for someone in this one. Its doses are theirs: they aren't counted as yours in Stats, active doses or combination checks.</p>
+            <!-- Present tense while it's live: the sit is still going. -->
+            <p class="muted small sitting-note">{selected.ended_at ? "You sat for someone in this one." : "You're sitting for someone in this one."} Its doses are theirs: they aren't counted as yours in Stats, active doses or combination checks.</p>
+          {/if}
+
+          {#if !selected.ended_at}
+            <!-- A live trip report: what's likely active, first, as in the live view
+                 and on the phone. Yours includes anything else of yours still active;
+                 one you're sitting for, only their doses. The chart has its own
+                 heading and draws nothing once nothing's active. -->
+            <ActiveArcs doses={arcDosesFor(selected, activeDoses)} moments={selected.timeline} now={minuteNow} />
+          {:else if selected.doses.length}
+            <!-- A finished report: the chart first, above the intention and write-up,
+                 as on the phone, so looking back starts with how it played out,
+                 with the moments on top. -->
+            <h3>Arcs</h3>
+            <ActiveArcs doses={selected.doses} moments={selected.timeline} now={Date.parse(selected.ended_at)} past />
           {/if}
 
           {#if editExp}
@@ -2846,12 +2861,6 @@
           {/if}
 
           {@render doseWarnings()}
-
-          {#if selected.ended_at && selected.doses.length}
-            <!-- How the doses likely played out, with the moments on top. -->
-            <h3>Arcs</h3>
-            <ActiveArcs doses={selected.doses} moments={selected.timeline} now={Date.parse(selected.ended_at)} past />
-          {/if}
 
           <h3>Doses</h3>
           {#if selected.doses.length}

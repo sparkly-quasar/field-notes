@@ -2485,7 +2485,8 @@
             {span(e)}{e.rating != null ? ` · Rated ${e.rating}/10` : ""}
           </p>
           {#if e.sitting}
-            <p class="muted">You sat for someone in this one. Its doses are theirs, not counted as yours.</p>
+            <!-- Present tense while it's live: the sit is still going. -->
+            <p class="muted">{e.ended_at ? "You sat for someone in this one." : "You're sitting for someone in this one."} Its doses are theirs, not counted as yours.</p>
           {/if}
 
           {#if warnFor[e.id]?.length}
@@ -2494,18 +2495,26 @@
           {/if}
 
           {#if e.kind === "session"}
-            <h2 class="sec">Timeline</h2>
-            {@render timeline(e)}
+            <!-- Every trip report leads with its chart, above a timeline that only
+                 grows, so it's the first thing seen, live or looking back. -->
             {#if e.ended_at && e.doses.length}
               <!-- How the doses likely played out, with the moments on top: felt
                    against expected, for looking back. -->
               <h2 class="sec">Arcs</h2>
               <ActiveArcs doses={e.doses} moments={e.timeline} now={Date.parse(e.ended_at)} past />
             {:else if !e.ended_at && e.sitting && e.doses.length}
-              <!-- A live report you're sitting for: its chart lives here, theirs alone. -->
+              <!-- A live report you're sitting for: theirs alone. -->
               <h2 class="sec">Likely still active in them</h2>
               <ActiveArcs doses={e.doses} moments={e.timeline} now={nowTick} />
+            {:else if !e.ended_at && !building}
+              <!-- Your own live report: the same chart as its card on Today (this
+                   report's doses and anything else of yours still active), first on
+                   the page. Not while logging a past session, which isn't live. The
+                   chart has its own heading and draws nothing once nothing's active. -->
+              <ActiveArcs doses={arcDosesFor(e, activeDoses)} moments={e.timeline} now={nowTick} />
             {/if}
+            <h2 class="sec">Timeline</h2>
+            {@render timeline(e)}
           {/if}
 
           {#if e.intention}
