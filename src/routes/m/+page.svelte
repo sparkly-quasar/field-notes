@@ -2485,7 +2485,8 @@
             {span(e)}{e.rating != null ? ` · Rated ${e.rating}/10` : ""}
           </p>
           {#if e.sitting}
-            <p class="muted">You sat for someone in this one. Its doses are theirs, not counted as yours.</p>
+            <!-- Present tense while it's live: the sit is still going. -->
+            <p class="muted">{e.ended_at ? "You sat for someone in this one." : "You're sitting for someone in this one."} Its doses are theirs, not counted as yours.</p>
           {/if}
 
           {#if warnFor[e.id]?.length}
