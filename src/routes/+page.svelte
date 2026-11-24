@@ -2812,7 +2812,13 @@
             <p class="muted small sitting-note">You sat for someone in this one. Its doses are theirs: they aren't counted as yours in Stats, active doses or combination checks.</p>
           {/if}
 
-          {#if selected.sitting && selected.ended_at && selected.doses.length}
+          {#if !selected.ended_at}
+            <!-- A live trip report: what's likely active, first, as in the live view
+                 and on the phone. Yours includes anything else of yours still active;
+                 one you're sitting for, only their doses. The chart has its own
+                 heading and draws nothing once nothing's active. -->
+            <ActiveArcs doses={arcDosesFor(selected, activeDoses)} moments={selected.timeline} now={minuteNow} />
+          {:else if selected.sitting && selected.doses.length}
             <!-- A finished sit: the chart first, above the intention and write-up,
                  as on the phone, so looking back starts with how it played out. -->
             <h3>Arcs</h3>

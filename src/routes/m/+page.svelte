@@ -2506,6 +2506,12 @@
                 <h2 class="sec">Likely still active in them</h2>
                 <ActiveArcs doses={e.doses} moments={e.timeline} now={nowTick} />
               {/if}
+            {:else if !e.ended_at && !building}
+              <!-- Your own live report: the same chart as its card on Today (this
+                   report's doses and anything else of yours still active), first on
+                   the page. Not while logging a past session, which isn't live. The
+                   chart has its own heading and draws nothing once nothing's active. -->
+              <ActiveArcs doses={arcDosesFor(e, activeDoses)} moments={e.timeline} now={nowTick} />
             {/if}
             <h2 class="sec">Timeline</h2>
             {@render timeline(e)}
