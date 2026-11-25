@@ -15,14 +15,18 @@
   experiences rather than doses so a night of redosing reads as one time.
 
   Routine doses (kinds.rs: the morning coffee, a daily prescription) are no part
-  of Trends at all (owner's decision, 2026-10-16): taken daily on purpose, they'd
-  only crowd out what's worth seeing. The dose chart and the rest of Stats still
-  show them, so a habit filed as routine by mistake stays visible there.
+  of the overall Trends (owner's decision, 2026-10-16): taken daily on purpose,
+  they'd only crowd out what's worth seeing. The dose chart and the rest of Stats
+  still show them, so a habit filed as routine by mistake stays visible there.
+  A routine substance picked on its own gets two trends of its own (owner's
+  decision, 2026-11-25), the signals worth seeing in a steady prescription: its
+  amount per day, and for a stimulant, the time of the day's last dose.
 -->
 <script lang="ts">
   import { hiding, shown as nameShown } from "$lib/discreet.svelte";
   import { usageStats, type UsageStats } from "$lib/api";
-  import { ts, median, niceScale, fmtNum, startOfDay, startOfWeek, fisherP, familyMix, rhythm, rhythmWord, FAMILY_LABEL, type FamilyRow } from "$lib/stats";
+  import { ts, median, niceScale, fmtNum, startOfDay, startOfWeek, fisherP, familyMix, rhythm, rhythmWord, bedMinutes, closeToBed, FAMILY_LABEL, type FamilyRow } from "$lib/stats";
+  import { clockTime } from "$lib/clock";
   import StatsPick, { pickItem, type PickExp } from "$lib/StatsPick.svelte";
 
   let {
@@ -98,7 +102,8 @@
   type Trend =
     | { kind: "often"; key: string | null; title: string; text: string; up: boolean; buckets: Bucket[]; before: number; lately: number; unit: string }
     | { kind: "gaps"; key: string; title: string; text: string; up: boolean; times: number[]; ids: number[]; note: string }
-    | { kind: "dose"; key: string; title: string; text: string; up: boolean; unit: string; points: { t: number; v: number; id: number }[]; note: string | null }
+    | { kind: "dose"; key: string; title: string; text: string; up: boolean; unit: string; points: { t: number; v: number; id: number }[]; note: string | null; perDay?: boolean }
+    | { kind: "clock"; key: string; title: string; text: string; up: boolean; points: { t: number; v: number; id: number }[]; bed: number | null; note: string | null }
     | { kind: "chips"; key: string | null; title: string; text: string; up: boolean; rows: ChipRow[]; legend: string; what: (n: number) => string }
     | { kind: "mix"; key: null; title: string; text: string; up: boolean; rows: MixRow[]; before: number; lately: number; note: string };
   /** A family as the card shows it: how it moved, or its steady rhythm. */
@@ -141,22 +146,24 @@
   /** "were stimulants", "were in no family" */
   const FAMILY_MANY: Record<string, string> = {
     psychedelics: "psychedelics", entactogens: "entactogens", dissociatives: "dissociatives", stimulants: "stimulants",
-    depressants: "depressants", opioids: "opioids", cannabinoids: "cannabinoids", other: "substances with no class",
+    depressants: "sedatives", alcohol: "drinks", opioids: "opioids", cannabinoids: "cannabinoids", other: "substances with no class",
   };
   const many = (f: string) => FAMILY_MANY[f] ?? f;
   const famLabel = (f: string) => FAMILY_LABEL[f] ?? f;
   /** Each experience with the families of what was in it. Routine doses (the
    *  morning coffee, a daily prescription) would outweigh everything else, so
-   *  they're left out, as they are from "how often". */
+   *  they're left out, as they are from "how often". An entry with only routine
+   *  or as-needed doses in it (zolpidem on a bad night) isn't an experience here
+   *  either; an as-needed dose taken alongside something else still counts. */
   const famOf = (e: Exp) =>
     [...new Set(counted(e).flatMap((k) => data?.substances.find((s) => s.key === k)?.families ?? []))];
-  const famExps = $derived(exps.map((e) => ({ ...e, families: famOf(e) })).filter((e) => e.families.length));
+  const famExps = $derived(experiences.map((e) => ({ ...e, families: famOf(e) })).filter((e) => e.families.length));
   /** The same, over the whole rhythm look-back. */
   const famTimes = $derived.by(() => {
     const by = new Map<string, number[]>();
     for (const s of data?.sessions ?? []) {
       const t = ts(s.started_at);
-      if (t == null || t < lookStart) continue;
+      if (t == null || t < lookStart || !s.substances.some((k) => !kindOf(k))) continue;
       for (const f of famOf({ id: s.experience_id, t, title: s.title, subs: s.substances, rating: s.rating })) by.set(f, [...(by.get(f) ?? []), t]);
     }
     return by;
@@ -220,6 +227,84 @@
       ].filter(Boolean).join(" "),
     });
   }
+  // ---- a routine substance picked on its own ----
+  /** The substance picked alone, if one is. */
+  const solo = $derived(focus && focus.size === 1 ? [...focus][0] : null);
+  const soloSub = $derived(solo ? data?.substances.find((s) => s.key === solo) ?? null : null);
+  const soloStimulant = $derived((soloSub?.families ?? []).includes("stimulants"));
+  /** A day runs from 4am, so a dose at 1am is the evening before's. */
+  const DAY_FROM = 4;
+  const dayOf = (t: number) => startOfDay(t - DAY_FROM * 3_600_000);
+  /** Minutes into that day on the clock: 1am is 25:00. */
+  const clockMin = (t: number) => {
+    const d = new Date(t);
+    return (d.getHours() < DAY_FROM ? 1440 : 0) + d.getHours() * 60 + d.getMinutes();
+  };
+  const fmtClock = (m: number) => clockTime(new Date(2026, 0, 1, Math.floor(m / 60) % 24, Math.round(m) % 60));
+  /** Days of it needed in each period: taken daily, a handful is too few. */
+  const MIN_DAYS = 5;
+  /** How far the day's last dose has to move, in minutes, to count. */
+  const CLOCK_MOVE = 120;
+
+  function routineTrends(sub: UsageStats["substances"][number], out: Trend[]) {
+    // Amount per day, per unit: every dose in a day added up.
+    for (const series of sub.series) {
+      const byDay = new Map<number, { t: number; v: number; id: number }>();
+      for (const p of series.points) {
+        const t = ts(p.taken_at);
+        if (t == null || p.amount == null || t < start) continue;
+        const cur = byDay.get(dayOf(t));
+        if (!cur) byDay.set(dayOf(t), { t, v: p.amount, id: p.experience_id });
+        else {
+          cur.v += p.amount;
+          if (t < cur.t) Object.assign(cur, { t, id: p.experience_id });
+        }
+      }
+      const pts = [...byDay.values()];
+      const dB = pts.filter((p) => !recent(p.t)), dL = pts.filter((p) => recent(p.t));
+      if (dB.length < MIN_DAYS || dL.length < MIN_DAYS) continue;
+      const mB = median(dB.map((p) => p.v))!, mL = median(dL.map((p) => p.v))!;
+      if (!changed(mB, mL, 1.25)) continue;
+      const up = mL > mB;
+      out.push({
+        kind: "dose", perDay: true, key: sub.key, up, unit: series.unit, points: pts, note: null,
+        title: `${label(sub.key)}: ${up ? "more" : "less"} per day lately`,
+        text: `Typically ${fmtNum(mL)} ${series.unit} a day lately, ${fmtNum(mB)} ${series.unit} before.`,
+      });
+    }
+
+    // For a stimulant: when the day's last dose is taken.
+    if (!(sub.families ?? []).includes("stimulants")) return;
+    const last = new Map<number, { t: number; id: number }>();
+    for (const series of sub.series) {
+      for (const p of series.points) {
+        const t = ts(p.taken_at);
+        if (t == null || t < start) continue;
+        const cur = last.get(dayOf(t));
+        if (!cur || t > cur.t) last.set(dayOf(t), { t, id: p.experience_id });
+      }
+    }
+    const pts = [...last.values()].map((x) => ({ ...x, v: clockMin(x.t) }));
+    const dB = pts.filter((p) => !recent(p.t)), dL = pts.filter((p) => recent(p.t));
+    if (dB.length < MIN_DAYS || dL.length < MIN_DAYS) return;
+    const mB = median(dB.map((p) => p.v))!, mL = median(dL.map((p) => p.v))!;
+    if (Math.abs(mL - mB) < CLOCK_MOVE) return;
+    const later = mL > mB;
+    // With a bedtime and a half-life, how many of those days ended close to bed:
+    // the same measure as the time-of-day chart below.
+    const bed = bedMinutes(data?.bedtime);
+    const hl = sub.half_life?.low_hours;
+    const near = (xs: typeof pts) => (bed == null || !hl ? 0 : closeToBed(xs.map((p) => p.t), bed, hl));
+    out.push({
+      kind: "clock", key: sub.key, up: later, points: pts,
+      bed: bed == null ? null : bed < DAY_FROM * 60 ? bed + 1440 : bed,
+      title: `${label(sub.key)}: ${later ? "later" : "earlier"} in the day lately`,
+      text: `The day's last dose was typically around ${fmtClock(mL)} lately, ${fmtClock(mB)} before.`,
+      note: bed == null || !hl ? null
+        : `On ${near(dL)} of ${dL.length} days lately the last dose was within ${fmtNum(hl)} ${hl === 1 ? "hour" : "hours"} of your bedtime, the low end of its half-life, against ${near(dB)} of ${dB.length} before.`,
+    });
+  }
+
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const list = (xs: string[]) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
@@ -311,6 +396,8 @@
       }
     }
 
+    if (soloSub && routine(soloSub.key)) routineTrends(soloSub, out);
+
     // Combinations: the share of experiences with more than one substance.
     if (!focus) {
       const before = experiences.filter((e) => !recent(e.t)), lately = experiences.filter((e) => recent(e.t));
@@ -352,7 +439,9 @@
     unit === "month" ? new Date(t).toLocaleDateString(undefined, { month: "long", year: "numeric" })
       : `Week of ${new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
 
-  const KIND: Record<Trend["kind"], string> = { often: "How often", gaps: "Time between", dose: "Amount per experience", chips: "Pattern", mix: "Drug classes" };
+  const KIND: Record<Trend["kind"], string> = { often: "How often", gaps: "Time between", dose: "Amount per experience", chips: "Pattern", mix: "Drug classes", clock: "Time of day" };
+  const kindWord = (tr: Trend) =>
+    tr.kind === "chips" ? (tr.key ? "Redosing" : "Combinations") : tr.kind === "dose" && tr.perDay ? "Amount per day" : KIND[tr.kind];
   const fmtMonth = (t: number, unit: string) =>
     unit === "month" ? new Date(t).toLocaleDateString(undefined, { month: "short" }) : new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -367,8 +456,14 @@
       Differences between the last {periodWord} and the {periodWord} before. Tap a bar or a dot for its experiences.
     </p>
 
-    {#if focus && [...focus].every(routine)}
-      <p class="note">This is marked routine, so it isn't part of Trends. Its doses are in the charts below.</p>
+    {#if focus && [...focus].every(routine) && !trends.length}
+      <p class="note">
+        {#if soloSub}
+          This is marked routine, so it's left out of Trends overall. {soloStimulant ? "Its amount per day and the time of its last dose each day show" : "Its amount per day shows"} here if {soloStimulant ? "either" : "it"} clearly changes. Its doses are in the charts below.
+        {:else}
+          This is marked routine, so it isn't part of Trends. Its doses are in the charts below.
+        {/if}
+      </p>
     {:else if !enough && !trends.length}
       <p class="note">Trends appear once each period has at least {MIN_EACH} experiences{focus ? " of this" : ""}.</p>
     {:else if !trends.length}
@@ -377,7 +472,7 @@
 
     {#each shown as tr}
       <article class="card">
-        <span class="kind">{(tr.kind === "dose" && tr.note) || tr.kind === "mix" ? "" : tr.up ? "↑ " : "↓ "}{tr.kind === "chips" ? (tr.key ? "Redosing" : "Combinations") : KIND[tr.kind]}</span>
+        <span class="kind">{(tr.kind === "dose" && tr.note) || tr.kind === "mix" || tr.kind === "clock" ? "" : tr.up ? "↑ " : "↓ "}{kindWord(tr)}</span>
         <h4>{tr.title}</h4>
         <p>{tr.text}</p>
 
@@ -475,6 +570,37 @@
               items={items([p.id])} {onOpen} onClose={() => (pick = null)} />
           {/if}
           {#if tr.note}<p class="note">{tr.note}</p>{/if}
+        {:else if tr.kind === "clock"}
+          {@const H = 140}{@const L = 58}{@const R = W - 6}{@const T = 8}{@const B = H - 20}
+          {@const vs = [...tr.points.map((p) => p.v), ...(tr.bed != null ? [tr.bed] : [])]}
+          {@const lo = Math.floor(Math.min(...vs) / 60) * 60}
+          {@const hi = Math.max(lo + 60, Math.ceil(Math.max(...vs) / 60) * 60)}
+          {@const y = (v: number) => B - ((v - lo) / (hi - lo)) * (B - T)}
+          {@const x = (t: number) => L + ((t - start) / (now - start)) * (R - L)}
+          {@const pts = [...tr.points].sort((a, b) => a.t - b.t)}
+          <svg viewBox="0 0 {W} {H}" role="img" aria-label="{tr.title}: time of the last dose each day">
+            <line class="grid-l" x1={L} x2={R} y1={B} y2={B} />
+            {#each [lo, hi] as v}<text class="axis" x={L - 5} y={y(v) + 4} text-anchor="end">{fmtClock(v)}</text>{/each}
+            {#if tr.bed != null}
+              <line class="grid-l" x1={L} x2={R} y1={y(tr.bed)} y2={y(tr.bed)} stroke-dasharray="3 3" />
+              <text class="axis" x={R} y={y(tr.bed) - 4} text-anchor="end">bedtime</text>
+            {/if}
+            <line class="tick" x1={x(mid)} x2={x(mid)} y1={B} y2={B + 6} />
+            {#each pts as p, i}
+              <circle class="pt" class:before={!recent(p.t)} class:sel={picked(tr, i)} cx={x(p.t)} cy={y(p.v)} r="4.5" />
+              <circle class="hit" cx={x(p.t)} cy={y(p.v)} r="12" role="button" tabindex="0"
+                aria-label="{new Date(p.t).toLocaleDateString()}: last dose at {fmtClock(p.v)}"
+                onclick={() => toggle(tr, i)} onkeydown={(e) => keyTap(e, () => toggle(tr, i))}>
+                <title>{new Date(p.t).toLocaleDateString()}: last dose at {fmtClock(p.v)}</title>
+              </circle>
+            {/each}
+          </svg>
+          {#if pick?.card === tid(tr) && pts[pick.i]}
+            {@const p = pts[pick.i]}
+            <StatsPick heading="Last dose at {fmtClock(p.v)}" note={new Date(p.t).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+              items={items([p.id])} {onOpen} onClose={() => (pick = null)} />
+          {/if}
+          {#if tr.note}<p class="note">{tr.note}</p>{/if}
         {:else if tr.kind === "mix"}
           {@const RH = 46}{@const T = 2}{@const BW = W - 34}
           {@const H = T + tr.rows.length * RH}
@@ -536,7 +662,7 @@
     {#if trends.length > SHOW_FIRST}
       <button class="link" onclick={() => (showAll = !showAll)}>{showAll ? "Show fewer" : `Show all trends (${trends.length})`}</button>
     {/if}
-    {#if anyRoutine && !(focus && [...focus].every(routine))}<p class="note">Routine doses, like a daily prescription, aren't part of Trends.</p>{/if}
+    {#if anyRoutine && !(focus && [...focus].every(routine))}<p class="note">Routine doses, like a daily prescription, aren't part of Trends here. Pick one on its own to see how its amount per day has changed.</p>{/if}
     {#if hiding()}<p class="note">Names are hidden by discreet mode.</p>{/if}
   </section>
 {/if}

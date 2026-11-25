@@ -314,6 +314,29 @@ turns it off, and the list stays in Settings either way.
   count them, so a habit filed as routine by mistake stays visible there.
 - **"Drug class"** replaces "family" in what people read. Code names keep
   `families`.
+- **Sedatives, and alcohol on its own** (owner's decisions, 2026-11-25;
+  released in v0.36.0). The `depressants` class reads "Sedatives": in a
+  mental-health journal "depressants" is easily taken as being about depression.
+  The key stays `depressants`, and combination warnings and the class picker
+  still say "depressant", where slowed breathing is the point. Alcohol is its
+  own class (`alcohol`, after Sedatives): DSM-5 keeps it apart from the
+  sedative-hypnotics, and with most people drinking, a shared class let steady
+  drinking hide a change in benzo or sleeping-pill use. A drink by name
+  (`stats::is_drink`) is alcohol whichever source called it a depressant.
+- **A routine substance picked on its own gets its own trends** (owner's
+  decision, 2026-11-25; released in v0.36.0). Still out of the overall
+  Trends, but picked alone it shows, when either clearly moves: **amount per
+  day** (every dose in a day added up, the median changing by a quarter, at
+  least 5 days in each period) and, for a stimulant, **time of day** (the
+  median time of the day's last dose moving by 2 hours or more; a day runs from
+  4am). With a bedtime and a half-life, the time card adds how many days ended
+  within the half-life's low end of bedtime, as the time-of-day chart counts
+  it. These are the stimulant signals in the patterns table; a steady
+  prescription stays quiet.
+- **As-needed-only entries aren't experiences in the drug-class card** (fixed
+  2026-11-25, released in v0.36.0). "How often" already left them out, but the drug-class card and
+  its rhythms counted a zolpidem-only night as a sedative experience. An
+  as-needed dose alongside something else still counts toward its class.
 
 ---
 
@@ -2027,8 +2050,8 @@ Real names even in discreet mode, said on the screen.
 `ExperienceSummary.writeup_expected` (computed in `db::list_experiences`, never
 stored): an ended entry asks for a write-up when any substance in it falls in
 `stats::ASKS_FOR_WRITEUP` (psychedelics, entactogens, dissociatives, "other",
-i.e. anything unplaced), or it has no doses. Stimulants, depressants, opioids and
-cannabinoids alone don't. `writeup_skipped` still wins; entries waiting on a
+i.e. anything unplaced), or it has no doses. Stimulants, sedatives, alcohol, opioids
+and cannabinoids alone don't. `writeup_skipped` still wins; entries waiting on a
 phone, and older servers, count as asking.
 
 ### Street names resolve to the substance — v0.22.1 (owner's request, 2026-10-03)
