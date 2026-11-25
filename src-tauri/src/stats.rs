@@ -548,8 +548,15 @@ fn usual_mass_unit(doses: &[(&Row, Measure)]) -> String {
 
 /// The families Stats can filter by, in display order. "other" catches anything
 /// that can't be classified, so nothing silently drops out of a family view.
-pub const FAMILIES: &[&str] =
-    &["psychedelics", "entactogens", "dissociatives", "stimulants", "depressants", "opioids", "cannabinoids", "other"];
+/// "depressants" is shown as "Sedatives" (stats.ts); the key stays so saved
+/// filters keep working. Alcohol is a family of its own (owner's decision,
+/// 2026-11-25): DSM-5 classes it apart from the sedatives, and most people drink,
+/// so sharing a family would let steady drinking hide a change in benzo or
+/// sleeping-pill use.
+pub const FAMILIES: &[&str] = &[
+    "psychedelics", "entactogens", "dissociatives", "stimulants", "depressants", "alcohol", "opioids", "cannabinoids",
+    "other",
+];
 
 /// A DoseWiki psychoactive-class label as a family. Qualified labels ("Psychedelic
 /// (mild)", "Stimulant (low doses)") describe secondary effects and are ignored, or
@@ -591,7 +598,8 @@ fn family_of_class(class: &str) -> Option<&'static str> {
 /// your own catalogue (so you can always correct it), then DoseWiki's primary
 /// labels, then the app's built-in name matcher, which covers what DoseWiki leaves
 /// unclassed (alcohol, GHB, nitrous). A substance can be in more than one family
-/// (MDMA: entactogen and stimulant). Opioids aren't also listed as depressants.
+/// (MDMA: entactogen and stimulant). Opioids aren't also listed as depressants,
+/// and a drink is alcohol rather than a depressant, whichever source said so.
 pub fn families_for(name: &str, catalogue_classes: &[String], dosewiki_labels: &[String]) -> Vec<String> {
     let from = |it: Vec<&'static str>| -> Vec<&'static str> {
         let mut v: Vec<&'static str> = Vec::new();
@@ -602,6 +610,13 @@ pub fn families_for(name: &str, catalogue_classes: &[String], dosewiki_labels: &
         }
         if v.contains(&"opioids") {
             v.retain(|f| *f != "depressants");
+        }
+        if is_drink(name) {
+            for f in v.iter_mut() {
+                if *f == "depressants" {
+                    *f = "alcohol";
+                }
+            }
         }
         v
     };
@@ -619,6 +634,14 @@ pub fn families_for(name: &str, catalogue_classes: &[String], dosewiki_labels: &
     let mut out: Vec<String> = FAMILIES.iter().filter(|f| fams.contains(f)).map(|f| f.to_string()).collect();
     out.dedup();
     out
+}
+
+/// A drink by name ("Alcohol", "Beer"), as the built-in matcher knows them:
+/// "alcohol" or "ethanol" anywhere in the name, other drinks matched whole so
+/// "ginseng" isn't gin.
+fn is_drink(name: &str) -> bool {
+    let n = name.trim().to_lowercase();
+    n.contains("alcohol") || n.contains("ethanol") || crate::kinds::DRINKS.contains(&n.as_str())
 }
 
 /// Kinds of experience that ask for a write-up once they've ended (owner's
@@ -1241,9 +1264,14 @@ mod tests {
         assert_eq!(families_for("Kratom", &[], &v(&["Opioid", "Stimulant (low doses)", "Depressant (high doses)"])), v(&["opioids"]));
         assert_eq!(families_for("Cannabis", &[], &v(&["Cannabinoid", "Hallucinogen (mild)"])), v(&["cannabinoids"]));
         // DoseWiki leaves these unclassed; the built-in matcher fills in.
-        assert_eq!(families_for("Alcohol", &[], &[]), v(&["depressants"]));
+        assert_eq!(families_for("Alcohol", &[], &[]), v(&["alcohol"]));
         assert_eq!(families_for("GHB", &[], &[]), v(&["depressants"]));
-        assert_eq!(families_for("Beer", &[], &[]), v(&["depressants"]));
+        assert_eq!(families_for("Beer", &[], &[]), v(&["alcohol"]));
+        // A drink is alcohol whichever source calls it a depressant, and only a drink.
+        assert_eq!(families_for("Wine", &v(&["depressant"]), &[]), v(&["alcohol"]));
+        assert_eq!(families_for("Alcohol", &[], &v(&["Depressant"])), v(&["alcohol"]));
+        assert_eq!(families_for("Ginseng", &[], &[]), v(&["other"]));
+        assert_eq!(families_for("Zolpidem", &[], &v(&["Sedative", "Depressant", "Atypical Hallucinogen"])), v(&["depressants"]));
         assert_eq!(families_for("Nitrous", &[], &[]), v(&["dissociatives"]));
         // Nothing to go on: "other", never dropped.
         assert_eq!(families_for("Blue lotus", &[], &[]), v(&["other"]));

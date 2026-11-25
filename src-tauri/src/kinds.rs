@@ -64,7 +64,7 @@ impl Group {
 }
 
 /// Drinks by name, as the built-in matcher and the drink unit know them.
-const DRINKS: &[&str] = &[
+pub(crate) const DRINKS: &[&str] = &[
     "alcohol", "ethanol", "booze", "beer", "wine", "cider", "vodka", "whiskey", "whisky", "rum", "gin", "tequila",
     "mezcal", "liquor", "spirits", "sake", "champagne", "glass of wine", "shot",
 ];

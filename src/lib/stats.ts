@@ -159,16 +159,20 @@ export function fmtNum(n: number): string {
 
 // ---------- drug families ----------
 
-/** The drug families Stats sorts substances into, in display order (stats.rs FAMILIES). */
-export const FAMILY_ORDER = ["psychedelics", "entactogens", "dissociatives", "stimulants", "depressants", "opioids", "cannabinoids", "other"];
+/** The drug families Stats sorts substances into, in display order (stats.rs FAMILIES).
+ *  The "depressants" key is shown as "Sedatives" (owner's decision, 2026-11-25):
+ *  in a mental-health journal "depressants" reads too easily as being about
+ *  depression. Combination warnings still say "depressant", where slowed
+ *  breathing is the point. Alcohol is its own family. */
+export const FAMILY_ORDER = ["psychedelics", "entactogens", "dissociatives", "stimulants", "depressants", "alcohol", "opioids", "cannabinoids", "other"];
 export const FAMILY_LABEL: Record<string, string> = {
   psychedelics: "Psychedelics", entactogens: "Entactogens", dissociatives: "Dissociatives", stimulants: "Stimulants",
-  depressants: "Depressants", opioids: "Opioids", cannabinoids: "Cannabinoids", other: "Other",
+  depressants: "Sedatives", alcohol: "Alcohol", opioids: "Opioids", cannabinoids: "Cannabinoids", other: "Other",
 };
 /** "days since the last psychedelic" */
 export const FAMILY_ONE: Record<string, string> = {
   psychedelics: "psychedelic", entactogens: "entactogen", dissociatives: "dissociative", stimulants: "stimulant",
-  depressants: "depressant", opioids: "opioid", cannabinoids: "cannabinoid", other: "of these",
+  depressants: "sedative", alcohol: "drink", opioids: "opioid", cannabinoids: "cannabinoid", other: "of these",
 };
 
 /** Where one family went between the two periods. "few": too little to tell
