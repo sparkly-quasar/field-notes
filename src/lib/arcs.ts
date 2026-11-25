@@ -190,10 +190,16 @@ export function tierOf(roa: PwRoa | null, amount: number): Tier | null {
  *  to compare (a hit, a count with no amount each, an edible with no estimate). */
 export function comparable(d: Dose, roa: PwRoa | null): number | null {
   if (!roa || (d.amount == null && d.estimate == null)) return null;
-  const m = measure(d.substance_name, d.amount, d.unit, detailOf(d));
-  if (!m) return null;
   const u = roa.units ?? "";
-  return u ? inUnit(m.amount, m.unit, u) : m.amount;
+  const m = measure(d.substance_name, d.amount, d.unit, detailOf(d));
+  if (m) return u ? inUnit(m.amount, m.unit, u) : m.amount;
+  // Not a weight, but logged in the reference's own unit (1,4-butanediol's ml),
+  // as the log form and Stats (`in_unit` in stats.rs) already compare it. Never
+  // for cactus (its weight isn't mescaline) or a form or per-unit amount the
+  // ranges aren't for.
+  const det = detailOf(d);
+  if (d.amount == null || !Number.isFinite(d.amount) || isCactus(d.substance_name) || det.form || det.per_unit != null) return null;
+  return u ? inUnit(d.amount, d.unit, u) : null;
 }
 
 /** The reference entry a dose means, by the name it was logged under. */
@@ -483,7 +489,10 @@ export function phaseOf(s: Series, now: number): Phase | null {
   let detail = "";
   if (lo < 5) {
     const key = ends[lo];
-    detail = `${what[lo]} ${clock(lead.at + fast[key] * HOUR)}–${clock(lead.at + slow[key] * HOUR)}${multi ? `, going by the ${clock(lead.at)} dose.` : "."}`;
+    const from = clock(lead.at + fast[key] * HOUR);
+    const to = clock(lead.at + slow[key] * HOUR);
+    // A reference giving one figure ("10 minutes") has no range to show.
+    detail = `${what[lo]} ${from === to ? `around ${from}` : `${from}–${to}`}${multi ? `, going by the ${clock(lead.at)} dose.` : "."}`;
   }
   if (lo >= 4 && s.roa?.half_life) detail += ` Half-life ${s.roa.half_life}, so it still counts for combinations.`;
   if (multi && (s.redose === "blunted" || s.redose === "partial")) detail += ` ${REDOSE_NOTE[s.redose].split(". ")[0]}.`;
