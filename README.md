@@ -159,7 +159,10 @@ show you how to get past it.
   together, plus **Trends**: what changed lately against the period before (how
   often, time between, amount per experience, redosing, which drug classes your
   experiences had in them, and steady rhythms read from the last year), each with
-  a small chart. Routine doses aren't part of Trends.
+  a small chart. Sleeping pills, benzos and the like count as Sedatives, and
+  alcohol is a class of its own. Routine doses aren't part of Trends overall;
+  pick a routine medication on its own to see whether its amount per day, or
+  for a stimulant the time of its last dose, has changed.
   Tap a day, bar, hour or dot to see the experiences behind it.
   **Dose-aware**: each dose shown as what it was logged as against the
   reference's ranges, microdoses recognised, mushroom forms (fresh, capsules,
