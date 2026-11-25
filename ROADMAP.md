@@ -323,6 +323,16 @@ turns it off, and the list stays in Settings either way.
   sedative-hypnotics, and with most people drinking, a shared class let steady
   drinking hide a change in benzo or sleeping-pill use. A drink by name
   (`stats::is_drink`) is alcohol whichever source called it a depressant.
+- **A routine substance picked on its own gets its own trends** (owner's
+  decision, 2026-11-25; built, not yet released). Still out of the overall
+  Trends, but picked alone it shows, when either clearly moves: **amount per
+  day** (every dose in a day added up, the median changing by a quarter, at
+  least 5 days in each period) and, for a stimulant, **time of day** (the
+  median time of the day's last dose moving by 2 hours or more; a day runs from
+  4am). With a bedtime and a half-life, the time card adds how many days ended
+  within the half-life's low end of bedtime, as the time-of-day chart counts
+  it. These are the stimulant signals in the patterns table; a steady
+  prescription stays quiet.
 - **As-needed-only entries aren't experiences in the drug-class card** (fixed
   2026-11-25). "How often" already left them out, but the drug-class card and
   its rhythms counted a zolpidem-only night as a sedative experience. An
