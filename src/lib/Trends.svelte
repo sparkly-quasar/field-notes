@@ -141,22 +141,24 @@
   /** "were stimulants", "were in no family" */
   const FAMILY_MANY: Record<string, string> = {
     psychedelics: "psychedelics", entactogens: "entactogens", dissociatives: "dissociatives", stimulants: "stimulants",
-    depressants: "depressants", opioids: "opioids", cannabinoids: "cannabinoids", other: "substances with no class",
+    depressants: "sedatives", alcohol: "drinks", opioids: "opioids", cannabinoids: "cannabinoids", other: "substances with no class",
   };
   const many = (f: string) => FAMILY_MANY[f] ?? f;
   const famLabel = (f: string) => FAMILY_LABEL[f] ?? f;
   /** Each experience with the families of what was in it. Routine doses (the
    *  morning coffee, a daily prescription) would outweigh everything else, so
-   *  they're left out, as they are from "how often". */
+   *  they're left out, as they are from "how often". An entry with only routine
+   *  or as-needed doses in it (zolpidem on a bad night) isn't an experience here
+   *  either; an as-needed dose taken alongside something else still counts. */
   const famOf = (e: Exp) =>
     [...new Set(counted(e).flatMap((k) => data?.substances.find((s) => s.key === k)?.families ?? []))];
-  const famExps = $derived(exps.map((e) => ({ ...e, families: famOf(e) })).filter((e) => e.families.length));
+  const famExps = $derived(experiences.map((e) => ({ ...e, families: famOf(e) })).filter((e) => e.families.length));
   /** The same, over the whole rhythm look-back. */
   const famTimes = $derived.by(() => {
     const by = new Map<string, number[]>();
     for (const s of data?.sessions ?? []) {
       const t = ts(s.started_at);
-      if (t == null || t < lookStart) continue;
+      if (t == null || t < lookStart || !s.substances.some((k) => !kindOf(k))) continue;
       for (const f of famOf({ id: s.experience_id, t, title: s.title, subs: s.substances, rating: s.rating })) by.set(f, [...(by.get(f) ?? []), t]);
     }
     return by;
