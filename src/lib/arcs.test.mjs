@@ -126,6 +126,17 @@ test("an amount that can't be compared leaves the line untiered, never guessed",
   assert.equal(s.tiers, null);
 });
 
+test("a dose in the reference's own non-mass unit gets a tier (1,4-butanediol in ml)", () => {
+  const BDO = { name: "1,4-Butanediol", common_names: [], psychoactive: ["Depressant"], chemical: [], interactions: [],
+    roas: [{ ...MDMA.roas[0], units: "ml", threshold: 0.5, light: range(0.5, 1), common: range(1, 1.5), strong: range(1.5, null), heavy: null }] };
+  const [s] = buildSeries([dose("1,4-Butanediol", 1.2, "ml", 0)], () => BDO);
+  assert.equal(s.doses[0].amount, 1.2);
+  assert.ok(s.tiers);
+  assert.equal(tierOf(s.roa, 1.2), "common");
+  const [other] = buildSeries([dose("1,4-Butanediol", 1, "drop", 0)], () => BDO);
+  assert.equal(other.tiers, null, "a different unit still isn't compared");
+});
+
 test("drinks of any name are one line, counted in drinks, never against DoseWiki's units", () => {
   const series = buildSeries([dose("Beer", 1, "drink", 0), dose("Alcohol", 2, "drink", 0.5)], info);
   assert.equal(series.length, 1);
