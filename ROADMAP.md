@@ -314,8 +314,8 @@ turns it off, and the list stays in Settings either way.
   count them, so a habit filed as routine by mistake stays visible there.
 - **"Drug class"** replaces "family" in what people read. Code names keep
   `families`.
-- **Sedatives, and alcohol on its own** (owner's decisions, 2026-11-25; built,
-  not yet released). The `depressants` class reads "Sedatives": in a
+- **Sedatives, and alcohol on its own** (owner's decisions, 2026-11-25;
+  released in v0.36.0). The `depressants` class reads "Sedatives": in a
   mental-health journal "depressants" is easily taken as being about depression.
   The key stays `depressants`, and combination warnings and the class picker
   still say "depressant", where slowed breathing is the point. Alcohol is its
@@ -324,7 +324,7 @@ turns it off, and the list stays in Settings either way.
   drinking hide a change in benzo or sleeping-pill use. A drink by name
   (`stats::is_drink`) is alcohol whichever source called it a depressant.
 - **A routine substance picked on its own gets its own trends** (owner's
-  decision, 2026-11-25; built, not yet released). Still out of the overall
+  decision, 2026-11-25; released in v0.36.0). Still out of the overall
   Trends, but picked alone it shows, when either clearly moves: **amount per
   day** (every dose in a day added up, the median changing by a quarter, at
   least 5 days in each period) and, for a stimulant, **time of day** (the
@@ -334,7 +334,7 @@ turns it off, and the list stays in Settings either way.
   it. These are the stimulant signals in the patterns table; a steady
   prescription stays quiet.
 - **As-needed-only entries aren't experiences in the drug-class card** (fixed
-  2026-11-25). "How often" already left them out, but the drug-class card and
+  2026-11-25, released in v0.36.0). "How often" already left them out, but the drug-class card and
   its rhythms counted a zolpidem-only night as a sedative experience. An
   as-needed dose alongside something else still counts toward its class.
 
