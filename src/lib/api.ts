@@ -579,7 +579,8 @@ export interface StatsSubstance {
   series: StatsUnitSeries[];
   routes: [string, number][];
   /** Drug families it counts toward: psychedelics, entactogens, dissociatives,
-   *  stimulants, depressants, opioids, cannabinoids, other (stats.rs). */
+   *  stimulants, depressants (shown as Sedatives), alcohol, opioids, cannabinoids,
+   *  other (stats.rs). */
   families: string[];
   /** Dependence and withdrawal notes that hold now (patterns.rs). Missing from older servers. */
   notes?: { key: string; text: string }[];
