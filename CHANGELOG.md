@@ -11,6 +11,17 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.35.5
+
+- **Doses in ml get their dose range on the chart.** A dose logged in the
+  reference's own unit when that unit isn't a weight, like 1,4-butanediol in
+  ml, was drawn as a dashed timing-only line marked "no tier", even though the
+  dose form and Stats already placed it. It now sits at its height on the
+  chart, with the light, common and strong lines behind it.
+- **One time instead of a range of one.** When the reference gives a single
+  figure, such as an onset of 10 minutes, the row read "Effects usually begin
+  7:07 PM–7:07 PM". It now says "around 7:07 PM".
+
 ## v0.35.4
 
 - **Update from your phone during your own live trip report.** Installing an
