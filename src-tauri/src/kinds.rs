@@ -8,8 +8,10 @@
 //! tracked.** Routine and as-needed doses leave the experience views in Stats
 //! (how often, the calendar, time between), but the dose chart, time of day
 //! and the combination checker always count them. A habit filed as routine by
-//! mistake must still be visible. Trends leaves routine doses out entirely
-//! (owner's decision, 2026-10-16); the dose chart is where they stay visible.
+//! mistake must still be visible. Trends leaves routine doses out of its overall
+//! view (owner's decision, 2026-10-16); picked on its own, a routine substance
+//! shows its amount per day and, for a stimulant, the time of its last dose
+//! (2026-11-25).
 //!
 //! The app asks rather than making people tag things, and the asking is
 //! careful (owner's decisions, 2026-10-05):
@@ -64,7 +66,7 @@ impl Group {
 }
 
 /// Drinks by name, as the built-in matcher and the drink unit know them.
-const DRINKS: &[&str] = &[
+pub(crate) const DRINKS: &[&str] = &[
     "alcohol", "ethanol", "booze", "beer", "wine", "cider", "vodka", "whiskey", "whisky", "rum", "gin", "tequila",
     "mezcal", "liquor", "spirits", "sake", "champagne", "glass of wine", "shot",
 ];

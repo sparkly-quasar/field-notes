@@ -11,6 +11,25 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.36.0
+
+- **Sedatives, and alcohol on its own.** The drug class that was called
+  "Depressants" in Stats is now "Sedatives": sleeping pills, benzodiazepines,
+  GHB, gabapentin and the like. Alcohol has a class of its own, so a steady
+  drinking pattern can't hide a change in how often you take a sleeping pill
+  or a benzo, or the other way round. Combination warnings still call these
+  depressants, since slowed breathing is the reason they're risky together.
+- **Your routine medications' own trends.** Routine doses still stay out of
+  Trends overall. Pick one on its own in Stats and Trends now tells you when
+  its amount per day has clearly changed, and for a stimulant, when your last
+  dose of the day has moved two hours or more. If you've set a bedtime, it
+  also says how many of those days ended close to it. A steady prescription
+  stays quiet.
+- **As-needed nights in the drug-class card.** A night with only an as-needed
+  medication in it, like a sleeping pill on a bad night, no longer counts as a
+  sedative experience in Trends' drug-class card. Taken alongside something
+  else, it still counts.
+
 ## v0.35.5
 
 - **Doses in ml get their dose range on the chart.** A dose logged in the
