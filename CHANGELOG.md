@@ -11,6 +11,14 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.36.1
+
+- **Talk when Stats has the bottom bar's last spot.** On the phone, choosing
+  Stats for the last button in the bottom bar used to leave no way to reach
+  the Companion. Now a speech bubble at the top of the screen, next to
+  Settings, opens Talk. It only shows while the Companion is on, and Settings
+  tells you where Talk went.
+
 ## v0.36.0
 
 - **Sedatives, and alcohol on its own.** The drug class that was called
