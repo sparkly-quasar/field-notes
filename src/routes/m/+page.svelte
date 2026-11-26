@@ -1976,6 +1976,8 @@
   </div>
   {#if navSlot === "talk" && companionEnabled === false}
     <p class="muted small">The Companion is off, so the Talk button is hidden. Pick Stats to fill the spot.</p>
+  {:else if navSlot === "stats" && companionEnabled === true}
+    <p class="muted small">Talk moves up top: the speech bubble at the top of the screen.</p>
   {/if}
 
   <h3 class="sec">Without your computer</h3>
@@ -2160,6 +2162,10 @@
           <button class="pill live" onclick={openLive} aria-label="Open the live trip report">
             <span class="live-dot" aria-hidden="true"></span>{hiding() ? "Live" : session.title || "Live trip report"}
           </button>
+        {/if}
+        {#if !locked && navSlot === "stats" && companionEnabled === true}
+          <!-- Stats took Talk's spot in the bottom bar, so the Companion lives up here. -->
+          <button class="pill icon" class:on={view === "talk"} aria-current={view === "talk" ? "page" : undefined} onclick={() => goTo("talk")} aria-label="Talk to the Companion"><Icon name="talk" size={18} /></button>
         {/if}
         {#if !locked && (isOther || !inTauri())}
           <button class="pill me" onclick={openMe} aria-label={isOther ? "Your journal and devices" : "Settings"}><Icon name="settings" size={18} /></button>
@@ -3592,7 +3598,8 @@
     border: 0; color: var(--help-ink); background: var(--help-bg); border-radius: 999px; font-weight: 700;
   }
   .help.wide { width: 100%; margin: 0.4rem 0; }
-  .pill.me { padding: 0 0.6rem; display: inline-flex; align-items: center; }
+  .pill.me, .pill.icon { padding: 0 0.6rem; display: inline-flex; align-items: center; flex-shrink: 0; }
+  .pill.icon.on { color: var(--accent); border-color: var(--accent); }
   .lock h1 { margin-top: 0.6rem; }
   .devices li { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .paired-new { margin: 0.6rem 0; }
