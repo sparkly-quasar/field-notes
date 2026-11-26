@@ -43,6 +43,18 @@ use tauri_plugin_updater::UpdaterExt;
 /// doesn't need to hear about every one of those.
 const RECHECK_AFTER: Duration = Duration::from_secs(15 * 60);
 
+/// How long a check is reused when someone taps "Check again": long enough that
+/// tapping it over and over doesn't hammer GitHub, short enough that a release
+/// published a minute ago shows up on the next tap.
+const RECHECK_ON_REQUEST: Duration = Duration::from_secs(30);
+
+/// Whether the last check is too old to reuse. `checked` is how long ago it ran,
+/// `None` if it never has; `fresh` is someone having asked for a new one.
+pub(crate) fn is_stale(checked: Option<Duration>, fresh: bool) -> bool {
+    let limit = if fresh { RECHECK_ON_REQUEST } else { RECHECK_AFTER };
+    checked.is_none_or(|age| age > limit)
+}
+
 /// How recently one of a person's devices must have made a request for their open
 /// session to count as going on now. Phones don't check in by themselves, so this
 /// is generous: someone deep in a sit can go a long while without touching theirs.
@@ -257,13 +269,14 @@ async fn check_now<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Available>, 
 
 /// What the phone shows. Never waits on the network: the portal answers one
 /// request at a time, so a slow check would stall the phone. When the last check is
-/// older than 15 minutes, a new one starts in the background and this returns what
-/// was known, with `checking` set.
-pub fn status<R: Runtime>(app: &AppHandle<R>, asker: u32) -> ServerUpdateStatus {
+/// older than 15 minutes (30 seconds when `fresh`, someone having tapped "Check
+/// again"), a new one starts in the background and this returns what was known,
+/// with `checking` set.
+pub fn status<R: Runtime>(app: &AppHandle<R>, asker: u32, fresh: bool) -> ServerUpdateStatus {
     let state = app.state::<ServerUpdate>();
     let start = {
         let mut s = state.inner.lock().unwrap();
-        let stale = s.checked.is_none_or(|t| t.elapsed() > RECHECK_AFTER);
+        let stale = is_stale(s.checked.map(|t| t.elapsed()), fresh);
         let start = stale && !s.installing && !s.checking;
         if start {
             s.checking = true;
@@ -327,7 +340,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, asker: u32, anyway: bool) -> Resu
         let mut s = state.inner.lock().unwrap();
         if s.installing {
             drop(s);
-            return Ok(status(app, asker));
+            return Ok(status(app, asker, false));
         }
         if s.available.is_none() {
             return Err("There's no update to install.".into());
@@ -357,7 +370,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, asker: u32, anyway: bool) -> Resu
             }
         }
     });
-    Ok(status(app, asker))
+    Ok(status(app, asker, false))
 }
 
 #[cfg(test)]
@@ -381,6 +394,20 @@ mod tests {
     fn why(g: Gates) -> (String, bool) {
         let b = blocked_reason(&g).expect("blocked");
         (b.why, b.can_override)
+    }
+
+    #[test]
+    fn check_again_asks_github_unless_it_just_did() {
+        let mins = |m: u64| Some(Duration::from_secs(m * 60));
+        // Never checked: always check.
+        assert!(is_stale(None, false));
+        assert!(is_stale(None, true));
+        // Opening Today reuses a check for 15 minutes.
+        assert!(!is_stale(mins(2), false));
+        assert!(is_stale(mins(16), false));
+        // "Check again" reuses one only for 30 seconds.
+        assert!(is_stale(mins(2), true));
+        assert!(!is_stale(Some(Duration::from_secs(10)), true));
     }
 
     #[test]

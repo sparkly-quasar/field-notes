@@ -1077,7 +1077,10 @@ export interface ServerUpdateStatus {
   checking: boolean;
   error: string | null;
 }
-export const serverUpdateStatus = () => invoke<ServerUpdateStatus>("server_update_status");
+/** `fresh`: someone tapped "Check again", so the server asks GitHub now instead of
+ *  reusing a check from the last 15 minutes. */
+export const serverUpdateStatus = (fresh = false) =>
+  invoke<ServerUpdateStatus>("server_update_status", fresh ? { fresh } : {});
 export const serverUpdateInstall = (anyway = false) => invoke<ServerUpdateStatus>("server_update_install", { anyway });
 export const keychainStatus = () => invoke<KeychainStatus>("keychain_status");
 export const keychainRemember = (passphrase: string) =>

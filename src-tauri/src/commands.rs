@@ -2589,7 +2589,7 @@ pub fn set_server_prefs(app: AppHandle, prefs: State<'_, Prefs>, serve_on_launch
 /// install it. Exposed to the phone.
 #[tauri::command]
 pub fn server_update_status(app: AppHandle) -> crate::server_update::ServerUpdateStatus {
-    crate::server_update::status(&app, crate::devices::OWNER)
+    crate::server_update::status(&app, crate::devices::OWNER, false)
 }
 
 /// Install the waiting update and restart, if every guard in `server_update.rs`

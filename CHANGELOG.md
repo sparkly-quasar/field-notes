@@ -11,6 +11,13 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.36.2
+
+- **Check again checks again.** On the phone, Settings → Updates → Check again
+  used to show what the computer had found the last time it looked, up to 15
+  minutes earlier, so a version published moments ago didn't show up. Now it
+  asks for the newest version right away, and the button waits while it looks.
+
 ## v0.36.1
 
 - **Talk when Stats has the bottom bar's last spot.** On the phone, choosing
