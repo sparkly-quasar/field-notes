@@ -894,13 +894,14 @@
   let srvUpdTarget = $state("");
 
   /** The server checks in the background and answers with what it last knew;
-   *  when it says it's still checking, ask again shortly. */
-  async function loadServerUpdate(retries = 2) {
+   *  when it says it's still checking, ask again shortly. `fresh` is "Check
+   *  again": the server asks GitHub now instead of reusing its last check. */
+  async function loadServerUpdate(retries = 2, fresh = false) {
     // Installing restarts everyone's server, so someone else's device is answered
     // only once the owner has let other people install (a 403 until then).
     if (inTauri() || srvUpdStage !== "idle") return;
     try {
-      srvUpd = await serverUpdateStatus();
+      srvUpd = await serverUpdateStatus(fresh);
     } catch {
       srvUpd = null;
       return; // not allowed for this person, an older server, or out of reach: say nothing
@@ -1946,7 +1947,7 @@
       <p class="muted small">
         {isOther ? "The server" : "Your computer"} is on v{srvUpd.current}{srvUpd.checking ? ", checking for a newer one…" : srvUpd.error ? `. ${srvUpd.error}` : ", the newest version."}
       </p>
-      <button class="small" onclick={() => loadServerUpdate()}>Check again</button>
+      <button class="small" disabled={srvUpd.checking} onclick={() => loadServerUpdate(4, true)}>Check again</button>
     {:else}
       <p class="muted small">Couldn't ask your computer about updates right now.</p>
     {/if}

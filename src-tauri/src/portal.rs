@@ -705,7 +705,11 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "usage_stats" => done(commands::usage_stats_in(db, arg(&args, "since")?)),
         "offline_reference" => crate::pw::read_bundled(app).map(Value::String).map_err(DispatchError::Failed),
         "offline_corpus" => crate::knowledge::read_bundled(app).map(Value::String).map_err(DispatchError::Failed),
-        "server_update_status" => ok(crate::server_update::status(app, who.person)),
+        "server_update_status" => ok(crate::server_update::status(
+            app,
+            who.person,
+            arg::<Option<bool>>(&args, "fresh")?.unwrap_or(false),
+        )),
         "server_update_install" => done(crate::server_update::install(
             app,
             who.person,
