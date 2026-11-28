@@ -14,13 +14,24 @@ LISTEN=5173
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 [ -f build/index.html ] || { echo "No build/ yet: run npm run build first." >&2; exit 1; }
 
+if lsof -nP -iTCP:"$LISTEN" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "Port $LISTEN is already in use, most likely by another demo that's still running." >&2
+  echo "Stop that one first (Ctrl-C in its terminal), or see what holds it: lsof -nP -iTCP:$LISTEN -sTCP:LISTEN" >&2
+  exit 1
+fi
 TMP=$(mktemp -d -t fieldnotes-demo)
 LOG="$TMP/portal.log"
-cleanup() { kill "$PORTAL" "$SERVE" 2>/dev/null || true; pkill -f "user-data-dir=$TMP/chrome" 2>/dev/null || true; }
+# Stop a process and everything it started (cargo runs the test binary as a child).
+killtree() { for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null || true; }
+cleanup() {
+  [ -n "${PORTAL:-}" ] && killtree "$PORTAL"
+  [ -n "${SERVE:-}" ] && killtree "$SERVE"
+  pkill -f "user-data-dir=$TMP/chrome" 2>/dev/null || true
+}
 trap cleanup EXIT INT TERM
 
 echo "Starting dev_portal for ${HOURS}h (temp journal)…"
-(cd src-tauri && FN_DEV_PORTAL_SECS=$((HOURS * 3600)) cargo test --lib portal::tests::dev_portal -- --ignored --nocapture) >"$LOG" 2>&1 &
+(cd src-tauri && FN_DEV_PORTAL_SECS=$((HOURS * 3600)) exec cargo test --lib portal::tests::dev_portal -- --ignored --nocapture) >"$LOG" 2>&1 &
 PORTAL=$!
 SERVE=""
 until grep -q "DEV_PORTAL port=" "$LOG"; do
@@ -37,6 +48,7 @@ node scripts/screenshots/seed-demo.mjs "$PORT" "$TOKEN"
 DEMO_TOKEN="$TOKEN" node scripts/screenshots/serve.mjs build "$PORT" "$LISTEN" &
 SERVE=$!
 sleep 1
+kill -0 "$SERVE" 2>/dev/null || { echo "The web server didn't start (see above)." >&2; exit 1; }
 
 URL="http://127.0.0.1:$LISTEN/"
 echo
