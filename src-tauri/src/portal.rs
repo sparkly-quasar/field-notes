@@ -1567,8 +1567,10 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        println!("DEV_PORTAL port={port} token={token}");
-        std::thread::sleep(std::time::Duration::from_secs(3600));
+        // An hour unless FN_DEV_PORTAL_SECS says otherwise (a longer-lived demo).
+        let secs = std::env::var("FN_DEV_PORTAL_SECS").ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(3600);
+        println!("DEV_PORTAL port={port} token={token} secs={secs}");
+        std::thread::sleep(std::time::Duration::from_secs(secs));
     }
 
     /// Revoking a device shuts it out on its very next request, while the portal
