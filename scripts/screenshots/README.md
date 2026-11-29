@@ -55,3 +55,35 @@ it (`scripts/build-tailnet.sh`, needs Go), any file at
 
 Set `CHROMIUM_PATH` if Playwright's own browser isn't installed. Times show in
 America/New_York; the phone is in light mode, and the desktop as it ships.
+
+## The web demo (GitHub Pages)
+
+The same demo journal, with no backend, so people can try Field Notes in a
+browser before installing it. `.github/workflows/web-demo.yml` builds and
+deploys it on each `v*` tag (or by hand from the Actions tab).
+
+- **`record-demo.mjs`** asks a seeded dev_portal every read the Journal and
+  Stats tabs make (every entry, the dose reference for each substance in the
+  journal, Stats for 30/90/365/730 days and All) and saves the answers to one
+  JSON file.
+- **`static-ipc.js`** is the IPC stand-in for Pages: it answers from that file,
+  moving every time in it forward by however long ago it was recorded, so the
+  live trip is still mid-session. Edits, and anything it has no answer for, are
+  refused; an edit says so in the demo banner.
+- **`build-web-demo.mjs`** copies the built frontend, the snapshot and
+  `static-ipc.js` into a folder for Pages, loading the stand-in first on the
+  desktop page. The phone view is left out.
+
+To find what another tab asks for, run `demo.sh`, use the tab, then read
+`window.__FN_REC` in the window's console: `demo-ipc.js` logs every command
+there. Add what it needs to `record-demo.mjs` and `static-ipc.js`.
+
+To try it locally (the base path must match where it's served):
+
+```bash
+FN_BASE_PATH=/field-notes npm run build
+node scripts/screenshots/record-demo.mjs <port> <token> /tmp/snap.json   # a seeded dev_portal, as above
+node scripts/screenshots/build-web-demo.mjs build /tmp/snap.json /tmp/site/field-notes
+python3 -m http.server -d /tmp/site 8765   # then open http://127.0.0.1:8765/field-notes/
+npm run build                              # put build/ back for the app and demo.sh
+```
