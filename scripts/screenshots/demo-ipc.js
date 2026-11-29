@@ -9,6 +9,8 @@
   if (localStorage.getItem("fieldnotes.arcsChart") == null) localStorage.setItem("fieldnotes.arcsChart", "1");
   const stubs = { set_companion_enabled: null, data_dir: "/Users/demo/Library/Application Support/Field Notes" };
   let cb = 0;
+  // Every command and its answer, for record-demo.mjs to learn what a page asks for.
+  const rec = (window.__FN_REC = []);
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
     transformCallback: (f) => {
@@ -26,6 +28,7 @@
         body: JSON.stringify(args),
       });
       const t = await r.text();
+      rec.push({ cmd, args, ok: r.ok, status: r.status });
       if (!r.ok) throw t || `${cmd} failed`;
       return t ? JSON.parse(t) : null;
     },

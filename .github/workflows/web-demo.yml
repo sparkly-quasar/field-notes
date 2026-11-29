@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+# The web demo on GitHub Pages: the real frontend with a fictional journal, so
+# people can try Field Notes before installing it. There's no backend on Pages,
+# so this runs one here (dev_portal, a temp journal), seeds it, records what the
+# Journal and Stats tabs ask it, and ships those answers with the frontend.
+# See scripts/screenshots/README.md ("The web demo").
+#
+# Needs Settings → Pages → Source set to "GitHub Actions", once.
+name: Web demo
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        # The app crate links WebKitGTK even for its tests.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential curl wget file \
+            libxdo-dev libssl-dev \
+            libdbus-1-dev pkg-config \
+            libayatana-appindicator3-dev \
+            librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+          # Its own cache: a debug test build, unlike the release caches.
+          shared-key: web-demo
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tailnet/go.mod
+          cache-dependency-path: tailnet/go.sum
+
+      - name: Build the bundled Tailscale helper
+        # tauri-build wants the sidecar present to compile the crate at all.
+        run: scripts/build-tailnet.sh x86_64-unknown-linux-gnu
+
+      - run: npm ci
+
+      - name: Build the frontend under /<repo>
+        env:
+          FN_BASE_PATH: /${{ github.event.repository.name }}
+        run: npm run build
+
+      - name: Record the demo journal
+        run: |
+          LOG=$RUNNER_TEMP/portal.log
+          (cd src-tauri && FN_DEV_PORTAL_SECS=900 cargo test --lib portal::tests::dev_portal -- --ignored --nocapture) >"$LOG" 2>&1 &
+          until grep -q "DEV_PORTAL port=" "$LOG"; do
+            kill -0 $! 2>/dev/null || { cat "$LOG"; exit 1; }
+            sleep 2
+          done
+          LINE=$(grep -o "DEV_PORTAL port=[0-9]* token=[^ ]*" "$LOG")
+          PORT=$(echo "$LINE" | sed 's/.*port=\([0-9]*\).*/\1/')
+          TOKEN=$(echo "$LINE" | sed 's/.*token=//')
+          node scripts/screenshots/seed-demo.mjs "$PORT" "$TOKEN"
+          node scripts/screenshots/record-demo.mjs "$PORT" "$TOKEN" "$RUNNER_TEMP/demo-snapshot.json"
+          pkill -f "portal::tests::dev_portal" || true
+
+      - name: Put the site together
+        run: node scripts/screenshots/build-web-demo.mjs build "$RUNNER_TEMP/demo-snapshot.json" _site
+
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

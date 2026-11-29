@@ -16,6 +16,9 @@ const config = {
     // from /m in a browser only (src/routes/m/+page.svelte), never in the
     // desktop app's webview.
     serviceWorker: { register: false },
+    // Empty for the app. The web demo on GitHub Pages lives under /<repo>, so its
+    // build sets FN_BASE_PATH (scripts/screenshots/build-web-demo.mjs).
+    paths: { base: process.env.FN_BASE_PATH ?? "" },
   },
 };
 
