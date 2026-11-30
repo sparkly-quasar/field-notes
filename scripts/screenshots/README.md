@@ -69,7 +69,24 @@ deploys it on each `v*` tag (or by hand from the Actions tab).
 - **`static-ipc.js`** is the IPC stand-in for Pages: it answers from that file,
   moving every time in it forward by however long ago it was recorded, so the
   live trip is still mid-session. Edits, and anything it has no answer for, are
-  refused; an edit says so in the demo banner.
+  refused; an edit, an export or a file save says so in the demo banner.
+  It also draws what a visitor sees on top of the app, in the app's own colours:
+  - **The banner** at the bottom ("Web demo · a fictional journal…"), with an
+    **About** button that reopens the intro.
+  - **The intro**, a dialog on the first visit: what Field Notes is, who it's
+    for, what to try (open an experience, then Stats; both work here), and the
+    interaction checker's limits. Closing it (its button, Escape or the
+    backdrop) sets `fieldnotes.demoIntroSeen`, so it stays closed on reload. To
+    see it again, use About, or remove that key from localStorage.
+  - The app's own start-up screen, Companion choice and first steps are marked
+    seen instead. That screen says the data stays on this computer, which isn't
+    what a hosted page is.
+  - **Blocked storage.** If the browser blocks localStorage, the app (which
+    reads it as it starts) gets an in-memory one, so the demo still runs; the
+    intro then shows again on each load.
+  - **What doesn't work here.** Export this entry, Save as PDF, Check and
+    Settings need the backend; keep the intro's "Try it" pointing at things that
+    do.
 - **`build-web-demo.mjs`** copies the built frontend, the snapshot and
   `static-ipc.js` into a folder for Pages, loading the stand-in first on the
   desktop page. The phone view is left out.
@@ -78,7 +95,10 @@ To find what another tab asks for, run `demo.sh`, use the tab, then read
 `window.__FN_REC` in the window's console: `demo-ipc.js` logs every command
 there. Add what it needs to `record-demo.mjs` and `static-ipc.js`.
 
-To try it locally (the base path must match where it's served):
+To try it locally (the base path must match where it's served). For a seeded
+dev_portal, run `DEMO_NO_WINDOW=1 scripts/screenshots/demo.sh`; its port and
+token are on the `DEV_PORTAL` line of `portal.log` in its temp folder
+(`$TMPDIR/fieldnotes-demo.*`).
 
 ```bash
 FN_BASE_PATH=/field-notes npm run build
