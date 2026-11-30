@@ -16,11 +16,16 @@ from your phone: that's the one exception, off until you turn it on, and it
 uses a free Tailscale account to connect your own devices. Tailscale sees
 which of your devices are connected, never what's in your journal.
 
-### ⬇️ [Download Field Notes](https://github.com/sparkly-quasar/field-notes/releases/latest) · [How to install](#install--update)
+### ⬇️ [Download Field Notes](https://github.com/sparkly-quasar/field-notes/releases/latest) · [How to install](#install--update) · [Try the web demo](https://sparkly-quasar.github.io/field-notes/)
 
 Free for Windows, macOS and Linux. The installers aren't code-signed yet, so
 each OS warns you once on first launch; [the install steps](#install--update)
 show you how to get past it.
+
+Want a look first? [The web demo](https://sparkly-quasar.github.io/field-notes/)
+runs in your browser with a fictional journal: open an experience, then check
+out Stats. Nothing you change there is saved, and the Companion, the
+interaction checker and export need the installed app.
 
 > ⚠️ **Harm-reduction and journaling tool — not medical advice, and not
 > encouragement to use anything.** Dose and interaction information is a reference
