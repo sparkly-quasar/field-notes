@@ -34,7 +34,14 @@ const EXTRA_ALIASES: &[(&str, &[&str])] = &[
 /// cactus at perhaps a few percent mescaline. DoseWiki's own note says its
 /// figures are for mescaline HCl and cactus must not be dosed as if it were the
 /// pure compound. The cacti are their own entries now ([`EXTRA_SUBSTANCES`]).
-const DROP_ALIASES: &[(&str, &[&str])] = &[("Mescaline", &["Peyote", "San Pedro", "Cactus", "Buttons"])];
+///
+/// Psilocybin Mushrooms (2026-12-01): DoseWiki lists Magic Truffles as another
+/// name for them, so 15 g of fresh truffles was read as 15 g of dried mushroom,
+/// a heavy dose. Truffles are their own entry now, read by their psilocybin.
+const DROP_ALIASES: &[(&str, &[&str])] = &[
+    ("Mescaline", &["Peyote", "San Pedro", "Cactus", "Buttons"]),
+    ("Psilocybin Mushrooms", &["Magic Truffles"]),
+];
 
 /// A route's name as one spelling, for matching a logged route against the
 /// reference's: the form's "IM" and DoseWiki's "I.M." and "Intramuscular" are the
@@ -692,11 +699,8 @@ const ROUTE_PATCHES: &[(&str, &str, &[Patch])] = &[
     ),
     (
         "Psilocybin Mushrooms",
-        "Timings from Erowid (checked 2026-10-07); dose ranges agree with Erowid's for dried P. cubensis.",
-        &[Patch::Stages("oral", Stages {
-            onset: Some("15–60 minutes"), come_up: Some("15–30 minutes"), peak: Some("2–4 hours"),
-            offset: Some("1–3 hours"), after_effects: Some("0–6 hours"), total: Some("4–7 hours"),
-        })],
+        "Timings from Erowid (checked 2026-10-07); dose ranges agree with Erowid's for dried P. cubensis. They assume typical strength: dried P. cubensis has measured about 0.9–1.4% psilocybin and psilocin across strains, single mushrooms of one strain differ by up to a quarter, and other species can be much stronger. Truffles have their own entry.",
+        &[Patch::Stages("oral", MUSHROOM_ORAL)],
     ),
     (
         "Dextromethorphan",
@@ -724,7 +728,7 @@ const ROUTE_PATCHES: &[(&str, &str, &[Patch])] = &[
     ),
     (
         "Kratom",
-        "Mitragynine, kratom's main alkaloid, peaks in the blood about 1–1.3 hours after a dose of leaf powder (Huestis et al. 2024, a placebo-controlled human study), so the come-up is set to reach that. Onset, total duration and after-effects are DoseWiki's; how long the peak lasts isn't known well enough to give. Products vary a lot in strength. Dose ranges are DoseWiki's.",
+        "Mitragynine, kratom's main alkaloid, peaks in the blood about 1–1.3 hours after a dose of leaf powder (Huestis et al. 2024, a placebo-controlled human study), so the come-up is set to reach that. Onset, total duration and after-effects are DoseWiki's; how long the peak lasts isn't known well enough to give. Products vary a lot in strength: leaf has measured about 0.75–2.7% mitragynine by dry weight, and extracts far more. Dose ranges are DoseWiki's, for leaf.",
         // Come-up = time to peak plasma (60–80 min) less DoseWiki's onset
         // (10–40 min), so onset and come-up together reach the measured peak.
         &[Patch::Stages("oral", Stages {
@@ -740,6 +744,13 @@ const ROUTE_PATCHES: &[(&str, &str, &[Patch])] = &[
             offset: Some("1 hour"), after_effects: Some("2–4 hours"), total: Some("3–5 hours"),
         })],
     ),
+    // Natural product potency (owner, 2026-12-01): no figures change, only
+    // what's known about how strong the plant is.
+    (
+        "Salvia",
+        "Dried Salvia divinorum leaf measured 0.09–0.37% salvinorin A across 20 plants (average 0.25%), and bought leaf and extracts are often weaker or stronger than their labels say.",
+        &[],
+    ),
     // Reference suggestions from issues #32 and #33 (2026-10-28), decided by the
     // owner the same day. The rest of those two issues repeated #23, already done.
     (
@@ -748,6 +759,13 @@ const ROUTE_PATCHES: &[(&str, &str, &[Patch])] = &[
         &[Patch::Stages("oral", MESCALINE_ORAL)],
     ),
 ];
+
+/// Psilocybin mushrooms' oral timings, from Erowid (see their `ROUTE_PATCHES`
+/// note), shared by truffles: what's felt, and for how long, is the psilocybin.
+const MUSHROOM_ORAL: Stages = Stages {
+    onset: Some("15–60 minutes"), come_up: Some("15–30 minutes"), peak: Some("2–4 hours"),
+    offset: Some("1–3 hours"), after_effects: Some("0–6 hours"), total: Some("4–7 hours"),
+};
 
 /// Mescaline's oral timings (see its `ROUTE_PATCHES` note), shared by the cacti
 /// it comes from: what's felt, and for how long, is the mescaline. Onset, peak
@@ -848,6 +866,17 @@ const EXTRA_SUBSTANCES: &[ExtraSubstance] = &[ExtraSubstance {
         ..BLANK
     }],
 }, ExtraSubstance {
+    name: "Magic Truffles",
+    aliases: &[
+        "Truffles", "Psilocybin truffles", "Philosopher's stones", "Philosophers stones",
+        "Sclerotia", "Psilocybe tampanensis", "Psilocybe mexicana truffles",
+    ],
+    like: Some("Psilocybin Mushrooms"),
+    psychoactive: &[],
+    chemical: &[],
+    note: "No dose figures of its own: truffles (sclerotia) aren't mushrooms, and hold less psilocybin by weight. Fresh truffles measured 0.06–0.17% psilocybin (Pellegrini et al. 2013), dried about 0.3–0.7%. Field Notes reads a weight as mg of psilocybin, at a typical 0.1% fresh (how they're sold, so a weight not said is fresh) or 0.5% dried, on its psilocybin scale: microdose up to 3 mg, low to 10, moderate to 20, high to 30. Timings and interactions are Psilocybin Mushrooms'.",
+    routes: &[RouteSpec { name: "oral", stages: MUSHROOM_ORAL, ..BLANK }],
+}, ExtraSubstance {
     name: "San Pedro",
     aliases: &[
         "San Pedro powder", "San Pedro cactus", "Cactus", "huachuma", "wachuma",
@@ -858,7 +887,7 @@ const EXTRA_SUBSTANCES: &[ExtraSubstance] = &[ExtraSubstance {
     like: Some("Mescaline"),
     psychoactive: &[],
     chemical: &[],
-    note: "No dose figures: San Pedro and the other torch cacti hold very different amounts of mescaline, from under 0.1% to over 4% of their dried weight in one study (Ogunbodede et al. 2010), so a weight of cactus can't be read as a dose, and never against pure mescaline's mg ranges. A light dose from one batch can be a strong one from another: a small amount first, and waiting, tells you more than the scale. Timings and interactions are Mescaline's: what you feel, and for how long, is the mescaline.",
+    note: "No dose figures of its own: San Pedro and the other torch cacti hold very different amounts of mescaline, from 0.05% to 4.7% of their dried weight across 14 kinds in one study (Ogunbodede et al. 2010), so a gram of one batch can be a hundred times another. Field Notes reads dried cactus at a typical 1% unless you give your own estimate, and compares that with Mescaline's ranges, so the figure it shows could be ten times too high or too low. Fresh cactus is mostly water and isn't read at all. A small amount first, and waiting, tells you more than the scale. Timings and interactions are Mescaline's: what you feel, and for how long, is the mescaline.",
     routes: &[RouteSpec { name: "oral", stages: MESCALINE_ORAL, ..BLANK }],
 }, ExtraSubstance {
     name: "Peyote",
@@ -866,7 +895,7 @@ const EXTRA_SUBSTANCES: &[ExtraSubstance] = &[ExtraSubstance {
     like: Some("Mescaline"),
     psychoactive: &[],
     chemical: &[],
-    note: "No dose figures: peyote's mescaline content varies with the plant, its age and how it was dried, so a weight or a count of buttons can't be read as a dose, and never against pure mescaline's mg ranges. Timings and interactions are Mescaline's: what you feel, and for how long, is the mescaline.",
+    note: "No dose figures of its own: peyote's mescaline content varies with the plant, its age and how it was dried. Dried buttons are usually given as 1–6% mescaline, and whole plants often under 1%. Field Notes reads dried peyote at a typical 3% unless you give your own estimate, and compares that with Mescaline's ranges; a count of buttons isn't read. Fresh peyote is mostly water and isn't read at all. Timings and interactions are Mescaline's: what you feel, and for how long, is the mescaline.",
     routes: &[RouteSpec { name: "oral", stages: MESCALINE_ORAL, ..BLANK }],
 }];
 
@@ -1103,6 +1132,18 @@ mod tests {
         for gone in ["Peyote", "San Pedro", "Cactus", "Buttons", "San Pedro powder", "huachuma"] {
             assert!(!mesc.common_names.iter().any(|c| c.eq_ignore_ascii_case(gone)), "Mescaline still answers to {gone}");
         }
+
+        // Truffles are their own entry too, not dried mushrooms (2026-12-01).
+        for alias in ["Magic truffles", "truffles", "Philosopher's stones", "sclerotia"] {
+            assert_eq!(names.canonical(alias).as_deref(), Some("Magic Truffles"), "{alias}");
+        }
+        let t = route(&subs, "Magic Truffles", "oral");
+        assert_eq!((t.threshold, t.common.min, t.units.as_deref()), (None, None, None), "no gram ranges of their own");
+        assert_eq!(t.total.as_deref(), route(&subs, "Psilocybin Mushrooms", "oral").total.as_deref(), "mushrooms' timings");
+        let mush = subs.iter().find(|s| s.name == "Psilocybin Mushrooms").unwrap();
+        assert!(!mush.common_names.iter().any(|c| c.eq_ignore_ascii_case("Magic Truffles")));
+        assert!(note("Magic Truffles").contains("0.1%") && note("San Pedro").contains("1%") && note("Peyote").contains("3%"));
+        assert!(note("Salvia").contains("salvinorin A"));
 
         let r = route(&subs, "Syrian Rue", "oral");
         assert_eq!((r.peak.as_deref(), r.total.as_deref()), (Some("1–2 hours"), Some("6–8 hours")));

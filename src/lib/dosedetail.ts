@@ -31,7 +31,7 @@ export interface FormChoice {
  * empty form means "not said": mushrooms read as dried, kratom as leaf. A Rust
  * test (stats.rs) checks these names are the ones Stats understands.
  */
-export const FORMS: Record<"mushrooms" | "kratom", FormChoice[]> = {
+export const FORMS: Record<"mushrooms" | "kratom" | "cactus", FormChoice[]> = {
   mushrooms: [
     { value: "dried", label: "Dried" },
     { value: "fresh", label: "Fresh" },
@@ -43,12 +43,19 @@ export const FORMS: Record<"mushrooms" | "kratom", FormChoice[]> = {
     { value: "extract", label: "Extract" },
     { value: "7-oh", label: "7-OH product" },
   ],
+  // Cactus (owner's decision, 2026-12-01): not said reads as dried. Fresh is
+  // mostly water and gets no assumed potency (`POTENCY`).
+  cactus: [
+    { value: "dried", label: "Dried or powder" },
+    { value: "fresh", label: "Fresh" },
+  ],
 };
 
-/** Which forms to offer for a substance: mushrooms and truffles, or kratom. */
+/** Which forms to offer for a substance: mushrooms and truffles, kratom, or cactus. */
 export function formsFor(substance: string): FormChoice[] {
   const s = substance.trim().toLowerCase();
-  if (/mushroom|shroom|mushies|truffle/.test(s)) return FORMS.mushrooms;
+  if (isCactus(s)) return FORMS.cactus;
+  if (/mushroom|shroom|mushies|truffle|sclerotia|philosopher/.test(s)) return FORMS.mushrooms;
   if (s === "kratom") return FORMS.kratom;
   return [];
 }
@@ -109,9 +116,57 @@ export function isCactus(substance: string): boolean {
   );
 }
 
+/** Peyote, of the cacti: it has its own typical potency (`POTENCY`). */
+export function isPeyote(substance: string): boolean {
+  return /peyote|lophophora|mescal buttons|^buttons$/.test(substance.trim().toLowerCase());
+}
+
+/** Psilocybin truffles (sclerotia), which aren't mushrooms: `is_truffle` in stats.rs. */
+export function isTruffle(substance: string): boolean {
+  return /truffle|sclerotia|philosopher/.test(substance.trim().toLowerCase());
+}
+
 /** A cactus dose's estimate unit, and the reference entry its ranges come from. */
 export const CACTUS_ESTIMATE = "mg mescaline";
 export const CACTUS_RANGES_FROM = "Mescaline";
+
+/**
+ * Typical potency of plant material (owner-approved 2026-12-01, ROADMAP
+ * "Natural product potency"): the percent of the logged weight Field Notes
+ * assumes is the active compound when a cactus or truffle dose has no estimate
+ * of its own, and the published range around it. `POTENCY` in stats.rs is the
+ * same list; a Rust test checks.
+ *
+ * (kind, form, compound, typical %, lowest %, highest %)
+ */
+export const POTENCY: [string, string, string, number, number, number][] = [
+  ["san pedro", "dried", "mescaline", 1, 0.05, 4.7],
+  ["peyote", "dried", "mescaline", 3, 1, 6],
+  ["truffles", "fresh", "psilocybin", 0.1, 0.06, 0.17],
+  ["truffles", "dried", "psilocybin", 0.5, 0.31, 0.68],
+];
+
+export interface Potency {
+  compound: string;
+  /** Percent of the weight. */
+  typical: number;
+  low: number;
+  high: number;
+}
+
+/**
+ * The potency to assume for a substance in a form, or null when there's none
+ * to assume: anything but cactus and truffles, fresh cactus, or an edible.
+ * Cactus not said reads as dried; truffles not said, as fresh (how they're sold).
+ */
+export function potencyOf(substance: string, form = ""): Potency | null {
+  const f = form.trim().toLowerCase();
+  const kind = isCactus(substance) ? (isPeyote(substance) ? "peyote" : "san pedro") : isTruffle(substance) ? "truffles" : "";
+  if (!kind) return null;
+  const as = f === "powdered" ? "dried" : f || (kind === "truffles" ? "fresh" : "dried");
+  const row = POTENCY.find((r) => r[0] === kind && r[1] === as);
+  return row ? { compound: row[2], typical: row[3], low: row[4], high: row[5] } : null;
+}
 
 /** Fresh psilocybin mushrooms are about 90% water: `FRESH_TO_DRIED` in stats.rs. */
 export const FRESH_TO_DRIED = 10;
@@ -151,6 +206,32 @@ export interface Measured {
   unit: string;
   /** An estimate: say "about". */
   approx: boolean;
+  /** What the amount is of, when it isn't the substance's own weight. */
+  compound?: string;
+  /** Worked out from a typical potency, not the person's own estimate. */
+  assumed?: Potency;
+}
+
+/** Grams of material in a dose: a weight, or a count with a weight each. */
+function gramsOf(amount: number, unit: string, d: DoseDetail): number | null {
+  if (isMassUnit(unit)) return inUnit(amount, unit, "g");
+  if (d.per_unit != null && isMassUnit(d.per_unit_unit ?? "")) return inUnit(amount * d.per_unit, d.per_unit_unit!, "g");
+  return null;
+}
+
+/** mg of the active compound in `amount` of material, at its typical potency. */
+function assumedDose(substance: string, amount: number | null, unit: string, d: DoseDetail): Measured | null {
+  const p = potencyOf(substance, d.form ?? "");
+  const g = amount != null && Number.isFinite(amount) ? gramsOf(amount, unit, d) : null;
+  if (!p || g == null) return null;
+  return { amount: round(g * p.typical * 10), unit: "mg", approx: true, compound: p.compound, assumed: p };
+}
+
+/** The same dose at the lowest and highest published potency, in mg. */
+export function assumedRange(m: Measured): [number, number] | null {
+  if (!m.assumed) return null;
+  const g = m.amount / (m.assumed.typical * 10);
+  return [round(g * m.assumed.low * 10), round(g * m.assumed.high * 10)];
 }
 
 /**
@@ -165,11 +246,17 @@ export function measure(
   unit: string,
   d: DoseDetail = {},
 ): Measured | null {
-  // Cactus: only an estimate of its mescaline is a dose; its own weight isn't.
+  // Cactus: the person's estimate of its mescaline, else its weight at a
+  // typical potency (`POTENCY`). Never fresh cactus's weight.
   if (isCactus(substance)) {
     return d.estimate != null && Number.isFinite(d.estimate) && d.estimate_unit === CACTUS_ESTIMATE
-      ? { amount: d.estimate, unit: "mg", approx: true }
-      : null;
+      ? { amount: d.estimate, unit: "mg", approx: true, compound: "mescaline" }
+      : assumedDose(substance, amount, unit, d);
+  }
+  // Truffles: mg of psilocybin at a typical potency, for Field Notes'
+  // psilocybin scale. An edible is its estimate, below.
+  if (isTruffle(substance) && (d.form ?? "").trim().toLowerCase() !== "edible") {
+    return assumedDose(substance, amount, unit, d);
   }
   if (amount == null || !Number.isFinite(amount)) {
     if (d.form === "edible" && d.estimate != null && isMassUnit(d.estimate_unit ?? "")) {
@@ -221,8 +308,12 @@ export function describeAmount(
     }
     return text;
   }
-  if (isCactus(substance)) {
-    if (d.estimate != null && d.estimate_unit === CACTUS_ESTIMATE) text += ` (about ${fmt(d.estimate)} mg mescaline)`;
+  if (isCactus(substance) && d.estimate != null && d.estimate_unit === CACTUS_ESTIMATE) {
+    return `${text} (about ${fmt(d.estimate)} mg mescaline)`;
+  }
+  if (isCactus(substance) || isTruffle(substance)) {
+    const a = measure(substance, amount, unit, d);
+    if (a?.assumed) text += ` (about ${fmt(a.amount)} mg ${a.compound}, at a typical ${a.assumed.typical}%)`;
     return text;
   }
   const m = measure(substance, amount, unit, d);
@@ -262,6 +353,19 @@ export const MICRODOSE: [string, number, string][] = [
   ["mescaline", 50, "mg"],
   ["2c-b", 3, "mg"],
 ];
+
+/**
+ * Field Notes' psilocybin scale (owner-approved 2026-10-05), for mg of
+ * psilocybin: `psilocybin_scale` in stats.rs. Microdose up to 3 mg, low to 10,
+ * moderate to 20, high to 30, very high over 30.
+ */
+export function psilocybinTier(mg: number): string {
+  if (mg <= 3) return "microdose";
+  if (mg < 10) return "low";
+  if (mg < 20) return "moderate";
+  if (mg < 30) return "high";
+  return "very high";
+}
 
 /** Never called a microdose: `never_micro` in stats.rs. */
 const NEVER_MICRO = ["lsa", "morning glory", "hawaiian baby woodrose", "hbwr",

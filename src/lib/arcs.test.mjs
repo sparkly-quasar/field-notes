@@ -325,7 +325,13 @@ test("a cactus dose is drawn by its mescaline estimate, on mescaline's ranges", 
   assert.equal(s.stages.total[1], 14, "San Pedro's own timings");
   assert.equal(amountsText(s), "20 g (about 250 mg mescaline)");
 
+  // Without an estimate, dried cactus is read at a typical 1% (owner, 2026-12-01).
   const [plain] = buildSeries([dose("San Pedro powder", 1.5, "g", 0)], ref);
-  assert.equal(plain.doses[0].amount, null, "a weight of cactus alone is never compared");
-  assert.equal(plain.tiers, null, "no height, timing only");
+  assert.equal(plain.doses[0].amount, 15, "1.5 g at a typical 1%");
+  assert.ok(plain.tiers, "it gets a height");
+  assert.equal(amountsText(plain), "1.5 g (about 15 mg mescaline, at a typical 1%)");
+  // Fresh cactus is mostly water: no potency is assumed, so no height.
+  const [fresh] = buildSeries([dose("San Pedro", 300, "g", 0, "oral", { form: "fresh" })], ref);
+  assert.equal(fresh.doses[0].amount, null);
+  assert.equal(fresh.tiers, null);
 });

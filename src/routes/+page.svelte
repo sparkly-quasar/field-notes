@@ -150,7 +150,7 @@
   import RefSuggest from "$lib/RefSuggest.svelte";
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave } from "$lib/tagging";
-  import { CACTUS_RANGES_FROM, describeAmount, detailOf, inUnit, isCactus, measure, microCutoff } from "$lib/dosedetail";
+  import { CACTUS_RANGES_FROM, describeAmount, detailOf, inUnit, isCactus, measure, microCutoff, psilocybinTier } from "$lib/dosedetail";
   import { ALL_PARTS, experiencePdf, pdfFilename, type PdfParts } from "$lib/pdf";
   import {
     enable as autostartEnable,
@@ -2531,6 +2531,13 @@
     // for (kratom extract, 7-OH, an edible without an estimate).
     const m = measure(name, amt, dUnit, dDetail);
     if (cactus && !m) return null;
+    // Typical potency, when the amount was worked out from one (cactus, truffles).
+    const typical = m?.assumed ? `, at a typical ${m.assumed.typical}%` : "";
+    // mg of psilocybin (truffles) go on Field Notes' psilocybin scale, as in Stats.
+    if (m?.compound === "psilocybin") {
+      const label = psilocybinTier(m.amount);
+      return { label, level: label === "high" || label === "very high" ? "caution" : "ok", as: `about ${+m.amount.toFixed(1)} mg psilocybin${typical}` };
+    }
     // Only the route being logged: another route's ranges (ketamine IM read
     // against insufflated) would be a confident wrong answer.
     const roa = ref?.roas.find((r) => r.name.toLowerCase() === dRoute.trim().toLowerCase()) ?? null;
@@ -2544,7 +2551,7 @@
       const vc = cut && m ? inUnit(m.amount, m.unit, cut.unit) : null;
       if (!cut || vc == null || vc > cut.amount) return null;
       const differs = m!.approx || !sameUnit(m!.unit, dUnit);
-      return { label: "microdose", level: "ok", as: differs ? `${m!.approx ? "about " : ""}${+m!.amount.toFixed(3)} ${m!.unit}${of}` : "" };
+      return { label: "microdose", level: "ok", as: differs ? `${m!.approx ? "about " : ""}${+m!.amount.toFixed(3)} ${m!.unit}${of}${typical}` : "" };
     }
     // In the reference's unit. Never across units that don't convert.
     const u = roa.units ?? "";
@@ -2554,7 +2561,7 @@
     else v = !u || !dUnit || sameUnit(u, dUnit) ? amt : null;
     if (v == null) return null;
     const differs = !!m && (m.approx || !sameUnit(m.unit, dUnit));
-    const as = differs ? `${m!.approx ? "about " : ""}${+v.toFixed(3)} ${u || m!.unit}${of}` : "";
+    const as = differs ? `${m!.approx ? "about " : ""}${+v.toFixed(3)} ${u || m!.unit}${of}${typical}` : "";
     // Psychedelics have a microdose (stats.rs `tier_of`): at or under the
     // cutoff it's a microdose, and above it but not yet common, a low dose.
     const cut = microCutoff(cactus ? CACTUS_RANGES_FROM : name, ref!.psychoactive.some((p) => p.toLowerCase() === "psychedelic"), roa.threshold ?? null, u);
@@ -2998,6 +3005,13 @@
           <DoseDetailFields substance={dSubstanceAs || dSubstance} unit={dUnit} amount={dAmount} bind:detail={dDetail} />
           <KindQuestion substance={dAsk.s} tick={dAsk.n} />
           <SubstanceQuestion substance={dAsk.s} tick={dAsk.n} />
+          <!-- Shown without a reference entry too: Field Notes' own microdose
+               cutoffs and potency figures still say something (doseClass). -->
+          {#if doseClass && !dRef}
+            <div class="ref-inline">
+                <div class="dose-class {doseClass.level}">{dAmount}{dUnit}{doseClass.as ? ` (${doseClass.as})` : ""} · {#if doseClass.label === "microdose"}a <strong>microdose</strong>{:else}<strong>{doseClass.label}</strong> dose{/if}{doseClass.label === "heavy" ? ": above the usual strong range" : ""}</div>
+            </div>
+          {/if}
           {#if dRef}
             <div class="ref-inline">
               {#if doseClass}

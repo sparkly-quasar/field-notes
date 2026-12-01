@@ -1757,6 +1757,44 @@ sold as LSD), DOx compounds (very long-lasting, potent), LSA (seeds, too
 variable). Truffles aren't in the reference, so there's no automatic cutoff
 unless the owner adds one.
 
+#### Natural product potency (owner-approved 2026-12-01)
+
+What Field Notes assumes is in plant material when a dose has no estimate of its
+own, and the published range around it. `POTENCY` in `src/lib/dosedetail.ts` and
+`stats.rs` (a test checks they agree). An assumed amount is always "about", says
+"at a typical X%", and the dose form shows the range it could be. It is labelled
+like the person's own estimate (owner's choice): a microdose at a typical
+strength is called a microdose, though a strong batch could make it more.
+
+| Material | Assumed | Published range | Source and caveats |
+|---|---|---|---|
+| San Pedro and other torch cacti, dried or powder | 1% mescaline | 0.05 to 4.7% | Ogunbodede et al. 2010, J. Ethnopharmacol. 131:356 (14 taxa/cultivars, HPLC). E. pachanoi alone: 0.33 to 2.4% in older reports, 0.4 to 4.7% in later ones; a 2025 UHPLC-MS/MS paper (ScienceDirect S2468170925000219) measured its predominant cultivar at about 0.5%. No published mean; 1% sits mid-range. Figures here are from abstracts and secondary summaries: the full papers weren't reachable when this was written |
+| Peyote, dried | 3% mescaline | 1 to 6% | Commonly cited 3 to 6% dried (Drugs.com), but Crosby and McLaughlin 1973 found whole plants rarely over 1%, and Klein et al. 2015 (Haseltonia 20) found crown far higher than stem or root. Weaker evidence than San Pedro's |
+| Cactus, fresh | none | | Mostly water, by a varying amount: no assumption, only the person's estimate |
+| Psilocybin truffles, fresh (not said = fresh) | 0.1% psilocybin | 0.06 to 0.17% | Pellegrini et al. 2013, Drug Test. Anal. (LC-MS/MS; psilocybin only, no psilocin) |
+| Psilocybin truffles, dried | 0.5% psilocybin | 0.31 to 0.68% | One analysis cited on Wikipedia, depending on the growth medium; unverified |
+
+Truffles go on the psilocybin scale (microdose up to 3 mg). They were an alias
+of Psilocybin Mushrooms in DoseWiki, so 15 g of fresh truffles read as 15 g of
+dried mushroom; they're their own entry now (`DROP_ALIASES`, `EXTRA_SUBSTANCES`).
+Doses saved under "Psilocybin Mushrooms" before then stay there.
+
+**Information only** (in the reference note, no conversion, because their dose
+ranges are already in grams of the plant): psilocybin mushrooms (dried P.
+cubensis about 0.9 to 1.4% psilocybin and psilocin across five strains, LC-MS/MS
+2024; up to a quarter between single mushrooms of one strain, J. Fungi 2026),
+kratom leaf (0.75 to 2.7% mitragynine by dry weight, a Thai field study), salvia
+leaf (0.09 to 0.37% salvinorin A, average 0.25%, 20 plants).
+
+#### Microdoses in Stats (owner's request, 2026-12-01)
+
+With microdoses in view, Stats gives them apart from full doses: the experiences
+tile splits into full-dose experiences and microdoses, spacing is measured
+between full doses only (the tolerance and integration guidance is about them)
+with the microdoses' own rhythm said beside it, and a family's substance bars
+show their microdoses lighter. Already there: lighter frequency bars, outlined
+calendar days, and microdosing periods.
+
 #### Mushroom forms (owner's decision, 2026-10-05)
 
 A **form** on mushroom doses: **fresh, dried, powdered or edible**. Stored as a

@@ -16,8 +16,17 @@ test("fresh mushrooms are about a tenth of their weight dried", () => {
   assert.equal(describeAmount(M, 1, "g", { form: "dried" }), "1 g");
 });
 
-test("fresh truffles aren't converted, so they aren't compared", () => {
-  assert.equal(measure("Magic truffles", 10, "g", { form: "fresh" }), null);
+test("truffles are mg of psilocybin at a typical potency, fresh unless said", async () => {
+  const { assumedRange, psilocybinTier } = await import("./dosedetail.ts");
+  const fresh = measure("Magic truffles", 10, "g", {});
+  assert.equal(fresh.amount, 10, "10 g fresh at 0.1%");
+  assert.equal(fresh.compound, "psilocybin");
+  assert.deepEqual(assumedRange(fresh), [6, 17]);
+  assert.equal(psilocybinTier(fresh.amount), "moderate");
+  assert.equal(measure("Philosopher's stones", 2, "g", { form: "dried" }).amount, 10, "dried at 0.5%");
+  assert.equal(psilocybinTier(measure("truffles", 3, "g", { form: "fresh" }).amount), "microdose");
+  assert.equal(describeAmount("Magic truffles", 15, "g", { form: "fresh" }), "15 g fresh (about 15 mg psilocybin, at a typical 0.1%)");
+  assert.equal(measure("Magic truffles", 20, "g", { form: "edible" }), null, "an edible is its estimate");
 });
 
 test("capsules with an amount each are that weight in all", () => {
@@ -54,6 +63,7 @@ test("only mushrooms, truffles and kratom have forms", () => {
   assert.equal(formsFor("shrooms").length, 4);
   assert.equal(formsFor("Kratom").length, 3);
   assert.equal(formsFor("LSD").length, 0);
+  assert.deepEqual(formsFor("San Pedro").map((f) => f.value), ["dried", "fresh"]);
 });
 
 test("a pasted dose line names its form only where the substance has one", () => {
@@ -95,9 +105,18 @@ test("cactus is its mescaline estimate or nothing, never its weight", async () =
   const { isCactus } = await import("./dosedetail.ts");
   for (const n of ["San Pedro", "san pedro powder", "Huachuma", "Peruvian torch", "Peyote", "cactus"]) assert.ok(isCactus(n), n);
   for (const n of ["Mescaline", "Psilocybin mushrooms", "Prickly pear"]) assert.ok(!isCactus(n), n);
-  assert.equal(measure("San Pedro", 1500, "mg", {}), null);
-  assert.deepEqual(measure("San Pedro", 20, "g", { estimate: 150, estimate_unit: "mg mescaline" }), { amount: 150, unit: "mg", approx: true });
-  assert.equal(measure("San Pedro", 20, "g", { estimate: 150, estimate_unit: "g" }), null, "only a mescaline estimate counts");
+  assert.deepEqual(measure("San Pedro", 20, "g", { estimate: 150, estimate_unit: "mg mescaline" }), { amount: 150, unit: "mg", approx: true, compound: "mescaline" });
   assert.equal(describeAmount("San Pedro", 20, "g", { estimate: 150, estimate_unit: "mg mescaline" }), "20 g (about 150 mg mescaline)");
-  assert.equal(describeAmount("San Pedro", 1.5, "g", {}), "1.5 g");
+});
+
+test("cactus without an estimate is read at a typical potency, never fresh", async () => {
+  const { assumedRange } = await import("./dosedetail.ts");
+  const m = measure("San Pedro", 1500, "mg", {});
+  assert.equal(m.amount, 15, "1.5 g at a typical 1%");
+  assert.ok(m.assumed);
+  assert.deepEqual(assumedRange(m), [0.75, 70.5], "0.05% to 4.7%");
+  assert.equal(measure("San Pedro", 20, "g", { estimate: 150, estimate_unit: "g" }).amount, 200, "a non-mescaline estimate is ignored");
+  assert.equal(measure("Peyote", 2, "g", {}).amount, 60, "dried peyote at 3%");
+  assert.equal(measure("San Pedro", 300, "g", { form: "fresh" }), null, "fresh cactus is mostly water");
+  assert.equal(describeAmount("San Pedro", 1.5, "g", {}), "1.5 g (about 15 mg mescaline, at a typical 1%)");
 });
