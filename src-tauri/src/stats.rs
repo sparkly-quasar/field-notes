@@ -428,14 +428,78 @@ fn micro_cutoff(key: &str, families: &[String], bands: Option<&Bands>, unit: &st
 
 // The forms a dose can take (owner's decisions, 2026-10-05) are offered by the
 // dose forms from `FORMS` in `src/lib/dosedetail.ts`: dried, fresh, powdered or
-// edible for mushrooms and truffles; leaf, extract or 7-oh for kratom. An empty
-// form means "not said": mushrooms read as dried, kratom as leaf. A test checks
-// that list still uses the names `measure` understands.
+// edible for mushrooms and truffles; leaf, extract or 7-oh for kratom; dried or
+// fresh for cactus (2026-12-01). An empty form means "not said": mushrooms and
+// cactus read as dried, truffles as fresh, kratom as leaf. A test checks that
+// list still uses the names `measure` understands.
 
 /// Psilocybin mushrooms, by the name the dose groups under. Truffles aren't
 /// mushrooms here: they hold less water, so fresh-to-dried doesn't apply.
 fn is_mushroom(key: &str) -> bool {
     !key.contains("truffle") && (key.contains("mushroom") || key.contains("shroom") || key.contains("mushies"))
+}
+
+/// Mescaline cacti, by the name the dose groups under (`isCactus` in dosedetail.ts).
+fn is_cactus(key: &str) -> bool {
+    ["san pedro", "peyote", "huachuma", "wachuma", "pachanoi", "peruvian", "lageniformis", "bridgesii", "lophophora", "mescal buttons"]
+        .iter()
+        .any(|n| key.contains(n))
+        || key.split(|c: char| !c.is_alphanumeric()).any(|w| w == "torch")
+        || key == "cactus"
+        || key == "buttons"
+}
+
+/// Peyote, of the cacti (`isPeyote`).
+fn is_peyote(key: &str) -> bool {
+    ["peyote", "lophophora", "mescal buttons"].iter().any(|n| key.contains(n)) || key == "buttons"
+}
+
+/// Psilocybin truffles (sclerotia), which aren't mushrooms (`isTruffle`).
+fn is_truffle(key: &str) -> bool {
+    ["truffle", "sclerotia", "philosopher"].iter().any(|n| key.contains(n))
+}
+
+/// Typical potency of plant material (owner-approved 2026-12-01, ROADMAP
+/// "Natural product potency"): the percent of the weight assumed to be the
+/// active compound when a cactus or truffle dose has no estimate of its own.
+/// `POTENCY` in `src/lib/dosedetail.ts` mirrors this; a test checks.
+/// (kind, form, compound, typical %, lowest %, highest %)
+pub const POTENCY: &[(&str, &str, &str, f64, f64, f64)] = &[
+    ("san pedro", "dried", "mescaline", 1.0, 0.05, 4.7),
+    ("peyote", "dried", "mescaline", 3.0, 1.0, 6.0),
+    ("truffles", "fresh", "psilocybin", 0.1, 0.06, 0.17),
+    ("truffles", "dried", "psilocybin", 0.5, 0.31, 0.68),
+];
+
+/// The compound and typical percent to assume for a dose of `key` in `form`:
+/// cactus not said reads as dried, truffles as fresh. `None` for anything
+/// else, fresh cactus (mostly water, by how much varies) and edibles.
+fn assumed_potency(key: &str, form: &str) -> Option<(&'static str, f64)> {
+    let kind = if is_cactus(key) {
+        if is_peyote(key) { "peyote" } else { "san pedro" }
+    } else if is_truffle(key) {
+        "truffles"
+    } else {
+        return None;
+    };
+    let f = canon_unit(form);
+    let form = match f.as_str() {
+        "powdered" => "dried",
+        "" if kind == "truffles" => "fresh",
+        "" => "dried",
+        f => f,
+    };
+    POTENCY.iter().find(|r| r.0 == kind && r.1 == form).map(|r| (r.2, r.3))
+}
+
+/// Grams of material in a dose: a weight, or a count with a weight each.
+fn grams_of(r: &Row) -> Option<f64> {
+    let a = r.amount?;
+    if is_mass_unit(&r.unit) {
+        return in_unit(a, &r.unit, "g");
+    }
+    let each = r.detail.per_unit?;
+    if is_mass_unit(&r.detail.per_unit_unit) { in_unit(a * each, &r.detail.per_unit_unit, "g") } else { None }
 }
 
 /// A cactus dose's estimate of its mescaline (`CACTUS_ESTIMATE` in dosedetail.ts).
@@ -482,6 +546,22 @@ fn measure(key: &str, r: &Row) -> Measure {
                 amount: Some(e),
                 logged_amount: r.amount,
                 logged_unit: Some(r.unit.trim().to_string()),
+                approx: true,
+            };
+        }
+    }
+    // Cactus without an estimate, and truffles: the weight at a typical potency
+    // (`POTENCY`), as mg of mescaline (Mescaline's ranges) or of psilocybin (the
+    // psilocybin scale). Said as what was logged, "at a typical 1%".
+    if let Some((compound, pct)) = assumed_potency(key, &d.form) {
+        if let Some(g) = grams_of(r) {
+            let form = canon_unit(&d.form);
+            let form = if form.is_empty() { String::new() } else { format!(" {form}") };
+            return Measure {
+                unit: if compound == "mescaline" { CACTUS_ESTIMATE.into() } else { "mg psilocybin".into() },
+                amount: Some(round12(g * pct * 10.0)),
+                logged_amount: r.amount,
+                logged_unit: Some(format!("{}{form}, at a typical {pct}%", r.unit.trim())),
                 approx: true,
             };
         }
@@ -1002,14 +1082,13 @@ mod tests {
         let est = db::DoseDetail { estimate: Some(150.0), estimate_unit: "mg mescaline".into(), ..Default::default() };
         dose_with(&c, e, "San Pedro", Some(20.0), "g", "2026-11-01T20:00:00Z", est);
         dose_with(&c, e2, "San Pedro", Some(1.5), "g", "2026-11-08T20:00:00Z", db::DoseDetail::default());
-        let mut got = shown(&c);
-        got.sort_by(|a, b| a.0.cmp(&b.0));
+        // Without an estimate, at a typical 1%, on the same axis (2026-12-01).
         assert_eq!(
-            got,
-            vec![
-                ("g".to_string(), vec![(Some(1.5), None, false)]),
-                ("mg mescaline".to_string(), vec![(Some(150.0), Some("20 g".into()), true)]),
-            ]
+            shown(&c),
+            vec![("mg mescaline".to_string(), vec![
+                (Some(150.0), Some("20 g".into()), true),
+                (Some(15.0), Some("1.5 g, at a typical 1%".into()), true),
+            ])]
         );
     }
 
@@ -1028,11 +1107,35 @@ mod tests {
     }
 
     #[test]
-    fn fresh_truffles_are_not_converted() {
+    fn truffles_are_mg_of_psilocybin_on_the_psilocybin_scale() {
         let c = journal();
-        let e = session(&c, "session", "2026-09-01T20:00:00Z");
-        dose_with(&c, e, "Magic truffles", Some(10.0), "g", "2026-09-01T20:00:00Z", form("fresh"));
-        assert_eq!(shown(&c)[0].0, "g (fresh)");
+        for (i, (amt, f)) in [(3.0, "fresh"), (15.0, ""), (2.0, "dried")].into_iter().enumerate() {
+            let at = format!("2026-09-{:02}T20:00:00Z", i + 1);
+            let e = session(&c, "session", &at);
+            dose_with(&c, e, "Magic truffles", Some(amt), "g", &at, form(f));
+        }
+        assert_eq!(
+            shown(&c),
+            vec![("mg psilocybin".to_string(), vec![
+                (Some(3.0), Some("3 g fresh, at a typical 0.1%".into()), true),
+                (Some(15.0), Some("15 g, at a typical 0.1%".into()), true),
+                (Some(10.0), Some("2 g dried, at a typical 0.5%".into()), true),
+            ])]
+        );
+        let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
+        assert_eq!(got, ["microdose", "moderate", "moderate"]);
+    }
+
+    #[test]
+    fn the_potency_table_matches_the_dose_forms() {
+        let ts = include_str!("../../src/lib/dosedetail.ts");
+        let start = ts.find("export const POTENCY").expect("POTENCY in dosedetail.ts");
+        let block = &ts[start..start + ts[start..].find("];").expect("end of POTENCY")];
+        for (kind, form, compound, typical, low, high) in POTENCY {
+            let row = format!("[\"{kind}\", \"{form}\", \"{compound}\", {typical}, {low}, {high}]");
+            assert!(block.contains(&row), "dosedetail.ts POTENCY is missing {row}");
+        }
+        assert_eq!(block.matches("\n  [").count(), POTENCY.len(), "same number of rows");
     }
 
     #[test]
@@ -1197,11 +1300,21 @@ mod tests {
         }
         let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
         assert_eq!(got, ["microdose", "microdose", "low dose", "common"]);
-        // Without an estimate, a weight of cactus says nothing.
+        // Without an estimate, dried cactus is read at a typical 1% (peyote 3%),
+        // and labelled like an estimate; fresh cactus isn't read at all.
         let c = journal();
         reference(&c, "Mescaline", "Psychedelic", "mg", 100.0, 100.0, 200.0, 300.0, 500.0);
-        doses_of(&c, "San Pedro", "g", &[0.5]);
-        assert_eq!(tiers(&c), vec![(Some(0.5), None)]);
+        doses_of(&c, "San Pedro", "g", &[2.0, 12.0]);
+        let got: Vec<_> = tiers(&c).into_iter().map(|t| (t.0, t.1.unwrap())).collect();
+        assert_eq!(got, [(Some(20.0), "microdose".to_string()), (Some(120.0), "low dose".to_string())]);
+        let c = journal();
+        reference(&c, "Mescaline", "Psychedelic", "mg", 100.0, 100.0, 200.0, 300.0, 500.0);
+        doses_of(&c, "Peyote", "g", &[5.0]);
+        assert_eq!(tiers(&c), vec![(Some(150.0), Some("low dose".into()))]);
+        let c = journal();
+        let e = session(&c, "session", "2026-11-01T20:00:00Z");
+        dose_with(&c, e, "San Pedro", Some(300.0), "g", "2026-11-01T20:00:00Z", form("fresh"));
+        assert_eq!(shown(&c)[0].0, "g (fresh)");
     }
 
     #[test]

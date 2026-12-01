@@ -4,7 +4,7 @@
   what applies, so most doses get nothing here:
 
   - mushrooms and truffles: dried, fresh, powdered or edible; kratom: leaf,
-    extract or 7-OH. Fresh mushrooms say what they are dried; an edible takes
+    extract or 7-OH; cactus: dried or fresh. Fresh mushrooms say what they are dried; an edible takes
     an estimate in grams of dried mushroom or mg of psilocybin, or none.
   - a counted unit (capsule, pill, tab, piece): how much is in each, from the
     kinds saved for this substance, a one-off amount, or "not sure".
@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import { listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, formsFor, inUnit, isCactus, isMushroom, measure } from "$lib/dosedetail";
+  import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure } from "$lib/dosedetail";
 
   let {
     substance,
@@ -32,6 +32,7 @@
 
   const forms = $derived(formsFor(substance));
   const cactus = $derived(isCactus(substance));
+  const truffle = $derived(isTruffle(substance));
   const counted = $derived(COUNTED_UNITS.includes(unit.trim().toLowerCase()));
   const form = $derived(detail.form ?? "");
   /** Not said reads as the first form: dried, or leaf. */
@@ -57,8 +58,10 @@
   });
 
   function pickForm(value: string) {
-    detail =
-      value === "edible"
+    // A cactus's mescaline estimate stays whatever its form.
+    detail = cactus
+      ? { ...detail, form: value }
+      : value === "edible"
         ? { ...detail, form: value, estimate_unit: detail.estimate_unit || "g" }
         : { ...detail, form: value, estimate: null, estimate_unit: "" };
   }
@@ -154,6 +157,14 @@
   const freshAs = $derived(
     form === "fresh" && amountNum != null && Number.isFinite(amountNum) ? measure(substance, amountNum, unit, detail) : null,
   );
+  /** A cactus or truffle dose worked out at a typical potency, with its range. */
+  const assumed = $derived.by(() => {
+    if (amountNum == null || !Number.isFinite(amountNum)) return null;
+    const m = measure(substance, amountNum, unit, detail);
+    const r = m ? assumedRange(m) : null;
+    return m?.assumed && r ? { m, lo: r[0], hi: r[1] } : null;
+  });
+  const n = (v: number) => +v.toFixed(v < 10 ? 1 : 0);
 
   // ---- cactus: about how much mescaline ----
   /** The batch's strength, as a percentage of its dried weight: only a way to
@@ -185,9 +196,17 @@
       <button type="button" class="dd-chip" class:on={shownForm === f.value} aria-pressed={shownForm === f.value} onclick={() => pickForm(f.value)}>{f.label}</button>
     {/each}
   </div>
-  {#if form === "fresh"}
+  {#if cactus}
+    <!-- cactus says its own, below -->
+  {:else if truffle && form !== "edible"}
+    {#if assumed}
+      <p class="dd-note">About <strong>{n(assumed.m.amount)} mg psilocybin</strong>, at a typical {assumed.m.assumed?.typical}% for {form === "dried" || form === "powdered" ? "dried" : "fresh"} truffles. Batches measured {assumed.m.assumed?.low}–{assumed.m.assumed?.high}%, so this could be {n(assumed.lo)} to {n(assumed.hi)} mg.</p>
+    {:else}
+      <p class="dd-note">Truffles are read as mg of psilocybin at a typical strength: {form === "dried" || form === "powdered" ? "0.5% dried" : "0.1% fresh"}.</p>
+    {/if}
+  {:else if form === "fresh"}
     {#if !isMushroom(substance)}
-      <p class="dd-note">Truffles hold less water than mushrooms, so a fresh weight isn't turned into a dried one.</p>
+      <p class="dd-note">Fresh weights are turned into dried ones only for mushrooms.</p>
     {:else if freshAs}
       <p class="dd-note">About <strong>{+freshAs.amount.toFixed(3)} g dried</strong>. Dose ranges are for dried mushrooms, and fresh ones are mostly water, so this is an estimate.</p>
     {:else}
@@ -231,10 +250,16 @@
       <span>% mescaline</span>
     </div>
   {/if}
-  <p class="dd-note">
-    Cactus varies too much for its weight to say how strong a dose is, so only this estimate is compared with mescaline's ranges.
-    Leave it blank if you don't know: the chart then shows the timing, without a height.
-  </p>
+  {#if form === "fresh"}
+    <p class="dd-note">Fresh cactus is mostly water, and how much varies, so no strength is assumed: without an estimate, the chart shows the timing, without a height.</p>
+  {:else if assumed}
+    <p class="dd-note">
+      Left blank, it's read as about <strong>{n(assumed.m.amount)} mg mescaline</strong>, at a typical {assumed.m.assumed?.typical}% for dried {isPeyote(substance) ? "peyote" : "San Pedro"}.
+      Cactus has measured {assumed.m.assumed?.low}% to {assumed.m.assumed?.high}%, so this could be {n(assumed.lo)} to {n(assumed.hi)} mg. Your own estimate, or the batch's strength, replaces it.
+    </p>
+  {:else}
+    <p class="dd-note">Cactus varies a lot in strength. Leave this blank if you don't know, and a typical strength is assumed.</p>
+  {/if}
 {/if}
 
 {#if counted && form !== "edible"}

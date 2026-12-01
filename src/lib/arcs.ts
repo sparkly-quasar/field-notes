@@ -415,7 +415,9 @@ export function amountsText(s: Series, upTo = Infinity, live = false): string {
   // Cactus is tiered by its mescaline estimate, so say so beside the weight.
   if (isCactus(t[0]?.dose.substance_name ?? "") && s.tiers) {
     const est = t.reduce((a, d) => a + (d.amount ?? 0), 0);
-    return `${parts.join(" + ")}${unit} (about ${+est.toFixed(3)} mg mescaline)`;
+    // Say so when it's a typical potency rather than the person's estimate.
+    const typical = t.map((d) => measure(d.dose.substance_name, d.dose.amount, d.dose.unit, detailOf(d.dose))?.assumed?.typical).find((p) => p != null);
+    return `${parts.join(" + ")}${unit} (about ${+est.toFixed(3)} mg mescaline${typical != null ? `, at a typical ${typical}%` : ""})`;
   }
   return s.kind === "drinks" ? `${parts.join(" + ")} ${total === 1 ? "drink" : "drinks"}` : `${parts.join(" + ")}${unit}`;
 }

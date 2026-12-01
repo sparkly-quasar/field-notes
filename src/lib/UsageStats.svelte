@@ -9,7 +9,7 @@
   import { clock24, clockHour, timeOpts } from "$lib/clock";
   import { onMount } from "svelte";
   import { hiding, shown as nameShown } from "$lib/discreet.svelte";
-  import { usageStats, setBedtime, setSleepCheckin, setSubstanceKind, type UsageStats, type StatsDosePoint, type StatsSubstance } from "$lib/api";
+  import { usageStats, setBedtime, setSleepCheckin, setSubstanceKind, type UsageStats, type StatsDosePoint, type StatsSession, type StatsSubstance } from "$lib/api";
   import Trends from "$lib/Trends.svelte";
   import StatsPick, { pickItem, type PickExp } from "$lib/StatsPick.svelte";
   import {
@@ -329,6 +329,21 @@
   const freqMicro = $derived(
     frequency(sessions.filter((s) => microExps.has(s.experience_id)).map((s) => ts(s.started_at)).filter((t): t is number => t != null), windowFrom, now),
   );
+  // Microdosing is its own pattern (a schedule, not a trip), so with microdoses
+  // in view the counts and spacing are given apart: a microdose every third day
+  // isn't a full dose every third day, and the spacing guidance (tolerance,
+  // integration) is about full doses.
+  const microSessions = $derived(sessions.filter((s) => microExps.has(s.experience_id)));
+  const fullSessions = $derived(sessions.filter((s) => !microExps.has(s.experience_id)));
+  /** Days between experiences, oldest first, to a tenth of a day. */
+  function gapsOf(ss: StatsSession[]): number[] {
+    const t = ss.map((s) => ts(s.started_at)).filter((x): x is number => x != null).sort((a, b) => a - b);
+    return t.slice(1).map((x, i) => Math.round(((x - t[i]) / 86_400_000) * 10) / 10);
+  }
+  const fullGaps = $derived(gapsOf(fullSessions));
+  const microGaps = $derived(gapsOf(microSessions));
+  /** Experiences of `key` in view that were only microdoses. */
+  const microOf = (key: string) => microSessions.filter((s) => s.substances.includes(key)).length;
 
   // ---- heatmap ----
   const days = $derived(perDay(sessionTimes));
@@ -518,6 +533,26 @@
     </div>
   </div>
 
+  {#snippet splitTiles()}
+    <div class="tile"><span class="big">{fullSessions.length}</span><span class="cap">{sub || family ? "full-dose " : "other "}{fullSessions.length === 1 ? "experience" : "experiences"}</span></div>
+    <div class="tile"><span class="big">{microSessions.length}</span><span class="cap">{microSessions.length === 1 ? "microdose" : "microdoses"}</span></div>
+  {/snippet}
+  {#snippet gapFacts(gaps: number[])}
+    {#if gaps.length === 1}
+      <p class="note">One gap between full doses so far: {fmtNum(gaps[0])} {gaps[0] === 1 ? "day" : "days"}.</p>
+    {:else if gaps.length}
+      <div><span class="big">{fmtNum(median(gaps) ?? 0)}</span><span class="cap">median days between full doses</span></div>
+      <div><span class="big">{fmtNum(Math.min(...gaps))}</span><span class="cap">shortest gap (days)</span></div>
+    {:else}
+      <p class="note">{fullSessions.length ? "Only one full-dose experience in this range" : "Only microdoses in this range"}, so there's no gap between full doses to measure.</p>
+    {/if}
+  {/snippet}
+  {#snippet microNote()}
+    <p class="note">
+      Microdoses aren't counted in these gaps: {plural(microSessions.length, "microdose")}{microGaps.length > 1 ? `, a median ${fmtNum(median(microGaps) ?? 0)} days apart` : ""}.
+    </p>
+  {/snippet}
+
   {#if err}
     <p class="msg">{err}</p>
   {:else if !data}
@@ -546,7 +581,9 @@
 
     {#if sub}
       <div class="tiles">
-        {#if !sub.kind}
+        {#if !sub.kind && anyMicro}
+          {@render splitTiles()}
+        {:else if !sub.kind}
           <div class="tile"><span class="big">{sub.sessions}</span><span class="cap">{sub.sessions === 1 ? "experience" : "experiences"}</span></div>
         {/if}
         <div class="tile"><span class="big">{sub.doses}</span><span class="cap">{sub.doses === 1 ? "dose" : "doses"}</span></div>
@@ -565,7 +602,11 @@
         {#if lastFullT != null && lastFullT !== famLastT}
           <div class="tile"><span class="big">{daysSince(lastFullT)}</span><span class="cap">{daysSince(lastFullT) === 1 ? "day" : "days"} since the last full dose</span></div>
         {/if}
-        <div class="tile"><span class="big">{sessions.length}</span><span class="cap">{sessions.length === 1 ? "experience" : "experiences"}</span></div>
+        {#if anyMicro}
+          {@render splitTiles()}
+        {:else}
+          <div class="tile"><span class="big">{sessions.length}</span><span class="cap">{sessions.length === 1 ? "experience" : "experiences"}</span></div>
+        {/if}
         <div class="tile"><span class="big">{famDoses}</span><span class="cap">{famDoses === 1 ? "dose" : "doses"}</span></div>
       </div>
       {#if family === "other"}
@@ -573,7 +614,11 @@
       {/if}
     {:else}
       <div class="tiles">
-        <div class="tile"><span class="big">{sessions.length}</span><span class="cap">{sessions.length === 1 ? "experience" : "experiences"}</span></div>
+        {#if anyMicro}
+          {@render splitTiles()}
+        {:else}
+          <div class="tile"><span class="big">{sessions.length}</span><span class="cap">{sessions.length === 1 ? "experience" : "experiences"}</span></div>
+        {/if}
         <div class="tile"><span class="big">{data.total_doses}</span><span class="cap">{data.total_doses === 1 ? "dose" : "doses"}</span></div>
         <div class="tile"><span class="big">{data.substances.length}</span><span class="cap">{data.substances.length === 1 ? "substance" : "substances"}</span></div>
       </div>
@@ -689,7 +734,9 @@
         <section class="card">
           <h3>Spacing · {label(sub.key)}</h3>
           <div class="facts">
-            {#if sub.gaps_days.length === 1}
+            {#if anyMicro}
+              {@render gapFacts(fullGaps)}
+            {:else if sub.gaps_days.length === 1}
               <!-- One gap is one number: showing it as both "median" and "shortest"
                    reads like a bug. -->
               <p class="note">One gap so far: {fmtNum(sub.gaps_days[0])} {sub.gaps_days[0] === 1 ? "day" : "days"}.</p>
@@ -700,6 +747,7 @@
               <p class="note">Only one experience in this range, so there's no gap to measure yet.</p>
             {/if}
           </div>
+          {#if anyMicro}{@render microNote()}{/if}
           <!-- The guidance names substances, so it would give a stand-in away. -->
           {#each hiding() ? [] : spacingNotes(sub.families ?? [], sub.key) as n}
             <p class="note guide">{n}</p>
@@ -723,7 +771,9 @@
         <section class="card">
           <h3>Spacing · {FAMILY_LABEL[family]}</h3>
           <div class="facts">
-            {#if famGaps.length === 1}
+            {#if anyMicro}
+              {@render gapFacts(fullGaps)}
+            {:else if famGaps.length === 1}
               <p class="note">One gap so far: {fmtNum(famGaps[0])} {famGaps[0] === 1 ? "day" : "days"}.</p>
             {:else if famGaps.length}
               <div><span class="big">{fmtNum(median(famGaps) ?? 0)}</span><span class="cap">median days between</span></div>
@@ -733,13 +783,16 @@
             {/if}
           </div>
           <p class="note">Counted across every experience with anything in this family, whichever substance it was.</p>
+          {#if anyMicro}{@render microNote()}{/if}
           {#if SPACING_NOTE[family] && !hiding()}<p class="note guide">{SPACING_NOTE[family]}</p>{/if}
           <h4>In this family (experiences)</h4>
           <ul class="bars">
             {#each famSubs.filter((x) => !x.kind) as s}
-              <li><span class="lbl">{label(s.key)}</span><span class="track"><span class="fill" style:width={`${(s.sessions / Math.max(1, sessions.length)) * 100}%`}></span></span><span class="n" title={plural(s.sessions, "session")}>{s.sessions}</span></li>
+              {@const nm = microOf(s.key)}
+              <li><span class="lbl">{label(s.key)}</span><span class="track"><span class="fill" style:width={`${((s.sessions - nm) / Math.max(1, sessions.length)) * 100}%`}></span>{#if nm}<span class="fill micro" style:width={`${(nm / Math.max(1, sessions.length)) * 100}%`}></span>{/if}</span><span class="n" title={nm ? `${plural(s.sessions, "experience")}, ${nm} of them microdoses` : plural(s.sessions, "experience")}>{s.sessions}</span></li>
             {/each}
           </ul>
+          {#if anyMicro}<p class="axisnote"><i class="sw micro"></i> Fainter: experiences that were only microdoses.</p>{/if}
         </section>
       {/if}
 
@@ -779,7 +832,7 @@
             {/if}
           </svg>
         </div>
-        {#if anyMicro}<p class="axisnote"><i class="sw micro"></i> Lighter: experiences that were only microdoses.</p>{/if}
+        {#if anyMicro}<p class="axisnote"><i class="sw micro"></i> Fainter: experiences that were only microdoses.</p>{/if}
         {#if barIdx >= 0}
           <StatsPick heading={fmtBucketLong(freq[barIdx])} note={plural(barExps.length, "experience")}
             items={barExps.map((e) => pickItem(e, label))} empty="No experiences in this {freq[barIdx].unit}."
@@ -1035,6 +1088,9 @@
   .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track { height: 8px; background: var(--st-line); border-radius: 4px; overflow: hidden; }
   .fill { display: block; height: 100%; background: var(--st-accent); border-radius: 4px; }
+  .track:has(.fill.micro) { display: flex; }
+  .track:has(.fill.micro) .fill { border-radius: 0; }
+  .fill.micro { background: color-mix(in srgb, var(--st-accent) 40%, var(--st-surface)); }
   .n { color: var(--st-muted); font-variant-numeric: tabular-nums; text-align: right; font-size: 0.85rem; }
   .pairs li { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; padding: 0.35rem 0; border-bottom: 1px solid var(--st-line); font-size: 0.92rem; }
   .pairs li > span:first-child { flex: 1; min-width: 0; }
