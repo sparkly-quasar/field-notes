@@ -261,6 +261,42 @@ CREATE TABLE IF NOT EXISTS sleep_log (
     logged_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Microdose programs (microdose.rs; owner's design, 2026-12-01). A plan the
+-- person sets: what, how much, which days (`schedule`: fadiman, stamets,
+-- alternate, weekdays, open; `weekdays` "1,4" with Monday 1), for how many
+-- weeks from `start_date` (the first dose day, a local date), with
+-- `baseline_days` of check-ins before it and `break_weeks` after. `own_items`
+-- is a JSON array of the person's own check-in items.
+CREATE TABLE IF NOT EXISTS md_programs (
+    id             INTEGER PRIMARY KEY,
+    substance      TEXT NOT NULL,
+    amount         REAL,
+    unit           TEXT NOT NULL DEFAULT '',
+    schedule       TEXT NOT NULL,
+    weekdays       TEXT NOT NULL DEFAULT '',
+    start_date     TEXT NOT NULL,
+    weeks          INTEGER NOT NULL,
+    baseline_days  INTEGER NOT NULL DEFAULT 0,
+    break_weeks    INTEGER NOT NULL DEFAULT 0,
+    intention      TEXT NOT NULL DEFAULT '',
+    own_items      TEXT NOT NULL DEFAULT '[]',
+    reflection     TEXT NOT NULL DEFAULT '',
+    ended_on       TEXT,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A day's check-in in a program: 1-to-5 ratings (JSON, item to rating), the
+-- WHO-5 when it was asked that day (JSON, five answers 0 to 5), and a note.
+CREATE TABLE IF NOT EXISTS md_checkins (
+    program_id     INTEGER NOT NULL REFERENCES md_programs(id) ON DELETE CASCADE,
+    day            TEXT NOT NULL,
+    ratings        TEXT NOT NULL DEFAULT '{}',
+    who5           TEXT,
+    note           TEXT NOT NULL DEFAULT '',
+    logged_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (program_id, day)
+);
+
 -- Which dependence notes (patterns.rs) have been shown after logging, so each
 -- appears once; it stays on the substance's Stats page while it holds.
 CREATE TABLE IF NOT EXISTS pattern_notes_seen (

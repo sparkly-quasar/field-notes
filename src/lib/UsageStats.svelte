@@ -11,6 +11,7 @@
   import { hiding, shown as nameShown } from "$lib/discreet.svelte";
   import { usageStats, setBedtime, setSleepCheckin, setSubstanceKind, type UsageStats, type StatsDosePoint, type StatsSession, type StatsSubstance } from "$lib/api";
   import Trends from "$lib/Trends.svelte";
+  import MicrodoseProgram from "$lib/MicrodoseProgram.svelte";
   import StatsPick, { pickItem, type PickExp } from "$lib/StatsPick.svelte";
   import {
     RANGES, type RangeKey, sinceFor, ts, microdoseCounts, frequency, perDay, byHour, daysSince, median,
@@ -355,6 +356,21 @@
   const microWindows = $derived(
     yearData ? microdoseCounts(yearData.substances, sub ? new Set([sub.key]) : family ? famKeys : null, now) : [],
   );
+  /** Any microdose in the last year, of anything: the program card offers itself. */
+  const microdosedLately = $derived(yearData ? microdoseCounts(yearData.substances, null, now)[2].count > 0 : false);
+  /** The substance microdosed most lately, to start a program's form with. */
+  const lastMicro = $derived.by(() => {
+    let best: { t: number; name: string } | null = null;
+    for (const s of yearData?.substances ?? []) {
+      for (const u of s.series) {
+        for (const pt of u.points) {
+          const t = pt.tier === "micro" ? ts(pt.taken_at) : null;
+          if (t != null && (!best || t > best.t)) best = { t, name: s.name };
+        }
+      }
+    }
+    return best?.name ?? "";
+  });
   /** Experiences of `key` in view that were only microdoses. */
   const microOf = (key: string) => microSessions.filter((s) => s.substances.includes(key)).length;
 
@@ -546,9 +562,12 @@
     </div>
   </div>
 
+  <!-- A plan of its own, whatever range is picked. -->
+  <MicrodoseProgram suggest={lastMicro} always={microdosedLately || family === "psychedelics"} />
+
   {#snippet splitTiles()}
-    <div class="tile"><span class="big">{fullSessions.length}</span><span class="cap">{sub || family ? "full-dose " : "other "}{fullSessions.length === 1 ? "experience" : "experiences"}</span></div>
-    <div class="tile"><span class="big">{microSessions.length}</span><span class="cap">{microSessions.length === 1 ? "microdose" : "microdoses"}</span></div>
+    <!-- Microdoses are counted once, in the card below over 30 days, 90 days and a year. -->
+    <div class="tile"><span class="big">{fullSessions.length}</span><span class="cap">{sub || family ? "full-dose " : "other "}{fullSessions.length === 1 ? "experience" : "experiences"} (microdoses below)</span></div>
   {/snippet}
   {#snippet microRow()}
     <div class="tile microrow" role="group" aria-label="Microdoses">
@@ -572,7 +591,7 @@
   {/snippet}
   {#snippet microNote()}
     <p class="note">
-      Microdoses aren't counted in these gaps: {plural(microSessions.length, "microdose")}{microGaps.length > 1 ? `, a median ${fmtNum(median(microGaps) ?? 0)} days apart` : ""}.
+      Microdoses aren't counted in these gaps{microGaps.length > 1 ? `; they've been a median ${fmtNum(median(microGaps) ?? 0)} days apart` : ""}.
     </p>
   {/snippet}
 

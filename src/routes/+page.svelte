@@ -147,6 +147,7 @@
   import KindQuestion from "$lib/KindQuestion.svelte";
   import SubstanceQuestion from "$lib/SubstanceQuestion.svelte";
   import SleepCheckin from "$lib/SleepCheckin.svelte";
+  import MicrodoseCheckin from "$lib/MicrodoseCheckin.svelte";
   import RefSuggest from "$lib/RefSuggest.svelte";
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave } from "$lib/tagging";
@@ -2836,7 +2837,7 @@
 
     <!-- ============ JOURNAL ============ -->
     {#if tab === "journal"}
-      {#if !selected}<SleepCheckin />{/if}
+      {#if !selected}<SleepCheckin /><MicrodoseCheckin />{/if}
       {#if !selected && tagIn.length}
         <!-- Doses someone else here tagged you in, to add to this journal or not. -->
         <section class="card tag-inbox" aria-label="Tagged in a dose">

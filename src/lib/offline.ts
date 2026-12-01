@@ -531,6 +531,9 @@ async function answerHere<T>(cmd: string, args: Record<string, any>): Promise<T>
       keepStorage();
       return update((s) => ob.queue(s, cmd, args, check)) as T;
     }
+    case "md_programs":
+      // A program's check-in is asked when the computer is back; offline, none.
+      return [] as T;
     case "sleep_checkin":
       // Asked again when the computer is back, that morning or the next.
       return { enabled: false, rating: null } as T;
