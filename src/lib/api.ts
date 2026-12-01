@@ -55,6 +55,13 @@ const ROUTED = new Set([
   "sleep_checkin",
   "log_sleep",
   "set_sleep_checkin",
+  "md_programs",
+  "md_program",
+  "md_create_program",
+  "md_log_checkin",
+  "md_end_program",
+  "md_set_reflection",
+  "md_delete_program",
   "kind_question",
   "pattern_note",
   "answer_kind_question",
@@ -302,6 +309,58 @@ export const sleepCheckin = (night: string) => invoke<SleepCheckin>("sleep_check
 /** Rate a night 1 to 5, or null to take it back. */
 export const logSleep = (night: string, rating: number | null) => invoke<void>("log_sleep", { night, rating });
 export const setSleepCheckin = (on: boolean) => invoke<void>("set_sleep_checkin", { on });
+
+// ---- microdose programs (microdose.rs) ----
+
+export interface MdProgram {
+  id: number;
+  substance: string;
+  amount: number | null;
+  unit: string;
+  /** fadiman, stamets, alternate, weekdays or open (`SCHEDULES` in mdprogram.ts). */
+  schedule: string;
+  /** For `weekdays`: Monday 1 to Sunday 7. */
+  weekdays: number[];
+  /** The first dose day, a local date. */
+  start_date: string;
+  weeks: number;
+  baseline_days: number;
+  break_weeks: number;
+  intention: string;
+  own_items: string[];
+  reflection: string;
+  ended_on: string | null;
+  created_at: string;
+}
+export type MdNewProgram = Omit<MdProgram, "id" | "reflection" | "ended_on" | "created_at">;
+export interface MdCheckin {
+  day: string;
+  ratings: Record<string, number>;
+  who5: number[] | null;
+  note: string;
+}
+/** A dose of the program's substance, from the journal. */
+export interface MdDose {
+  dose_id: number;
+  experience_id: number;
+  taken_at: string;
+  amount: number | null;
+  unit: string;
+  detail: DoseDetail;
+}
+export interface MdProgramView {
+  program: MdProgram;
+  checkins: MdCheckin[];
+  doses: MdDose[];
+}
+export const mdPrograms = () => invoke<MdProgram[]>("md_programs");
+export const mdProgram = (id: number) => invoke<MdProgramView | null>("md_program", { id });
+export const mdCreateProgram = (program: MdNewProgram) => invoke<number>("md_create_program", { program });
+export const mdLogCheckin = (id: number, day: string, ratings: Record<string, number>, who5: number[] | null, note: string) =>
+  invoke<void>("md_log_checkin", { id, day, ratings, who5, note });
+export const mdEndProgram = (id: number, day: string | null) => invoke<void>("md_end_program", { id, day });
+export const mdSetReflection = (id: number, text: string) => invoke<void>("md_set_reflection", { id, text });
+export const mdDeleteProgram = (id: number) => invoke<void>("md_delete_program", { id });
 
 /** "23:00", "varies", "skip", or null to forget it (the time-of-day card asks again). */
 export const setBedtime = (value: string | null) => invoke<void>("set_bedtime", { value });

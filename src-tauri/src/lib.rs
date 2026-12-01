@@ -15,6 +15,7 @@ mod devices;
 pub(crate) use field_notes_core::interactions;
 mod keychain;
 mod kinds;
+pub mod microdose;
 mod patterns;
 pub mod knowledge;
 mod obsidian;
@@ -272,6 +273,13 @@ pub fn run() {
             commands::sleep_checkin,
             commands::log_sleep,
             commands::set_sleep_checkin,
+            commands::md_programs,
+            commands::md_program,
+            commands::md_create_program,
+            commands::md_log_checkin,
+            commands::md_end_program,
+            commands::md_set_reflection,
+            commands::md_delete_program,
             commands::kind_question,
             commands::pattern_note,
             commands::answer_kind_question,

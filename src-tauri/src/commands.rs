@@ -6,6 +6,7 @@ use crate::contribute;
 use crate::db::{self, *};
 use crate::devices::{DeviceInfo, Devices};
 use crate::keychain;
+use crate::microdose;
 use crate::prefs::{Prefs, ServerPrefs};
 use crate::tailnet::Tailnet;
 use crate::interactions::{self, Warning};
@@ -335,6 +336,102 @@ pub fn set_sleep_checkin(db: State<'_, Db>, on: bool) -> Result<(), String> {
 /// [`set_sleep_checkin`] against any person's journal (the portal picks it by device).
 pub fn set_sleep_checkin_in(db: &Db, on: bool) -> Result<(), String> {
     db.with(|c| db::set_setting(c, "sleep_checkin", on.then_some("on")))
+}
+
+// ---------- microdose programs (microdose.rs) ----------
+
+/// Run a program operation whose own errors are already worded for the person.
+fn md<T>(db: &Db, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String>) -> Result<T, String> {
+    db.with(|c| Ok(f(c)))?
+}
+
+/// Every microdose program, the latest first.
+#[tauri::command]
+pub fn md_programs(db: State<'_, Db>) -> Result<Vec<microdose::Program>, String> {
+    md_programs_in(&db)
+}
+
+/// [`md_programs`] against any person's journal (the portal picks it by device).
+pub fn md_programs_in(db: &Db) -> Result<Vec<microdose::Program>, String> {
+    db.with(microdose::list)
+}
+
+/// A program, its check-ins and the doses of its substance around it.
+#[tauri::command]
+pub fn md_program(db: State<'_, Db>, id: i64) -> Result<Option<microdose::ProgramView>, String> {
+    md_program_in(&db, id)
+}
+
+/// [`md_program`] against any person's journal (the portal picks it by device).
+pub fn md_program_in(db: &Db, id: i64) -> Result<Option<microdose::ProgramView>, String> {
+    md(db, |c| microdose::view(c, id))
+}
+
+#[tauri::command]
+pub fn md_create_program(db: State<'_, Db>, program: microdose::NewProgram) -> Result<i64, String> {
+    md_create_program_in(&db, program)
+}
+
+/// [`md_create_program`] against any person's journal (the portal picks it by device).
+pub fn md_create_program_in(db: &Db, program: microdose::NewProgram) -> Result<i64, String> {
+    md(db, |c| microdose::create(c, &program))
+}
+
+/// Save a day's check-in (ratings 1 to 5, the WHO-5 when asked, a note).
+#[tauri::command]
+pub fn md_log_checkin(
+    db: State<'_, Db>,
+    id: i64,
+    day: String,
+    ratings: std::collections::BTreeMap<String, i64>,
+    who5: Option<Vec<i64>>,
+    note: Option<String>,
+) -> Result<(), String> {
+    md_log_checkin_in(&db, id, day, ratings, who5, note)
+}
+
+/// [`md_log_checkin`] against any person's journal (the portal picks it by device).
+pub fn md_log_checkin_in(
+    db: &Db,
+    id: i64,
+    day: String,
+    ratings: std::collections::BTreeMap<String, i64>,
+    who5: Option<Vec<i64>>,
+    note: Option<String>,
+) -> Result<(), String> {
+    md(db, |c| microdose::log_checkin(c, id, &day, &ratings, who5.as_deref(), note.as_deref().unwrap_or("")))
+}
+
+/// Stop a program early on `day`, or take that back with `None`.
+#[tauri::command]
+pub fn md_end_program(db: State<'_, Db>, id: i64, day: Option<String>) -> Result<(), String> {
+    md_end_program_in(&db, id, day)
+}
+
+/// [`md_end_program`] against any person's journal (the portal picks it by device).
+pub fn md_end_program_in(db: &Db, id: i64, day: Option<String>) -> Result<(), String> {
+    md(db, |c| microdose::end(c, id, day.as_deref()))
+}
+
+#[tauri::command]
+pub fn md_set_reflection(db: State<'_, Db>, id: i64, text: String) -> Result<(), String> {
+    md_set_reflection_in(&db, id, text)
+}
+
+/// [`md_set_reflection`] against any person's journal (the portal picks it by device).
+pub fn md_set_reflection_in(db: &Db, id: i64, text: String) -> Result<(), String> {
+    md(db, |c| microdose::set_reflection(c, id, &text))
+}
+
+/// Delete a program and its check-ins; the doses stay in the journal.
+#[tauri::command]
+pub fn md_delete_program(db: State<'_, Db>, id: i64) -> Result<(), String> {
+    md_delete_program_in(&db, id)
+}
+
+/// [`md_delete_program`] against any person's journal (the portal picks it by device).
+pub fn md_delete_program_in(db: &Db, id: i64) -> Result<(), String> {
+    db.with(|c| microdose::delete(c, id))
 }
 
 // ---------- routine and as-needed (kinds.rs) ----------

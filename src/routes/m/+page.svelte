@@ -130,6 +130,7 @@
   import KindQuestion from "$lib/KindQuestion.svelte";
   import SubstanceQuestion from "$lib/SubstanceQuestion.svelte";
   import SleepCheckin from "$lib/SleepCheckin.svelte";
+  import MicrodoseCheckin from "$lib/MicrodoseCheckin.svelte";
   import RefSuggest from "$lib/RefSuggest.svelte";
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave, tagState } from "$lib/tagging";
@@ -2302,6 +2303,7 @@
         </section>
       {/each}
       <SleepCheckin />
+      <MicrodoseCheckin />
       <RefSuggest quiet={!!session} />
       {#if backupNudge}
         <section class="pane" role="status">

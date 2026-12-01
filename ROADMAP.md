@@ -1798,6 +1798,60 @@ stats.ts; it fetches the last year once more when the range is shorter).
 Already there: fainter frequency bars, outlined calendar days, and microdosing
 periods.
 
+#### Microdose program (owner's design, 2026-12-01)
+
+A plan the person sets for themselves, in Stats (`MicrodoseProgram.svelte`), with
+a daily check-in on the journal home on the computer and the phone
+(`MicrodoseCheckin.svelte`). Stored in `microdose.rs` (`md_programs`,
+`md_checkins`); the calendar, what was kept to and the comparisons are worked out
+on the viewer's own dates in `mdprogram.ts`, as Stats does.
+
+- **The plan:** substance, an optional amount, a schedule (Fadiman: one dose day
+  then two off; Stamets: four on, three off; every other day; set weekdays; or
+  "as I go", with no planned days), 1 to 26 weeks (4 by default), an optional
+  week of check-ins before the first dose (on by default, for a comparison that
+  isn't only dose days against off days), a break after (2 weeks by default), an
+  intention, and up to five check-in items of the person's own.
+- **Check-ins:** mood, energy, focus, calm and last night's sleep, 1 to 5 with 5
+  the better end, plus the person's own items; a note. Asked in the baseline and
+  program days only, once a day, until answered or skipped. No streaks or
+  reminders, as for the sleep question.
+- **WHO-5** (WHO Regional Office for Europe, 1998; free to use; Topp et al. 2015,
+  Psychother. Psychosom. 84:167): its own wording and two-week time frame, so it's
+  asked on the first check-in, every 14 days, and on the last day if the last one
+  was a week or more before. Shown as 0 to 100. At 50 or under, one plain line
+  suggests talking it over with someone trusted or a professional (the index's
+  usual screening cut-off). **Owner to review that wording.**
+- **What was kept to:** planned dose days with a dose logged, doses on off days,
+  doses in the break, days checked in. By what was logged in the journal (the
+  program's substance by any name it resolves to; never a sitting for someone).
+- **Comparisons:** each item's average before the first dose, on dose days (a
+  dose logged that day) and on off days, once a group has three days. Framing
+  (owner asked for a suggestion; this is it): show the person's own numbers, and
+  say once, where they appear, that blinded studies found microdosing about as
+  good as placebo (Szigeti et al. 2021, eLife 10:e62878; Cavanna et al. 2022,
+  Transl. Psychiatry 12:307), that expectation is part of what anyone notices
+  without making it less real, and that their own comparison can't separate the
+  two. Also that dose days and off days differ in other ways.
+- **Breaks and review:** the break is part of the plan; doses in it are counted,
+  not judged. Stopping early makes that day the last; it can be undone. A "Looking
+  back" note opens in the break and after. The setup form's break line mentions
+  the open question of heart-valve strain from regular dosing of drugs acting on
+  the same serotonin receptor (5-HT2B; e.g. Tagen et al. 2023, J. Psychopharmacol.).
+  **Owner to review whether that belongs there.**
+- **Not in v1:** self-blinding (Szigeti's placebo-capsule protocol), sharing with a
+  practitioner, reminders.
+- Stats counts microdoses once (the 30/90/365 card); the experiences tile says
+  "full-dose experiences (microdoses below)" and the spacing note gives only the
+  microdoses' rhythm.
+
+**Next, proposed: taper programs** (owner's question, 2026-12-01) for
+benzodiazepines and opioids, on the same plan/check-in/adherence parts. Needs its
+own safety design first: the plan is the one agreed with a prescriber, never a rate
+Field Notes suggests (benzodiazepine withdrawal can cause seizures); withdrawal
+check-ins; and the overdose risk when tolerance has dropped and an old dose is
+taken again.
+
 #### Mushroom forms (owner's decision, 2026-10-05)
 
 A **form** on mushroom doses: **fresh, dried, powdered or edible**. Stored as a
