@@ -13,7 +13,7 @@
   import Trends from "$lib/Trends.svelte";
   import StatsPick, { pickItem, type PickExp } from "$lib/StatsPick.svelte";
   import {
-    RANGES, type RangeKey, sinceFor, ts, frequency, perDay, byHour, daysSince, median,
+    RANGES, type RangeKey, sinceFor, ts, microdoseCounts, frequency, perDay, byHour, daysSince, median,
     niceScale, fmtNum, startOfDay, startOfWeek, dayKey, SPACING_NOTE, spacingNotes,
     bedMinutes, closeToBed, hourBeforeBed, fmtBedtime, sleepCompare, FAMILY_ORDER, FAMILY_LABEL, FAMILY_ONE,
   } from "$lib/stats";
@@ -45,6 +45,8 @@
    *  the other way round: one filter at a time. */
   let fam = $state<string>(saved.fam ?? "");
   let data = $state<UsageStats | null>(null);
+  /** The last year, for microdose counts that don't follow the range picked. */
+  let yearData = $state<UsageStats | null>(null);
   let err = $state<string | null>(null);
   let loading = $state(false);
   let asTable = $state(false);
@@ -68,6 +70,12 @@
     err = null;
     try {
       data = await usageStats(sinceFor(range));
+      // A year or all of it already covers every window the microdose counts use.
+      try {
+        yearData = range === "1y" || range === "all" ? data : await usageStats(sinceFor("1y"));
+      } catch {
+        yearData = null;
+      }
     } catch (e) {
       err = typeof e === "string" ? e : String(e);
     } finally {
@@ -342,6 +350,11 @@
   }
   const fullGaps = $derived(gapsOf(fullSessions));
   const microGaps = $derived(gapsOf(microSessions));
+  /** Microdoses over the last 30 days, 90 days and year, whatever the range:
+   *  the picked substance, the family, or everything. */
+  const microWindows = $derived(
+    yearData ? microdoseCounts(yearData.substances, sub ? new Set([sub.key]) : family ? famKeys : null, now) : [],
+  );
   /** Experiences of `key` in view that were only microdoses. */
   const microOf = (key: string) => microSessions.filter((s) => s.substances.includes(key)).length;
 
@@ -537,6 +550,16 @@
     <div class="tile"><span class="big">{fullSessions.length}</span><span class="cap">{sub || family ? "full-dose " : "other "}{fullSessions.length === 1 ? "experience" : "experiences"}</span></div>
     <div class="tile"><span class="big">{microSessions.length}</span><span class="cap">{microSessions.length === 1 ? "microdose" : "microdoses"}</span></div>
   {/snippet}
+  {#snippet microRow()}
+    <div class="tile microrow" role="group" aria-label="Microdoses">
+      <span class="cap">Microdoses{scope ? ` · ${scope}` : ""}</span>
+      <div class="windows">
+        {#each microWindows as w}
+          <div><span class="big">{w.count}</span><span class="cap">{w.days === 365 ? "last year" : `last ${w.days} days`}</span></div>
+        {/each}
+      </div>
+    </div>
+  {/snippet}
   {#snippet gapFacts(gaps: number[])}
     {#if gaps.length === 1}
       <p class="note">One gap between full doses so far: {fmtNum(gaps[0])} {gaps[0] === 1 ? "day" : "days"}.</p>
@@ -624,6 +647,7 @@
       </div>
       <p class="note pickhint">Pick a drug class or a substance to narrow everything below to it.</p>
     {/if}
+    {#if microWindows.some((w) => w.count)}{@render microRow()}{/if}
     {#if sub}
       <div class="kindrow" role="group" aria-label="How you take {label(sub.key)}">
         <span class="note">How you take it</span>
@@ -1041,6 +1065,9 @@
   .tile { background: var(--st-surface); border: 1px solid var(--st-line); border-radius: 12px; padding: 0.7rem 0.8rem; }
   .big { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .cap { color: var(--st-muted); font-size: 0.8rem; }
+  .microrow { margin-bottom: 0.8rem; gap: 0.3rem; }
+  .microrow .windows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+  .microrow .windows > div { display: flex; flex-direction: column; }
   .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.8rem; }
   .chips button { background: var(--st-surface); border: 1px solid var(--st-line); color: var(--st-text); border-radius: 999px; padding: 0.4rem 0.85rem; min-height: 40px; font: inherit; font-size: 0.9rem; cursor: pointer; }
   .chips button.on { border-color: var(--st-accent); box-shadow: inset 0 0 0 1px var(--st-accent); }

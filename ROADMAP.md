@@ -1792,8 +1792,11 @@ With microdoses in view, Stats gives them apart from full doses: the experiences
 tile splits into full-dose experiences and microdoses, spacing is measured
 between full doses only (the tolerance and integration guidance is about them)
 with the microdoses' own rhythm said beside it, and a family's substance bars
-show their microdoses lighter. Already there: lighter frequency bars, outlined
-calendar days, and microdosing periods.
+show their microdoses fainter. A card counts microdoses over the last 30 days,
+90 days and year together, whatever range is picked (`microdoseCounts` in
+stats.ts; it fetches the last year once more when the range is shorter).
+Already there: fainter frequency bars, outlined calendar days, and microdosing
+periods.
 
 #### Mushroom forms (owner's decision, 2026-10-05)
 
