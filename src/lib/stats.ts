@@ -43,6 +43,42 @@ export function sinceFor(range: RangeKey, now = Date.now()): string | null {
   return days == null ? null : new Date(startOfDay(now) - (days - 1) * DAY).toISOString();
 }
 
+/** The windows microdoses are counted over, in days, whatever the range picked. */
+export const MICRO_WINDOWS = [30, 90, 365];
+
+/**
+ * Experiences that were only microdoses of the substances in `keys` (every dose
+ * of them that experience was at or under its cutoff, `tier` "micro" from
+ * stats.rs), over each of `MICRO_WINDOWS`, from the same start of day the range
+ * picker uses. `keys` null: every substance. Routine and as-needed substances
+ * are never counted (they have no tiers). `substances` must cover the longest
+ * window.
+ */
+export function microdoseCounts(
+  substances: { key: string; kind?: string | null; series: { points: { experience_id: number; taken_at: string; tier?: string | null }[] }[] }[],
+  keys: Set<string> | null,
+  now = Date.now(),
+): { days: number; count: number }[] {
+  const exps = new Map<number, { micro: boolean; t: number }>();
+  for (const s of substances) {
+    if (s.kind || (keys && !keys.has(s.key))) continue;
+    for (const u of s.series) {
+      for (const p of u.points) {
+        const t = ts(p.taken_at);
+        if (t == null) continue;
+        const cur = exps.get(p.experience_id) ?? { micro: true, t };
+        cur.micro = cur.micro && p.tier === "micro";
+        cur.t = Math.min(cur.t, t);
+        exps.set(p.experience_id, cur);
+      }
+    }
+  }
+  return MICRO_WINDOWS.map((days) => {
+    const since = startOfDay(now) - (days - 1) * DAY;
+    return { days, count: [...exps.values()].filter((e) => e.micro && e.t >= since).length };
+  });
+}
+
 export function ts(s: string): number | null {
   const t = Date.parse(s);
   return Number.isNaN(t) ? null : t;

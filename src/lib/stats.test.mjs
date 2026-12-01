@@ -2,7 +2,7 @@
 // `npm test`: where doses fall against bedtime (stats.ts), on the viewer's clock.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bedMinutes, closeToBed, fisherP, hourBeforeBed, minutesBeforeBed } from "./stats.ts";
+import { bedMinutes, closeToBed, fisherP, hourBeforeBed, microdoseCounts, minutesBeforeBed } from "./stats.ts";
 
 const at = (h, m = 0) => new Date(2026, 8, 1, h, m).getTime();
 
@@ -75,4 +75,20 @@ test("Fisher's exact test: a change seen in a handful of entries isn't a pattern
   near(fisherP(5, 10, 5, 10), 1);
   // Hundreds of entries (a year of quick logs) don't overflow.
   assert.ok(fisherP(30, 400, 80, 400) < 1e-5);
+});
+
+test("microdoses are counted over the last 30 days, 90 days and year", () => {
+  const now = new Date(2026, 11, 1, 12).getTime();
+  const ago = (d) => new Date(now - d * 86_400_000).toISOString();
+  const p = (experience_id, d, tier) => ({ experience_id, taken_at: ago(d), tier });
+  const subs = [
+    { key: "lsd", series: [{ points: [p(1, 5, "micro"), p(2, 60, "micro"), p(3, 200, "micro"), p(4, 10, "common"), p(5, 400, "micro")] }] },
+    // Experience 1 also had mushrooms at a full dose: in "all", it isn't only microdoses.
+    { key: "psilocybin mushrooms", series: [{ points: [p(1, 5, "common"), p(6, 20, "micro")] }] },
+    { key: "caffeine", kind: "routine", series: [{ points: [p(7, 1, null)] }] },
+  ];
+  const n = (keys) => microdoseCounts(subs, keys, now).map((c) => c.count);
+  assert.deepEqual(n(new Set(["lsd"])), [1, 2, 3], "LSD: day 5; days 5 and 60; and day 200, not day 400");
+  assert.deepEqual(n(new Set(["psilocybin mushrooms"])), [1, 1, 1]);
+  assert.deepEqual(n(null), [1, 2, 3], "experience 1 had a full dose too; caffeine is routine");
 });
