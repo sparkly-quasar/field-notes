@@ -333,7 +333,7 @@ pub const MICRODOSE: &[(&str, f64, &str)] = &[
     ("psilocybin", 3.0, "mg"),
     ("4-aco-dmt", 3.0, "mg"),
     ("4-ho-met", 2.0, "mg"),
-    ("mescaline", 30.0, "mg"),
+    ("mescaline", 50.0, "mg"),
     ("2c-b", 3.0, "mg"),
 ];
 
@@ -440,6 +440,8 @@ fn is_mushroom(key: &str) -> bool {
 
 /// A cactus dose's estimate of its mescaline (`CACTUS_ESTIMATE` in dosedetail.ts).
 const CACTUS_ESTIMATE: &str = "mg mescaline";
+/// The reference entry a cactus estimate's ranges come from (`CACTUS_RANGES_FROM`).
+const CACTUS_RANGES_FROM: &str = "Mescaline";
 
 /// Fresh psilocybin mushrooms are about 90% water, so a fresh weight is about
 /// ten times its dried weight. Water content varies (roughly 85 to 92%), which
@@ -806,7 +808,12 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                 // mg of psilocybin, whether from an edible's estimate or logged as
                 // psilocybin, goes on Field Notes' own scale: the reference has none.
                 let scale = unit == "mg psilocybin" || (key == "psilocybin" && unit_eq(&unit, "mg"));
-                let bands = if scale { Some(psilocybin_scale()) } else { bands_for(conn, &name, &unit, top_route) };
+                // A cactus's mescaline estimate is read against Mescaline's ranges
+                // and microdose (`CACTUS_RANGES_FROM` in dosedetail.ts): cactus has
+                // none of its own, and the estimate is in mg of mescaline.
+                let cactus = unit == CACTUS_ESTIMATE;
+                let (ranges_of, ranges_unit) = if cactus { (CACTUS_RANGES_FROM, "mg") } else { (name.as_str(), unit.as_str()) };
+                let bands = if scale { Some(psilocybin_scale()) } else { bands_for(conn, ranges_of, ranges_unit, top_route) };
                 // Each dose is read against the ranges for its own route.
                 let mut by_route: HashMap<String, Option<Bands>> = HashMap::new();
                 let mut tier = |route: &str, amount: Option<f64>| {
@@ -818,11 +825,17 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                     } else {
                         by_route
                             .entry(route.to_lowercase())
-                            .or_insert_with(|| bands_for(conn, &name, &unit, route).or_else(|| bands.clone()))
+                            .or_insert_with(|| bands_for(conn, ranges_of, ranges_unit, route).or_else(|| bands.clone()))
                             .clone()
                     };
                     // The psilocybin scale has its own microdose: 3 mg, in its own unit.
-                    let micro = if scale { Some((3.0, unit.clone())) } else { micro_cutoff(&key, &families, b.as_ref(), &unit) };
+                    let micro = if scale {
+                        Some((3.0, unit.clone()))
+                    } else if cactus {
+                        micro_cutoff("mescaline", &families, b.as_ref(), ranges_unit).map(|(c, _)| (c, unit.clone()))
+                    } else {
+                        micro_cutoff(&key, &families, b.as_ref(), &unit)
+                    };
                     tier_of(amount, &unit, b.as_ref(), micro.as_ref().map(|(c, u)| (*c, u.as_str())), scale)
                 };
                 let points: Vec<DosePoint> = rs
@@ -1160,6 +1173,38 @@ mod tests {
     }
 
     #[test]
+    fn mushroom_powder_in_mg_is_a_microdose_up_to_0_3_g() {
+        let c = journal();
+        reference(&c, "Psilocybin Mushrooms", "Psychedelic", "g", 0.25, 0.25, 1.0, 2.5, 5.0);
+        for (i, amt) in [150.0, 300.0, 500.0].into_iter().enumerate() {
+            let at = format!("2026-09-{:02}T20:00:00Z", i + 1);
+            let e = session(&c, "session", &at);
+            dose_with(&c, e, "Psilocybin Mushrooms", Some(amt), "mg", &at, form("powdered"));
+        }
+        let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
+        assert_eq!(got, ["microdose", "microdose", "low dose"]);
+    }
+
+    #[test]
+    fn a_cactus_estimate_is_tiered_by_mescaline_and_its_weight_never() {
+        let c = journal();
+        reference(&c, "Mescaline", "Psychedelic", "mg", 100.0, 100.0, 200.0, 300.0, 500.0);
+        let est = |n: f64| db::DoseDetail { estimate: Some(n), estimate_unit: "mg mescaline".into(), ..Default::default() };
+        for (i, n) in [40.0, 50.0, 80.0, 250.0].into_iter().enumerate() {
+            let at = format!("2026-11-{:02}T20:00:00Z", i + 1);
+            let e = session(&c, "session", &at);
+            dose_with(&c, e, "San Pedro", Some(2.0), "g", &at, est(n));
+        }
+        let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
+        assert_eq!(got, ["microdose", "microdose", "low dose", "common"]);
+        // Without an estimate, a weight of cactus says nothing.
+        let c = journal();
+        reference(&c, "Mescaline", "Psychedelic", "mg", 100.0, 100.0, 200.0, 300.0, 500.0);
+        doses_of(&c, "San Pedro", "g", &[0.5]);
+        assert_eq!(tiers(&c), vec![(Some(0.5), None)]);
+    }
+
+    #[test]
     fn some_psychedelics_are_never_called_microdoses() {
         // DMT can be microdosed: a very small hit, by its threshold.
         let c = journal();
@@ -1482,3 +1527,4 @@ mod tests {
         assert_eq!(b.heavy, Some(6000.0));
     }
 }
+

@@ -150,7 +150,7 @@
   import RefSuggest from "$lib/RefSuggest.svelte";
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave } from "$lib/tagging";
-  import { describeAmount, detailOf, inUnit, measure, microCutoff } from "$lib/dosedetail";
+  import { CACTUS_RANGES_FROM, describeAmount, detailOf, inUnit, isCactus, measure, microCutoff } from "$lib/dosedetail";
   import { ALL_PARTS, experiencePdf, pdfFilename, type PdfParts } from "$lib/pdf";
   import {
     enable as autostartEnable,
@@ -321,6 +321,7 @@
 
   // DoseWiki reference data
   let dRef = $state<PwInfo | null>(null); // reference for the dose being logged
+  let dMescRef = $state<PwInfo | null>(null); // Mescaline's, for a cactus dose's estimate
 
   // Knowledge corpus — DoseWiki prose, searched offline. Reference reading only:
   // doses and interaction verdicts come from the deterministic layers, not from here.
@@ -1916,6 +1917,8 @@
   // ---- DoseWiki reference ----
   async function lookupRef(name: string) {
     dRef = name.trim() ? await pwLookup(name.trim()) : null;
+    // Cactus doses are read against Mescaline's ranges (`doseClass`).
+    dMescRef = isCactus(name) && !dMescRef ? await pwLookup(CACTUS_RANGES_FROM) : dMescRef;
   }
 
   // ---- Knowledge corpus ----
@@ -2515,30 +2518,46 @@
 
   // Live classification of the dose being entered against PW ranges.
   const doseClass = $derived.by(() => {
-    if (!dRef || !dAmount) return null;
+    if (!dAmount) return null;
     const amt = parseFloat(dAmount);
     if (isNaN(amt) || amt <= 0) return null;
+    const name = dSubstanceAs || dSubstance;
+    // Cactus has no ranges of its own: its mescaline estimate is read against
+    // Mescaline's, as Stats and the timeline do. Its weight never is.
+    const cactus = isCactus(name);
+    const ref = cactus ? dMescRef : dRef;
+    // What the dose works out to (fresh mushrooms as dried, capsules in all,
+    // cactus as its mescaline estimate). Never for a form the ranges aren't
+    // for (kratom extract, 7-OH, an edible without an estimate).
+    const m = measure(name, amt, dUnit, dDetail);
+    if (cactus && !m) return null;
     // Only the route being logged: another route's ranges (ketamine IM read
     // against insufflated) would be a confident wrong answer.
-    const roa = dRef.roas.find((r) => r.name.toLowerCase() === dRoute.trim().toLowerCase());
-    if (!roa) return null;
-    if (roa.threshold == null && roa.light.min == null && roa.common.min == null) return null;
-    // What the dose works out to (fresh mushrooms as dried, capsules in all),
-    // in the reference's unit. Never across units that don't convert, and
-    // never for a form the ranges aren't for (kratom extract, 7-OH, an edible
-    // without an estimate).
+    const roa = ref?.roas.find((r) => r.name.toLowerCase() === dRoute.trim().toLowerCase()) ?? null;
+    const ranged = !!roa && !(roa.threshold == null && roa.light.min == null && roa.common.min == null);
+    const of = cactus ? " mescaline" : "";
+    if (!ranged) {
+      // No ranges for this name or route (a mushroom logged by its strain, say):
+      // Field Notes' own cutoffs still say what a microdose is, as in Stats
+      // (stats.rs `tier_of`), but nothing more.
+      const cut = m ? microCutoff(cactus ? CACTUS_RANGES_FROM : name, false, null, "") : null;
+      const vc = cut && m ? inUnit(m.amount, m.unit, cut.unit) : null;
+      if (!cut || vc == null || vc > cut.amount) return null;
+      const differs = m!.approx || !sameUnit(m!.unit, dUnit);
+      return { label: "microdose", level: "ok", as: differs ? `${m!.approx ? "about " : ""}${+m!.amount.toFixed(3)} ${m!.unit}${of}` : "" };
+    }
+    // In the reference's unit. Never across units that don't convert.
     const u = roa.units ?? "";
-    const m = measure(dSubstanceAs || dSubstance, amt, dUnit, dDetail);
     let v: number | null;
     if (m) v = u ? inUnit(m.amount, m.unit, u) : m.amount;
     else if (dDetail.form || dDetail.per_unit != null) return null;
     else v = !u || !dUnit || sameUnit(u, dUnit) ? amt : null;
     if (v == null) return null;
     const differs = !!m && (m.approx || !sameUnit(m.unit, dUnit));
-    const as = differs ? `${m!.approx ? "about " : ""}${+v.toFixed(3)} ${u || m!.unit}` : "";
+    const as = differs ? `${m!.approx ? "about " : ""}${+v.toFixed(3)} ${u || m!.unit}${of}` : "";
     // Psychedelics have a microdose (stats.rs `tier_of`): at or under the
     // cutoff it's a microdose, and above it but not yet common, a low dose.
-    const cut = microCutoff(dSubstanceAs || dSubstance, dRef.psychoactive.some((p) => p.toLowerCase() === "psychedelic"), roa.threshold ?? null, u);
+    const cut = microCutoff(cactus ? CACTUS_RANGES_FROM : name, ref!.psychoactive.some((p) => p.toLowerCase() === "psychedelic"), roa.threshold ?? null, u);
     const vc = cut ? inUnit(v, u || m?.unit || dUnit, cut.unit) : null;
     if (cut && vc != null && vc <= cut.amount) return { label: "microdose", level: "ok", as };
     const c = classifyDose(v, roa);
