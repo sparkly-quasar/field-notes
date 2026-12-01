@@ -1746,7 +1746,7 @@ Oral or sublingual unless noted. DoseWiki threshold and light band for compariso
 | Psilocybin mushrooms, fresh | 3 g | (dried band × 10, approximate) | Fresh is about 90% water |
 | 4-AcO-DMT | 3 mg | 5 · 5 to 15 mg | Roughly as potent as psilocybin by weight; pure-psilocybin microdoses are about 1 to 3 mg |
 | 4-HO-MET | 2 mg | 2 · 10 mg (data look inconsistent) | At threshold |
-| Mescaline | 30 mg (owner's figure) | 100 · 100 to 200 mg | Salt form (HCl, sulfate, freebase) changes this, so say "logged as" |
+| Mescaline | 50 mg (owner's figure; was 30 mg until 2026-12-01) | 100 · 100 to 200 mg | Salt form (HCl, sulfate, freebase) changes this, so say "logged as". Cactus (San Pedro, peyote) uses this cutoff and Mescaline's ranges for its mescaline estimate, never for its weight |
 | 2C-B | 3 mg | 2 · 2 to 15 mg | Low end; 5 to 10 mg is a "museum dose" for many |
 | Any other psychedelic with bands | its threshold | | Fallback |
 
@@ -1843,7 +1843,8 @@ and no tier, and gets opioid wording in the checker.
 
 #### Still open
 
-- Settled 2026-10-05 (owner approved): microdose cutoffs (mescaline 30 mg);
+- Settled 2026-10-05 (owner approved): microdose cutoffs (mescaline 30 mg,
+  raised to 50 mg by the owner 2026-12-01);
   opioids marked as needed manually only, never asked; bedtime asked once and
   saved as a setting; the psilocybin mg scale; the five first dose profiles
   (kratom, DXM, diphenhydramine, ketamine, alcohol) with the kratom ranges as

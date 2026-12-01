@@ -259,7 +259,7 @@ export const MICRODOSE: [string, number, string][] = [
   ["psilocybin", 3, "mg"],
   ["4-aco-dmt", 3, "mg"],
   ["4-ho-met", 2, "mg"],
-  ["mescaline", 30, "mg"],
+  ["mescaline", 50, "mg"],
   ["2c-b", 3, "mg"],
 ];
 

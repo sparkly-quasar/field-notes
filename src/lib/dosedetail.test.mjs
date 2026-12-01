@@ -87,6 +87,8 @@ test("microdose cutoffs: the table, a psychedelic's threshold, or never", async 
   assert.deepEqual(microCutoff("DMT", true, 10, "mg"), { amount: 10, unit: "mg" }, "a very small hit");
   assert.equal(microCutoff("25I-NBOMe", true, 50, "µg"), null);
   assert.equal(microCutoff("Caffeine", false, 10, "mg"), null);
+  assert.deepEqual(microCutoff("Mescaline", true, 100, "mg"), { amount: 50, unit: "mg" }, "owner's figure, 2026-12-01");
+  assert.deepEqual(microCutoff("Golden Teacher mushrooms", false, null, ""), { amount: 0.3, unit: "g" }, "the table needs no reference");
 });
 
 test("cactus is its mescaline estimate or nothing, never its weight", async () => {
