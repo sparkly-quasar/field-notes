@@ -1757,7 +1757,7 @@ sold as LSD), DOx compounds (very long-lasting, potent), LSA (seeds, too
 variable). Truffles aren't in the reference, so there's no automatic cutoff
 unless the owner adds one.
 
-#### Natural product potency (owner-approved 2026-12-01)
+#### Natural product potency (owner-approved 2026-12-01, shipped v0.37.0)
 
 What Field Notes assumes is in plant material when a dose has no estimate of its
 own, and the published range around it. `POTENCY` in `src/lib/dosedetail.ts` and
@@ -1786,7 +1786,7 @@ cubensis about 0.9 to 1.4% psilocybin and psilocin across five strains, LC-MS/MS
 kratom leaf (0.75 to 2.7% mitragynine by dry weight, a Thai field study), salvia
 leaf (0.09 to 0.37% salvinorin A, average 0.25%, 20 plants).
 
-#### Microdoses in Stats (owner's request, 2026-12-01)
+#### Microdoses in Stats (owner's request, 2026-12-01, shipped v0.37.0)
 
 With microdoses in view, Stats gives them apart from full doses: the experiences
 tile splits into full-dose experiences and microdoses, spacing is measured
@@ -1885,7 +1885,7 @@ and no tier, and gets opioid wording in the checker.
 #### Still open
 
 - Settled 2026-10-05 (owner approved): microdose cutoffs (mescaline 30 mg,
-  raised to 50 mg by the owner 2026-12-01);
+  raised to 50 mg by the owner 2026-12-01, shipped v0.37.0);
   opioids marked as needed manually only, never asked; bedtime asked once and
   saved as a setting; the psilocybin mg scale; the five first dose profiles
   (kratom, DXM, diphenhydramine, ketamine, alcohol) with the kratom ranges as

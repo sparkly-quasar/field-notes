@@ -170,8 +170,9 @@ interaction checker and export need the installed app.
   for a stimulant the time of its last dose, has changed.
   Tap a day, bar, hour or dot to see the experiences behind it.
   **Dose-aware**: each dose shown as what it was logged as against the
-  reference's ranges, microdoses recognised, mushroom forms (fresh, capsules,
-  edibles), notes on what an amount tends to do, routine and as-needed doses,
+  reference's ranges, microdoses recognised and counted apart from full doses,
+  mushroom forms (fresh, capsules, edibles), cactus and truffles read at a
+  typical potency when there's no estimate, notes on what an amount tends to do, routine and as-needed doses,
   doses near bedtime and an optional morning sleep check-in, and a short note
   when a pattern linked to dependence or withdrawal shows up.
   No streaks or scores, and a toggle hides substance names for screen-sharing.

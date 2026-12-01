@@ -11,6 +11,31 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.37.0
+
+- **Microdoses apart from full doses in Stats.** When you microdose, Stats
+  now counts full-dose experiences and microdoses separately, and measures
+  spacing between full doses only, so a microdose every third day doesn't
+  read as a full dose every third day. Your microdoses' own rhythm is shown
+  beside it, and a new card counts them over the last 30 days, 90 days and
+  year together, whatever range you've picked.
+- **San Pedro and peyote without an estimate.** Dried cactus with no
+  estimate of its mescaline is now read at a typical strength, 1% for San
+  Pedro and 3% for peyote, and the dose form shows how far off that could
+  be: San Pedro has measured anywhere from 0.05% to 4.7%. Your own estimate
+  still replaces it. Fresh cactus is mostly water, so it isn't guessed at.
+- **Truffles are truffles.** Psilocybin truffles were being read as dried
+  mushrooms, so a usual 15 g of fresh truffles showed as a heavy dose. They
+  have their own entry now and are read as mg of psilocybin, at a typical
+  0.1% fresh or 0.5% dried.
+- **Mescaline microdoses up to 50 mg.** The microdose cutoff for mescaline,
+  and for a cactus's estimate, is now 50 mg (it was 30).
+- **Microdoses noticed in more places.** The dose form now says "microdose"
+  even for a name the dose reference doesn't know, such as a mushroom strain,
+  as Stats already did.
+- **How strong plants tend to be.** The dose reference now says how much
+  the active compound varies in mushrooms, kratom and salvia.
+
 ## v0.36.2
 
 - **Check again checks again.** On the phone, Settings → Updates → Check again
