@@ -11,6 +11,13 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.37.1
+
+- **Acetaminophen and ibuprofen by the names you know.** Logging
+  acetaminophen, APAP, Tylenol or Panadol now finds paracetamol in the
+  reference, and Advil, Motrin or Nurofen finds ibuprofen, so their dose
+  ranges and interaction warnings show up.
+
 ## v0.37.0
 
 - **Microdoses apart from full doses in Stats.** When you microdose, Stats
