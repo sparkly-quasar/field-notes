@@ -23,6 +23,8 @@ const EXTRA_ALIASES: &[(&str, &[&str])] = &[
     ("Mephedrone", &["4mmc", "4-MMC", "meph", "m-cat"]),
     ("1,4-Butanediol", &["14b", "1,4b"]),
     ("Dextroamphetamine", &["dexamp"]),
+    ("Paracetamol", &["Acetaminophen", "APAP", "Tylenol", "Panadol"]),
+    ("Ibuprofen", &["Advil", "Motrin", "Nurofen"]),
 ];
 
 /// Names DoseWiki gives an entry that mean something else when logged, taken off
