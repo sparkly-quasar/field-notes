@@ -848,7 +848,64 @@ pub fn log_dose(conn: &Connection, input: &DoseInput) -> rusqlite::Result<(Dose,
     // together, then what each dose's amount adds (dose profiles).
     let mut warnings = session_warnings(conn, input.experience_id)?;
     add_profile_context(conn, input.experience_id, &mut warnings)?;
+    warnings.extend(daily_limit_warning(conn, &dose)?);
     Ok((profiled(conn, dose), warnings))
+}
+
+/// For a substance whose danger is the day's total (acetaminophen, ibuprofen:
+/// `field_notes_core::daily`), a warning when this dose brings any 24 hours that
+/// hold it near or past the limit. Counts every entry, since a painkiller is as
+/// often a routine dose as part of a session; a sitter's report counts only its
+/// own doses, and the owner's never count the sat-for person's.
+fn daily_limit_warning(conn: &Connection, dose: &Dose) -> rusqlite::Result<Option<crate::interactions::Warning>> {
+    use field_notes_core::daily::{daily_warning, has_limit, Timed};
+    let Some(info) = pw_lookup(conn, &dose.substance_name)? else { return Ok(None) };
+    if !has_limit(&info.name) {
+        return Ok(None);
+    }
+    let Some(new_at) = crate::stats::parse_ts(&dose.taken_at) else { return Ok(None) };
+    let minutes = |t: chrono::DateTime<chrono::Utc>| t.timestamp() as f64 / 60.0;
+    let sitting: bool =
+        conn.query_row("SELECT sitting FROM experiences WHERE id = ?1", [dose.experience_id], |r| r.get(0))?;
+    let mut stmt = conn.prepare(
+        "SELECT d.substance_name, d.amount, d.unit, d.per_unit, d.per_unit_unit, d.taken_at
+         FROM doses d JOIN experiences e ON e.id = d.experience_id
+         WHERE CASE WHEN ?2 THEN d.experience_id = ?1 ELSE e.sitting = 0 END",
+    )?;
+    let rows = stmt.query_map(params![dose.experience_id, sitting], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, Option<f64>>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, Option<f64>>(3)?,
+            r.get::<_, String>(4)?,
+            r.get::<_, String>(5)?,
+        ))
+    })?;
+    // Names resolved once each: "Tylenol" and "acetaminophen" are the same entry.
+    let mut same: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+    let mut doses = Vec::new();
+    for row in rows {
+        let (name, amount, unit, per_unit, per_unit_unit, taken_at) = row?;
+        let Some(at) = crate::stats::parse_ts(&taken_at) else { continue };
+        if (at - new_at).num_hours().abs() > 24 {
+            continue;
+        }
+        let key = name.trim().to_lowercase();
+        if !same.contains_key(&key) {
+            let is = pw_lookup(conn, &name)?.is_some_and(|i| i.name.eq_ignore_ascii_case(&info.name));
+            same.insert(key.clone(), is);
+        }
+        if !same[&key] {
+            continue;
+        }
+        // Tablets with a strength each count as their weight in all.
+        let counted = per_unit.is_some() && !crate::stats::is_mass_unit(&unit);
+        let (amount, unit) = if counted { (amount.zip(per_unit).map(|(n, e)| n * e), per_unit_unit) } else { (amount, unit) };
+        let mg = amount.and_then(|a| crate::stats::in_unit(a, &unit, "mg")).filter(|_| crate::stats::is_mass_unit(&unit));
+        doses.push(Timed { at_min: minutes(at), mg });
+    }
+    Ok(daily_warning(&info.name, &dose.substance_name, &doses, minutes(new_at)))
 }
 
 /// Give an untitled session the name of the first substance logged into it.
@@ -1472,17 +1529,22 @@ fn pw_lookup_as_written(conn: &Connection, name: &str) -> rusqlite::Result<Optio
     let exact: Option<String> = conn
         .query_row("SELECT data FROM pw_substances WHERE name = ?1 COLLATE NOCASE", [name], |r| r.get(0))
         .optional()?;
-    let data = match exact {
-        Some(d) => Some(d),
-        None => conn
-            .query_row(
-                "SELECT data FROM pw_substances WHERE data LIKE ?1 COLLATE NOCASE LIMIT 1",
-                [format!("%\"{name}\"%")],
-                |r| r.get(0),
-            )
-            .optional()?,
-    };
-    Ok(data.and_then(|d| serde_json::from_str(&d).ok()))
+    if let Some(d) = exact {
+        return Ok(serde_json::from_str(&d).ok());
+    }
+    // One of an entry's other names. The LIKE only narrows the search: an entry's
+    // data also holds its interaction lists, so "Acetaminophen" is in
+    // Armodafinil's (as something not to mix with it) without being its name.
+    let mut stmt = conn.prepare("SELECT data FROM pw_substances WHERE data LIKE ?1 COLLATE NOCASE")?;
+    let rows = stmt.query_map([format!("%\"{name}\"%")], |r| r.get::<_, String>(0))?;
+    for data in rows {
+        if let Ok(info) = serde_json::from_str::<PwInfo>(&data?) {
+            if info.common_names.iter().any(|c| c.trim().eq_ignore_ascii_case(name.trim())) {
+                return Ok(Some(info));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Every substance in the dose reference with its street names — so a pasted log
@@ -2122,6 +2184,75 @@ mod tests {
             taken_at: at.into(),
             ..Default::default()
         }).unwrap()
+    }
+
+    fn entry(c: &Connection, sitting: bool) -> i64 {
+        create_experience(c, &ExperienceInput {
+            kind: "session".into(), title: "e".into(), intention: String::new(), setting: String::new(),
+            started_at: "2026-09-01T08:00:00Z".into(), sitting,
+        }).unwrap().id
+    }
+
+    fn daily(w: &[crate::interactions::Warning]) -> Option<&crate::interactions::Warning> {
+        w.iter().find(|w| w.b.is_empty() && w.message.contains("in 24 hours"))
+    }
+
+    #[test]
+    fn acetaminophen_adds_up_across_entries_and_names() {
+        let (c, morning) = with_reference();
+        let evening = entry(&c, false);
+        let (_, w) = take(&c, morning, "Paracetamol", 1.0, "g", "2026-09-01T08:00:00Z");
+        assert!(daily(&w).is_none());
+        let (_, w) = take(&c, morning, "Acetaminophen", 1000.0, "mg", "2026-09-01T14:00:00Z");
+        assert!(daily(&w).is_none(), "2 g is an ordinary day: {w:?}");
+        let (_, w) = take(&c, evening, "Tylenol", 1000.0, "mg", "2026-09-01T20:00:00Z");
+        let d = daily(&w).expect("3 g across two entries and three names warns");
+        assert_eq!((d.severity, d.a.as_str()), ("caution", "Tylenol"));
+        let (_, w) = take(&c, evening, "APAP", 1500.0, "mg", "2026-09-02T02:00:00Z");
+        assert_eq!(daily(&w).expect("4.5 g").severity, "danger");
+    }
+
+    #[test]
+    fn a_name_in_another_entrys_interactions_is_not_that_entrys_name() {
+        // Armodafinil lists Acetaminophen among its interactions, and looking it
+        // up used to return Armodafinil.
+        let c = bundled();
+        let name = |n: &str| pw_lookup(&c, n).unwrap().map(|i| i.name);
+        assert_eq!(name("Acetaminophen").as_deref(), Some("Paracetamol"));
+        assert_eq!(name("acetaminophen").as_deref(), Some("Paracetamol"));
+        assert_eq!(name("Nuvigil").as_deref(), Some("Armodafinil"), "real other names still match");
+        assert_eq!(name("Abacavir"), None, "only ever an interaction, never a name");
+    }
+
+    #[test]
+    fn tablets_with_a_strength_count_as_their_weight() {
+        let (c, exp) = with_reference();
+        let tablets = |n: f64, at: &str| {
+            log_dose(&c, &DoseInput {
+                experience_id: exp, substance_name: "Advil".into(), amount: Some(n), unit: "tablet".into(),
+                route: "oral".into(), taken_at: at.into(),
+                detail: DoseDetail { per_unit: Some(200.0), per_unit_unit: "mg".into(), ..Default::default() },
+                ..Default::default()
+            }).unwrap().1
+        };
+        assert!(daily(&tablets(2.0, "2026-09-01T08:00:00Z")).is_none());
+        assert!(daily(&tablets(2.0, "2026-09-01T14:00:00Z")).is_none(), "800 mg is under the first step");
+        let w = tablets(3.0, "2026-09-01T20:00:00Z");
+        let d = daily(&w).expect("1,400 mg warns");
+        assert_eq!(d.severity, "caution");
+        assert!(d.message.contains("1,400 mg of ibuprofen"), "{}", d.message);
+    }
+
+    #[test]
+    fn a_sitters_doses_and_the_owners_are_kept_apart() {
+        let (c, own) = with_reference();
+        let sat = entry(&c, true);
+        take(&c, sat, "Paracetamol", 2000.0, "mg", "2026-09-01T09:00:00Z");
+        take(&c, own, "Paracetamol", 1000.0, "mg", "2026-09-01T10:00:00Z");
+        let (_, w) = take(&c, own, "Paracetamol", 1000.0, "mg", "2026-09-01T16:00:00Z");
+        assert!(daily(&w).is_none(), "the person sat for's 2 g isn't the owner's: {w:?}");
+        let (_, w) = take(&c, sat, "Paracetamol", 1000.0, "mg", "2026-09-01T15:00:00Z");
+        assert!(daily(&w).is_some(), "the sat-for person's own 3 g warns");
     }
 
     #[test]
