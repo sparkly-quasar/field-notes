@@ -2728,7 +2728,7 @@
       <p class="muted small">Checking for local AI…</p>
     {:else if !ai.installed}
       <button class="primary small-btn" disabled={aiBusy} onclick={doInstall}>{aiBusy ? "Installing Ollama…" : "Install Ollama"}</button>
-      <p class="muted small">A one-time install of Ollama, the local model runner. macOS uses Homebrew; Linux uses the official installer; Windows uses WinGet.</p>
+      <p class="muted small">A one-time install of Ollama, the local model runner. On a Mac it uses Homebrew if you have it, otherwise it downloads Ollama's own signed app into Applications. Linux uses the official installer; Windows uses WinGet.</p>
     {:else if !ai.running}
       <button class="primary small-btn" disabled={aiBusy} onclick={doStart}>{aiBusy ? "Starting…" : "Start Ollama"}</button>
       <p class="muted small">Ollama is installed but not running.</p>
