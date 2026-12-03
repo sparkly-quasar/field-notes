@@ -67,7 +67,8 @@ interaction checker and export need the installed app.
 - **Combination warnings** — every dose is checked against the others taken
   around the same time for well-documented risky combinations. Each shows as a
   quiet note you can tap for what the risk is and what lowers it, and there's a
-  standalone checker to consult *before* taking anything.
+  standalone checker to consult *before* taking anything. Acetaminophen and
+  ibuprofen also warn as a day's total nears the daily maximum.
 - **Dose reference** — dose ranges, durations, and graded interaction data for
   hundreds of substances, bundled with the app and available offline. Search the
   reference prose, or read any of the 575 substance entries **in full** —

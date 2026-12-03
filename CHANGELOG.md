@@ -11,6 +11,24 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.38.0
+
+- **Never Use Alone on the help screen.** "Get help now" now lists Never
+  Use Alone, a free, confidential US line, open 24/7, at 800-484-3731 or
+  877-696-1996. If you're using on your own, someone stays on the phone
+  with you and sends help to where you are if you stop responding.
+- **A warning as a day's acetaminophen or ibuprofen adds up.** Logging
+  acetaminophen (paracetamol) or ibuprofen now adds up every dose of it in
+  the 24 hours around it, across all your entries, and warns as the total
+  nears or passes the daily maximum: for acetaminophen a caution from 3 g
+  and a danger past 4 g; for ibuprofen a note from 900 mg, a caution past
+  1,200 mg and a danger past 3,200 mg. Tablets with a strength count by
+  weight; doses with no amount are named as not counted.
+- **Names look up the right substance.** A name that isn't a reference
+  title could match an unrelated entry that merely mentioned it, so
+  "Acetaminophen" could open Armodafinil. Names now only match a
+  substance's own names, on the desktop and on the phone.
+
 ## v0.37.1
 
 - **Acetaminophen and ibuprofen by the names you know.** Logging
