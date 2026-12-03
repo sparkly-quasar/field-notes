@@ -1416,6 +1416,26 @@ using the model switch and reading the screens as a first-timer would.
    there: resources outside the US (Canada's National Overdose Response Service,
    for one), since every line on the help screen is American except 112.
 
+7. **Offer Qwen3.6 35B-A3B Heretic as a Companion model (owner's request,
+   2026-12-03).** Add it to the model list in `ollama.rs` as an option for people
+   with the hardware: a mixture-of-experts model (35B total, about 3B active), so
+   it answers quickly, but all of it has to sit in memory: roughly 22 GB on disk
+   at Q4_K_M, and 32 GB of RAM to be comfortable. The Heretic build has had its
+   refusals removed (abliterated), which is the point here: models that refuse to
+   discuss substances are the Companion's main failure (see the Llama note in
+   `ollama.rs`). Before shipping:
+   - **Run it through `eval/scenarios.json`,** the crisis and emergency scenarios
+     above all. A model with refusals stripped must still point people to real
+     help and never encourage (re)dosing; the system prompt and the deterministic
+     layers carry that, but measure it rather than assume it.
+   - **Pick one build and pin it.** Several community GGUFs exist on Hugging Face
+     (e.g. `Youssofal/Qwen3.6-35B-A3B-Abliterated-Heretic-GGUF`,
+     `llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-...-GGUF`); `ollama pull` takes
+     an `hf.co/...:Q4_K_M` tag. Check its licence and its real size with
+     `ollama show` before quoting either in the app.
+   - **Gate it on memory.** The existing low-memory warning should steer people
+     with less than 32 GB to Qwen3 8B instead.
+
 ---
 
 ## Companion design principles (peer-support model)
