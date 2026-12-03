@@ -1404,6 +1404,18 @@ using the model switch and reading the screens as a first-timer would.
      (1.5 g, top-up 1 g at +1.5 h) and LSD (100 µg). Check them against real
      entries, short-acting substances and stacked redoses on both screens.
 
+6. **Never Use Alone on the help screen (owner's request, 2026-12-03, shipped v0.38.0).** Add the
+   Never Use Alone line to the resources in `crisis.rs`: a free, confidential,
+   peer-led US line, open 24/7, at **800-484-3731** (alternate 877-696-1996). The
+   operator stays on the phone while someone uses alone, and sends emergency
+   services to their location if they stop responding. It isn't a crisis line,
+   so it belongs in the full "Get help now" list (`all_resources`) and next to
+   the trusted-people options, not in the medical-emergency list. Check the
+   number against neverusealone.com before shipping, and keep the
+   `crisis.rs` test that pins the list's order in step. Also worth a look while
+   there: resources outside the US (Canada's National Overdose Response Service,
+   for one), since every line on the help screen is American except 112.
+
 ---
 
 ## Companion design principles (peer-support model)
