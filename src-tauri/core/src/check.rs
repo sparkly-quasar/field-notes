@@ -362,8 +362,12 @@ impl MemReference {
         if let Some(s) = self.subs.iter().find(|s| s.name.eq_ignore_ascii_case(name)) {
             return Some(s.clone());
         }
+        // One of an entry's other names (the desktop's `pw_lookup_as_written`): the
+        // pattern only narrows the search, since an entry's data also holds its
+        // interaction lists and classes, which aren't its names.
         let pattern = format!("%\"{name}\"%").to_ascii_lowercase();
-        self.json.iter().position(|j| like(&pattern, j)).map(|i| self.subs[i].clone())
+        let named = |s: &PwInfo| s.common_names.iter().any(|c| c.trim().eq_ignore_ascii_case(name.trim()));
+        self.json.iter().zip(&self.subs).find(|(j, s)| like(&pattern, j) && named(s)).map(|(_, s)| s.clone())
     }
 
     pub fn len(&self) -> usize {

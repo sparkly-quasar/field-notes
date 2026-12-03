@@ -6,6 +6,7 @@
 //! clock.
 
 pub mod check;
+pub mod daily;
 pub mod interactions;
 pub mod knowledge;
 pub mod names;
