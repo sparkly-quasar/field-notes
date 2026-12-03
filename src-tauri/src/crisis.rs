@@ -88,6 +88,15 @@ fn r_poison() -> Resource {
 fn r_fireside() -> Resource {
     res("Fireside Project", "62-FIRESIDE (623-473-7433) — call or text", "Free psychedelic peer-support line (US), 11am–11pm PT.")
 }
+/// Not a crisis line, so it only appears on the full "Get help now" list: it's for
+/// someone about to use on their own, which is a plan, not an emergency.
+fn r_never_use_alone() -> Resource {
+    res(
+        "Never Use Alone",
+        "800-484-3731 · 877-696-1996",
+        "Using alone? Free, confidential, 24/7 (US). Someone stays on the line and sends help to your location if you stop responding.",
+    )
+}
 
 /// Drop later entries that repeat an earlier label, keeping order. A composed
 /// level list can name the same resource from two categories (Emergency services
@@ -124,6 +133,7 @@ pub fn all_resources() -> Vec<Resource> {
         r_trusted_person(),
         r_sober_present(),
         r_fireside(),
+        r_never_use_alone(),
         r_emergency(),
         r_lifeline(),
         r_poison(),
@@ -572,7 +582,8 @@ mod tests {
         assert_eq!(labels[0], "Someone you trust", "reachable, in-the-room help first");
         assert_eq!(labels[1], "Get a trusted sober person present");
         assert_eq!(labels[2], "Fireside Project", "peer support sits with the trusted-people options");
-        assert_eq!(labels[3], "Emergency services");
+        assert_eq!(labels[3], "Never Use Alone", "a line to call before using, not after");
+        assert_eq!(labels[4], "Emergency services");
     }
 
     #[test]
