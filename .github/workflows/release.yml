@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 # Build installable binaries and attach them to a GitHub Release on every v* tag.
 #
-# macOS   → universal .dmg (Apple Silicon + Intel). Signs + notarizes automatically
-#           IF the APPLE_* secrets are set; otherwise the .dmg is unsigned
-#           (users right-click → Open the first time).
+# macOS   → universal .dmg (Apple Silicon + Intel). Ad-hoc signed via
+#           bundle.macOS.signingIdentity "-" in tauri.conf.json, so Gatekeeper
+#           offers "Open Anyway" in Privacy & Security instead of calling the
+#           app damaged. Not notarized until there's an Apple Developer ID.
 # Linux   → .AppImage / .deb / .rpm.
 # Windows → .exe (NSIS) / .msi (WiX). Unsigned, so SmartScreen shows
 #           "More info → Run anyway" on first launch.
@@ -137,9 +138,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # macOS Developer ID signing + notarization.
           # Currently DISABLED — with no Apple Developer cert, passing empty
-          # APPLE_* values makes Tauri attempt (and fail) an empty codesign, so
-          # the build ad-hoc signs instead. To enable once you have a Developer
-          # ID: add these as repository secrets and uncomment this block.
+          # APPLE_* values makes Tauri attempt (and fail) an empty codesign.
+          # Until then the app is ad-hoc signed (signingIdentity "-" in
+          # tauri.conf.json). To enable once you have a Developer ID: add these
+          # as repository secrets, uncomment this block, and remove the
+          # signingIdentity line (APPLE_SIGNING_IDENTITY overrides it anyway).
           # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           # APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
