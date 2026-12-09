@@ -1017,9 +1017,11 @@
                     <p class="note">{plural(sleepCmp.total, "night")} rated in this range. The comparison shows once there are at least 3 nights each with and without a dose near bedtime.</p>
                   {/if}
                 {/if}
-                <p class="axisnote">Asking how you slept each morning. <button class="link" onclick={() => toggleSleep(false)}>Stop asking</button></p>
+                <p class="axisnote">Asking how you slept each morning.</p>
+                <button class="pillbtn" onclick={() => toggleSleep(false)}>Stop asking</button>
               {:else}
-                <p class="axisnote">See how doses near bedtime line up with your sleep? <button class="link" onclick={() => toggleSleep(true)}>Ask me each morning</button></p>
+                <p class="axisnote">See how doses near bedtime line up with your sleep?</p>
+                <button class="pillbtn" onclick={() => toggleSleep(true)}>Ask me each morning</button>
               {/if}
             {/if}
           {:else}
@@ -1182,6 +1184,11 @@
   .care { margin-bottom: 0.8rem; }
   .nearbed { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; }
   .nearbed li + li { margin-top: 0.2rem; }
+  .pillbtn { display: inline-flex; align-items: center; min-height: 40px; margin: 0.2rem 0 0.1rem;
+    padding: 0.4rem 0.95rem; border: 1.5px solid var(--st-accent); border-radius: 999px;
+    background: none; color: var(--st-accent); font: inherit; font-weight: 600; cursor: pointer; }
+  .pillbtn:hover { background: color-mix(in srgb, var(--st-accent) 14%, transparent); }
+  .pillbtn:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }
   .sleepbars { display: block; margin: 0.5rem 0 0.2rem; overflow: visible; }
   .sb-name { fill: currentColor; font-size: 11px; font-weight: 600; }
   .sb-n { fill: var(--st-muted); font-size: 9px; }
