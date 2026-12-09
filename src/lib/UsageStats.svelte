@@ -15,7 +15,7 @@
   import {
     RANGES, type RangeKey, sinceFor, ts, microdoseCounts, frequency, perDay, byHour, daysSince, median,
     niceScale, fmtNum, startOfDay, startOfWeek, dayKey, SPACING_NOTE, spacingNotes,
-    bedMinutes, closeToBed, hourBeforeBed, fmtBedtime, sleepCompare, FAMILY_ORDER, FAMILY_LABEL, FAMILY_ONE,
+    bedMinutes, hourBeforeBed, fmtBedtime, sleepCompare, sleepBySubstance, FAMILY_ORDER, FAMILY_LABEL, FAMILY_ONE,
   } from "$lib/stats";
 
   let {
@@ -451,8 +451,6 @@
 
   const timesOf = (x: StatsSubstance) =>
     x.series.flatMap((u) => u.points).map((p) => ts(p.taken_at)).filter((t): t is number => t != null);
-  const fmtHours = (h: number) =>
-    h < 1 ? `${Math.round(h * 60)} minutes` : `${fmtNum(Math.round(h * 10) / 10)} hour${h === 1 ? "" : "s"}`;
   /** With one substance picked: the hours before bed that are within its half-life. */
   const lateHours = $derived(
     sub?.half_life && bed != null
@@ -480,18 +478,23 @@
   });
 
   /** Without one picked: each substance with doses inside its half-life before bed. */
-  const nearBed = $derived.by(() => {
-    if (bed == null || sub) return [];
-    const list = family ? famSubs : (data?.substances ?? []);
-    return list
-      .filter((x) => x.half_life)
-      .map((x) => {
-        const times = timesOf(x);
-        return { key: x.key, n: closeToBed(times, bed, x.half_life!.low_hours), total: times.length, hours: x.half_life!.low_hours };
-      })
-      .filter((x) => x.n > 0)
-      .sort((a, b) => b.n - a.n || a.key.localeCompare(b.key))
-      .slice(0, 5);
+  /** Without one substance picked: each substance ranked by how its nights
+   *  compare to the nights without it. The point of the whole section. */
+  const sleepRank = $derived.by(() => {
+    if (bed == null || sub || !data?.sleep_checkin || !data?.sleep?.length) return [];
+    const from = dayKey(windowFrom);
+    const nights = data.sleep.filter((n) => n.night >= from);
+    const list = (family ? famSubs : (data?.substances ?? [])).filter((x) => !x.kind);
+    const per = list.map((x) => ({ key: x.key, times: timesOf(x) }));
+    return sleepBySubstance(nights, per, bed);
+  });
+
+  /** With one picked: that substance's own nights against the rest. */
+  const subSleep = $derived.by(() => {
+    if (!sub || bed == null || !data?.sleep_checkin || !data?.sleep?.length) return null;
+    const from = dayKey(windowFrom);
+    const nights = data.sleep.filter((n) => n.night >= from);
+    return sleepBySubstance(nights, [{ key: sub.key, times: timesOf(sub) }], bed, 1)[0] ?? null;
   });
 
   const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -1010,30 +1013,48 @@
             </p>
           {/if}
           {#if sub}
-            {#if sub.half_life}
-              {#if bed != null}
+            {#if bed != null && data?.sleep_checkin}
+              {#if subSleep && subSleep.withNights >= 3 && subSleep.withoutNights >= 3}
                 <p class="note">
-                  {closeToBed(timesOf(sub), bed, sub.half_life.low_hours)} of {plural(timesOf(sub).length, "dose")} were within
-                  {fmtHours(sub.half_life.low_hours)} of bedtime.
+                  Sleep on nights you took {label(sub.key)}: <strong>{fmtNum(subSleep.withAvg)}</strong> over {plural(subSleep.withNights, "night")},
+                  against <strong>{fmtNum(subSleep.withoutAvg)}</strong> on {plural(subSleep.withoutNights, "night")} you didn't.
+                  Something to notice, not a finding: the nights without it hold whatever else you did.
                 </p>
+              {:else}
+                <p class="note">Not enough rated nights yet to compare {label(sub.key)} with and without it. This shows once there are at least 3 nights each way.</p>
               {/if}
+            {/if}
+            {#if sub.half_life}
               <p class="note">
                 {label(sub.key)}'s half-life is {sub.half_life.text} (dose reference): about half of a dose is still in the
                 body that long after it's taken{sub.families.includes("stimulants") ? ", which is often longer than it feels active" : ""}.
               </p>
-            {:else}
-              <p class="note">The dose reference has no half-life for {label(sub.key)}, so this can't say how long a dose stays in the body.</p>
             {/if}
-          {:else if bed != null}
-            {#if nearBed.length}
-              <ul class="nearbed">
-                {#each nearBed as x}
-                  <li><strong>{label(x.key)}</strong>: {x.n} of {plural(x.total, "dose")} within {fmtHours(x.hours)} of bedtime</li>
-                {/each}
-              </ul>
-              <p class="note">Each counted against its own half-life (the low end, from the dose reference): about half a dose is still in the body that long after it's taken.</p>
+          {:else if bed != null && data?.sleep_checkin}
+            {#if sleepRank.length}
+              <p class="note">On nights you took each, how you rated sleep (1 badly to 5 well) against the nights you didn't.</p>
+              {#if sleepRank.some((r) => r.delta < 0)}
+                <p class="rank-head">Lower on nights you took it</p>
+                <ul class="nearbed">
+                  {#each sleepRank.filter((r) => r.delta < 0) as r}
+                    <li><strong>{label(r.key)}</strong>: {fmtNum(r.withAvg)} vs {fmtNum(r.withoutAvg)} <span class="delta worse">{fmtNum(r.delta)}</span> <span class="rank-n">{r.withNights} / {r.withoutNights} nights</span></li>
+                  {/each}
+                </ul>
+              {/if}
+              {#if sleepRank.some((r) => r.delta > 0)}
+                <p class="rank-head">Higher on nights you took it</p>
+                <ul class="nearbed">
+                  {#each sleepRank.filter((r) => r.delta > 0) as r}
+                    <li><strong>{label(r.key)}</strong>: {fmtNum(r.withAvg)} vs {fmtNum(r.withoutAvg)} <span class="delta better">+{fmtNum(r.delta)}</span> <span class="rank-n">{r.withNights} / {r.withoutNights} nights</span></li>
+                  {/each}
+                </ul>
+              {/if}
+              {#if sleepRank.every((r) => r.delta === 0)}
+                <p class="note">No difference either way so far.</p>
+              {/if}
+              <p class="note">Associational only, over few nights: the nights without a substance hold whatever else you did, and something taken <em>because</em> you expect a bad night, like a sleep aid, is counted against the nights it was most needed. Notice it, don't bank on it.</p>
             {:else}
-              <p class="note">No doses with a known half-life were taken within one half-life of bedtime.</p>
+              <p class="note">Not enough rated nights yet to compare substances. Each shows once there are at least 3 nights with it and 3 without.</p>
             {/if}
           {/if}
         {/if}
@@ -1147,5 +1168,10 @@
   .care { margin-bottom: 0.8rem; }
   .nearbed { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; }
   .nearbed li + li { margin-top: 0.2rem; }
+  .rank-head { font-size: 0.8rem; font-weight: 600; color: var(--st-muted); margin: 0.6rem 0 0; text-transform: uppercase; letter-spacing: 0.02em; }
+  .delta { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .delta.worse { color: var(--caution, #d9a441); }
+  .delta.better { color: var(--st-accent); }
+  .rank-n { color: var(--st-muted); font-size: 0.82em; }
   .hlabels { display: grid; grid-template-columns: repeat(4, 1fr) 0; color: var(--st-muted); font-size: 11px; margin-top: 4px; }
 </style>

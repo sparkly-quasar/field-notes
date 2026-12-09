@@ -413,3 +413,59 @@ export function sleepCompare(
   const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
   return { near: { nights: near.length, average: avg(near) }, other: { nights: other.length, average: avg(other) } };
 }
+
+export interface SubstanceSleep {
+  key: string;
+  /** Mean rating on nights a dose was taken, and how many such nights. */
+  withAvg: number;
+  withNights: number;
+  /** Mean rating on the other nights, and how many. */
+  withoutAvg: number;
+  withoutNights: number;
+  /** withAvg − withoutAvg: negative is worse sleep on nights you took it. */
+  delta: number;
+}
+
+/**
+ * Per substance, how sleep was rated on nights it was taken against nights it
+ * wasn't. "Taken that night" means a dose fell in the day ending at that night's
+ * bedtime (the 24 hours before bed), so a daytime psychedelic counts for that
+ * night even though it has long cleared by bedtime, and a sleep aid counts for
+ * the night it was swallowed.
+ *
+ * Means and counts only, never a test, and only for substances with at least
+ * `minEach` nights each way. Strictly associational: the "didn't" nights hold
+ * whatever else was done, and a substance taken *because* a bad night is
+ * expected (a sleep aid) is selected for bad nights, so this is for noticing,
+ * not concluding. Sorted by the size of the gap, worse sleep first at a tie.
+ */
+export function sleepBySubstance(
+  nights: { night: string; rating: number }[],
+  perSubstance: { key: string; times: number[] }[],
+  bed: number,
+  minEach = 3,
+): SubstanceSleep[] {
+  const DAY = 86_400_000;
+  const beds = nights.map((n) => ({ rating: n.rating, bed: bedOf(n.night, bed) }));
+  const avg = (xs: number[]) => Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10;
+  const out: SubstanceSleep[] = [];
+  for (const s of perSubstance) {
+    const took: number[] = [];
+    const not: number[] = [];
+    for (const n of beds) {
+      (s.times.some((t) => t > n.bed - DAY && t <= n.bed) ? took : not).push(n.rating);
+    }
+    if (took.length < minEach || not.length < minEach) continue;
+    const withAvg = avg(took);
+    const withoutAvg = avg(not);
+    out.push({
+      key: s.key,
+      withAvg,
+      withNights: took.length,
+      withoutAvg,
+      withoutNights: not.length,
+      delta: Math.round((withAvg - withoutAvg) * 10) / 10,
+    });
+  }
+  return out.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.delta - b.delta);
+}

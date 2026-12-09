@@ -92,3 +92,52 @@ test("microdoses are counted over the last 30 days, 90 days and year", () => {
   assert.deepEqual(n(new Set(["psilocybin mushrooms"])), [1, 1, 1]);
   assert.deepEqual(n(null), [1, 2, 3], "experience 1 had a full dose too; caffeine is routine");
 });
+
+test("sleepBySubstance: per-substance night-of comparison, ranked by gap", async () => {
+  const { sleepBySubstance } = await import("./stats.ts");
+  const bed = 23 * 60; // 11pm
+  const nights = [
+    { night: "2026-10-01", rating: 2 },
+    { night: "2026-10-02", rating: 5 },
+    { night: "2026-10-03", rating: 2 },
+    { night: "2026-10-04", rating: 5 },
+    { night: "2026-10-05", rating: 2 },
+    { night: "2026-10-06", rating: 5 },
+  ];
+  // Stimulant taken (any time of day) on the three rating-2 nights, not the 5s.
+  // A 2pm dose still counts for that night though it's cleared by bed.
+  const stim = [
+    new Date(2026, 9, 1, 14, 0).getTime(),
+    new Date(2026, 9, 3, 14, 0).getTime(),
+    new Date(2026, 9, 5, 14, 0).getTime(),
+  ];
+  // A sleep aid taken on the three rating-5 nights.
+  const aid = [
+    new Date(2026, 9, 2, 22, 30).getTime(),
+    new Date(2026, 9, 4, 22, 30).getTime(),
+    new Date(2026, 9, 6, 22, 30).getTime(),
+  ];
+  const r = sleepBySubstance(nights, [{ key: "stim", times: stim }, { key: "aid", times: aid }], bed);
+  const byKey = Object.fromEntries(r.map((x) => [x.key, x]));
+  assert.equal(byKey.stim.withAvg, 2);
+  assert.equal(byKey.stim.withoutAvg, 5);
+  assert.equal(byKey.stim.withNights, 3);
+  assert.equal(byKey.stim.delta, -3, "stimulant: worse on nights taken");
+  assert.equal(byKey.aid.delta, 3, "sleep aid: better on nights taken");
+  // Worse sleep sorts first at an equal-size gap.
+  assert.equal(r[0].key, "stim");
+});
+
+test("sleepBySubstance: hidden until 3 nights each way", async () => {
+  const { sleepBySubstance } = await import("./stats.ts");
+  const bed = 23 * 60;
+  const nights = [
+    { night: "2026-10-01", rating: 3 },
+    { night: "2026-10-02", rating: 4 },
+    { night: "2026-10-03", rating: 3 },
+    { night: "2026-10-04", rating: 4 },
+  ];
+  // Taken only twice: too few to show.
+  const times = [new Date(2026, 9, 1, 20, 0).getTime(), new Date(2026, 9, 2, 20, 0).getTime()];
+  assert.deepEqual(sleepBySubstance(nights, [{ key: "x", times }], bed), []);
+});
