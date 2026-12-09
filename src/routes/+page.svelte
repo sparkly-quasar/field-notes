@@ -136,6 +136,7 @@
     tagSend,
     tagInbox,
     tagAnswer,
+    relaunchAfterUpdate,
     tagSent,
     type TagPerson,
     type IncomingTag,
@@ -188,7 +189,6 @@
   import Icon from "$lib/Icon.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { check, type Update } from "@tauri-apps/plugin-updater";
-  import { relaunch } from "@tauri-apps/plugin-process";
   import { save, open as openDialog } from "@tauri-apps/plugin-dialog";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { exit } from "@tauri-apps/plugin-process";
@@ -822,7 +822,7 @@
       } catch {
         // Not remembered: the report is still open, just not reopened on screen.
       }
-      await relaunch();
+      await relaunchAfterUpdate();
     } catch (e) {
       try { localStorage.removeItem(RESUME_LIVE_KEY); } catch {}
       updateMsg = `Update failed: ${typeof e === "string" ? e : String(e)}`;

@@ -20,6 +20,7 @@ pub mod knowledge;
 mod obsidian;
 mod owner_auth;
 mod people;
+mod relaunch;
 pub mod ollama;
 mod portal;
 mod prefs;
@@ -237,6 +238,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            relaunch::relaunch_after_update,
             commands::interaction_classes,
             commands::list_combos,
             commands::list_substances,

@@ -11,6 +11,17 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.39.1
+
+- **Updates come back on their own on a Mac.** After installing an update,
+  from a phone or on the computer, Field Notes could close and not open again.
+  The phone said "Restarting…" and then couldn't reach the server until
+  someone opened the app at the desk. macOS was still checking the new
+  version when the old one closed, and the new one closed with it. Now the
+  app waits until the old version has fully closed, then opens again the way
+  it does when you open it from Finder. This applies from the next update on:
+  installing this one may still need Field Notes opened by hand once.
+
 ## v0.39.0
 
 - **Sleep, substance by substance.** If you answer the morning "How did you

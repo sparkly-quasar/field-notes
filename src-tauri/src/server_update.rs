@@ -361,7 +361,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, asker: u32, anyway: bool) -> Resu
             update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())
         });
         match result {
-            Ok(()) => handle.restart(),
+            Ok(()) => crate::relaunch::relaunch(&handle),
             Err(e) => {
                 let state = handle.state::<ServerUpdate>();
                 let mut s = state.inner.lock().unwrap();
