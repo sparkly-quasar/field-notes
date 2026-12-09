@@ -160,6 +160,7 @@
     recentDoses,
   } from "$lib/quicklog";
   import { holdSplash } from "$lib/splash";
+  import { SITTER_POINTS, SIT_PRIVACY_HINT, isMarkOnly, markSitterNoteSeen, sitterNoteSeen } from "$lib/sitting";
 
   type View = "today" | "journal" | "check" | "talk";
   type Sheet =
@@ -178,7 +179,8 @@
     | "more"
     | "paste"
     | "pdf"
-    | "me";
+    | "me"
+    | "sitterNote";
 
   const ROUTES = ["oral", "insufflated", "sublingual", "vaporized", "rectal", "IM", "IV"];
 
@@ -1350,13 +1352,38 @@
   // after the first substance logged into it (`name_after_first_dose` in db.rs).
   const submitStart = () =>
     run("start", async () => {
-      await createExperience({ title: sTitle.trim(), intention: sIntention.trim(), started_at: new Date().toISOString(), sitting: sSitting });
+      const sit = sSitting;
+      await createExperience({ title: sTitle.trim(), intention: sIntention.trim(), started_at: new Date().toISOString(), sitting: sit });
       sTitle = "";
       sIntention = "";
       sSitting = false;
       closeSheet();
       await refresh();
       view = "today";
+      // The first sit on this phone opens with the sitter note; after that it's
+      // one tap away under Sitting tips on the live card.
+      if (sit && !sitterNoteSeen()) sheet = "sitterNote";
+    });
+
+  function closeSitterNote() {
+    markSitterNoteSeen();
+    closeSheet();
+  }
+
+  // ---------- sitting: a moment in one tap ----------
+  /** "Marked 9:41 pm", said briefly under the live card, then gone. */
+  let markedAt = $state<string | null>(null);
+  let markedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A sitter marks the time and looks back up; the words come after, from the
+   *  timeline (tap the row). Saved with no note, mood or intensity. */
+  const markMoment = (into: ExperienceDetail) =>
+    run("mark", async () => {
+      const at = new Date().toISOString();
+      await addTimelineEvent({ experience_id: into.id, at, note: "", mood: "", intensity: null });
+      await refresh();
+      markedAt = hhmm(at);
+      if (markedTimer) clearTimeout(markedTimer);
+      markedTimer = setTimeout(() => (markedAt = null), 6000);
     });
 
   const pastPresets: { label: string; at: () => Date }[] = [
@@ -2078,7 +2105,7 @@
                 {#if r.dose.profile}<span class="sub">{r.dose.profile.label}</span>{/if}
                 {#if r.dose.note}<span class="sub">{r.dose.note}</span>{/if}
               {:else}
-                <span class="dot moment" aria-hidden="true"></span>{#if r.ev.mood}<strong>{r.ev.mood}</strong>{r.ev.note ? " · " : ""}{/if}<span class="moment-note">{r.ev.note}</span>
+                <span class="dot moment" aria-hidden="true"></span>{#if isMarkOnly(r.ev)}<span class="muted">Marked · add words</span>{/if}{#if r.ev.mood}<strong>{r.ev.mood}</strong>{r.ev.note ? " · " : ""}{/if}<span class="moment-note">{r.ev.note}</span>
                 {#if r.ev.intensity != null}<span class="muted"> · {r.ev.intensity}/10</span>{/if}
               {/if}
             </span>
@@ -2385,18 +2412,28 @@
             <ActiveArcs doses={arcDoses} moments={live.timeline} now={nowTick} compact />
           {/if}
           {@render timeline({ ...live, doses: live.doses.slice(-4), timeline: live.timeline.slice(-3) })}
-          <div class="pair">
-            <button class="primary log" onclick={() => startDose(live)}>+ Dose</button>
-            <button class="moment log" onclick={() => startMoment(live)}>+ Moment</button>
-          </div>
           {#if live.sitting}
+            <!-- Sitting: the fewest taps that keep a record, so eyes go back to the
+                 person. Mark now, words after; a moment with words is still there. -->
+            <div class="pair">
+              <button class="primary log" onclick={() => startDose(live)}>+ Their dose</button>
+              <button class="moment log" disabled={busyKey === "mark"} onclick={() => markMoment(live)}>{busyKey === "mark" ? "Marking…" : "Mark moment"}</button>
+            </div>
+            <p class="hint mark-hint" aria-live="polite">{markedAt ? `Marked ${markedAt}. Tap it in the timeline to add words later.` : "Mark moment saves the time. Add the words after."}</p>
+            <button class="ghost small open-link" onclick={() => startMoment(live)}>+ Moment with a note</button>
             <!-- The sitter's own coffee goes in its own entry, never into theirs. -->
             <button class="ghost small open-link" onclick={() => startDose(null)}>+ Log my own dose</button>
+          {:else}
+            <div class="pair">
+              <button class="primary log" onclick={() => startDose(live)}>+ Dose</button>
+              <button class="moment log" onclick={() => startMoment(live)}>+ Moment</button>
+            </div>
           {/if}
           <button class="ghost small open-link" onclick={openLive}>Open trip report ›</button>
           <!-- Ending sits apart from logging and from Help, so it isn't hit by accident. -->
           <div class="end-row">
             <button class="ghost small" onclick={toggleNight}>{night ? "Normal screen" : "Dim (red) screen"}</button>
+            {#if live.sitting}<button class="ghost small" onclick={() => (sheet = "sitterNote")}>Sitting tips</button>{/if}
             <button class="ghost small" onclick={() => startEnd(live)}>End trip report…</button>
           </div>
         </section>
@@ -3012,6 +3049,7 @@
           </div>
           <label for="m-text">Anything to add? (optional)</label>
           <textarea id="m-text" class="reflect" rows="2" bind:value={mText}></textarea>
+          {#if target?.sitting && !target.ended_at}<p class="hint">A few words is enough now. The rest can go in after.</p>{/if}
           <p class="label">Intensity (optional)</p>
           {@render scale(mIntensity, (v) => (mIntensity = v), "Intensity 0 to 10")}
           <label for="m-when">When</label>
@@ -3043,11 +3081,11 @@
             <h2 id="sheet-title">Start a live trip report</h2>
             <button class="ghost small" onclick={closeSheet}>Cancel</button>
           </div>
-          <label for="s-intention">What's your intention?</label>
+          <label for="s-intention">{sSitting ? "The intention" : "What's your intention?"}</label>
           <textarea id="s-intention" class="reflect" rows="2" bind:value={sIntention} placeholder="Optional"></textarea>
           <label for="s-title">Title (optional)</label>
           <input id="s-title" bind:value={sTitle} />
-          <p class="hint">Leave it blank and it takes the name of the first substance you log.</p>
+          <p class="hint">{sSitting ? SIT_PRIVACY_HINT : "Leave it blank and it takes the name of the first substance you log."}</p>
           <label class="check"><input type="checkbox" bind:checked={sSitting} /> I'm sitting for someone. Their doses stay separate from mine</label>
           {#if sSitting}
             <p class="hint">Log their doses here. Anything you take goes in its own entry with + Log my own dose, and the two are never mixed in active doses, combination checks or Stats.</p>
@@ -3056,6 +3094,22 @@
           <div class="sheet-actions">
             <button class="primary" disabled={busy} onclick={submitStart}>{busyKey === "start" ? "Starting…" : "Start"}</button>
           </div>
+
+        {:else if sheet === "sitterNote"}
+          <div class="sheet-head">
+            <h2 id="sheet-title">Before you sit</h2>
+          </div>
+          <ol class="sitter-points">
+            {#each SITTER_POINTS as p}
+              <li><strong>{p.head}</strong> {p.body}</li>
+            {/each}
+          </ol>
+          <button class="night-btn" aria-pressed={night} onclick={toggleNight}>{night ? "Dim (red) screen is on" : "Turn on dim (red) screen"}</button>
+          <p class="hint">Red keeps your eyes used to the dark and the screen quiet in the room. Switch it back from the live card.</p>
+          <div class="sheet-actions">
+            <button class="primary" onclick={closeSitterNote}>Got it</button>
+          </div>
+          <p class="hint">This shows on your first sit. It's under Sitting tips on the live card after that.</p>
 
         {:else if sheet === "past"}
           <div class="sheet-head">
@@ -3145,6 +3199,7 @@
             <label for="en-set">Setting</label>
             <textarea id="en-set" class="reflect" rows="2" bind:value={enSetting}></textarea>
             <label class="check"><input type="checkbox" bind:checked={enSitting} /> I was sitting for someone. These doses are theirs, not mine</label>
+            {#if enSitting}<p class="hint">{SIT_PRIVACY_HINT}</p>{/if}
           {/if}
           <div class="sheet-actions">
             <button class="primary" disabled={busy} onclick={saveDetails}>{busyKey === "details" ? "Saving…" : "Save"}</button>
@@ -3564,6 +3619,11 @@
   .muted { color: var(--text-2); }
   .small { font-size: var(--fs-sm); }
   .hint { color: var(--text-2); font-size: var(--fs-sm); margin: -0.2rem 0 0.7rem; }
+  /* The sitter note: four short points, read once before a sit. */
+  .sitter-points { margin: 0 0 1rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.65rem; line-height: 1.45; }
+  .sitter-points strong { color: var(--text); }
+  .night-btn { margin-bottom: 0.4rem; }
+  .mark-hint { margin: 0.35rem 0 0.4rem; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   h1 { font-size: 1.25rem; margin: 0 0 0.4rem; line-height: 1.2; }
@@ -3731,7 +3791,7 @@
   .since-same { font-size: var(--fs-body); font-weight: 600; margin: -0.2rem 0 0.4rem; font-variant-numeric: tabular-nums; }
   .receipt-line { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
   .receipt-line .ghost { width: auto; margin: 0; flex: none; }
-  .end-row { display: flex; justify-content: space-between; gap: 1.5rem; margin-top: 1.2rem; padding-top: 0.6rem; border-top: 1px solid var(--divider); }
+  .end-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 1.5rem; margin-top: 1.2rem; padding-top: 0.6rem; border-top: 1px solid var(--divider); }
   .end-row .ghost { width: auto; margin: 0; }
   .set-out { margin: 0 0 0.6rem; color: var(--text-2); }
   /* Writing sheets: the text box takes whatever room is left, so the heading and
