@@ -14,6 +14,181 @@ installer).
 
 ---
 
+## Planned next: social features (owner's decisions, 2026-12-09)
+
+Who a server holds today is usually partners, a household or a group of friends.
+Later it could be a larger trusted community, even a medicine community hosting
+one for its members. Everything below is designed to hold at that larger size
+too, where power between people is less even and coercion is a real risk.
+
+**Binding decisions:**
+
+- **No stats sharing.** Stats is someone's pattern of use on one screen; sharing
+  it is what monitoring looks like, especially when one person owns the computer.
+  Not built, not as an opt-in either. Someone who wants support can share a
+  write-up they chose to write.
+- **One person at a time, with consent, as a copy.** Nothing is broadcast to the
+  whole server (bad-batch alerts are the one exception, below). The recipient
+  allows it first, the same way tagging works, and what arrives is a copy in
+  their own journal: no feature reads anyone's journal but the caller's.
+- **Doses and amounts are left out by default, and always offered.** Per share,
+  one tick away.
+- **No feed, likes, reactions, read receipts or counts.** The sender learns
+  accepted or declined, nothing more, like a tag.
+- **Nothing shared is scanned or counted.** A report someone shared with you is
+  never read by the crisis layer, never in your Stats, Today, combination checks
+  or the Companion. "The app doesn't read over your shoulder" covers other
+  people's words in your journal too.
+- **The server owner sees no content.** Anything waiting to be accepted is kept
+  only in memory, as tags are.
+
+### 1. Share a trip report (build first)
+
+From a finished experience, **Share with…** picks one person on the server who
+has allowed it ("People can share trip reports with me", its own consent,
+separate from tagging; saved as pairs of person ids, like `tagging.json`).
+
+- **Choose what goes.** Reuse the PDF picker: intention and setting, moments,
+  write-up, rating, and **doses (unticked by default)**. A preview shows exactly
+  what they'll see.
+- **A line about other people,** shown once per share before it's sent: "Anyone
+  named in this will be visible to {name}."
+- **Waiting copies live only in memory** (cap per person, like `MAX_PENDING`). A
+  restart drops them, and the sender's list says "not delivered, send again".
+  The sender can withdraw one until it's accepted.
+- **Accepting** saves it under **Shared with me**, a separate table in the
+  recipient's journal (`shared_reports`), never an experience: that's what keeps
+  it out of Stats, checks and the Companion by construction rather than by
+  filter. They can delete it whenever they like. Declining keeps nothing.
+
+**Expiry ("self-destruct"), owner's request.** The sender can choose, per share,
+for it to be removed from the recipient's Field Notes a while after they accept
+it: **1 day, 1 week or 30 days** (default: kept).
+
+- **Said honestly, on both ends.** The sender reads: "It disappears from their
+  Field Notes on that day. It can't stop them copying, screenshotting or
+  photographing it while it's there." The recipient sees it will be removed and
+  when, from the moment it's offered: an expiry is never hidden, and they can
+  decline knowing it.
+- **Enforced by the recipient's own journal.** Each row has `expires_at`; reads
+  never return an expired row, and expired rows are deleted when that journal
+  is unlocked and on reads, with `secure_delete` on and a WAL checkpoint after,
+  so the text doesn't linger in free pages. A journal left locked keeps the row
+  until it's next opened, still encrypted under their password.
+- **No back doors while it's there.** An expiring report is left out of
+  Obsidian export, entry export and PDF, and "Sync journal to server". Backups
+  copy the journal, so a backup has expiring rows deleted from the copy before
+  it's written out.
+- **Open questions:** a "view once" option (leaning no: it pressures reading at
+  a bad moment); "unsend" after acceptance, which would need a message that
+  survives a restart, unlike today's in-memory waiting list.
+
+### 2. Sitter handoff (build second)
+
+A trip report kept while sitting for someone holds their doses as theirs. When
+that person is on the server and allows shares, **Send to {name}** offers them
+the record: their doses, its moments and the sitter's notes, marked as the
+sitter's. Accepting reviews it like a tag (they can change anything) and saves a
+finished experience in their own journal, which is theirs from then on: no
+expiry. For someone not on the server, the entry's PDF already covers it.
+
+- **Open question for the owner:** doses are the point of a handoff and they're
+  the recipient's own, so they're ticked here. Confirm that, or keep the
+  "unticked by default" rule here too.
+
+### 3. Shared experience (later)
+
+For a group session or ceremony: one person starts a thread for the event and
+invites the others who were there; each adds their own report, chosen the same
+way, visible only to those who joined. First version: a multi-recipient share
+tied to an event id (every member gets a copy), so it needs no new storage
+model. A real shared space would need a group key among participants, which is
+a separate design. Leaving removes your report from what the others are shown
+next time they open it, and the app says plainly that it can't recall what's
+been read. Care needed around facilitators: nobody, by role, sees more than
+what was shared with them.
+
+### 4. Bad-batch alerts (later, owner's request)
+
+A short alert about something in circulation that isn't what it was sold as, or
+is much stronger than expected.
+
+- **What it holds:** what it was sold as; how it looks (pill colour, stamp,
+  powder); what was found and how (lab result, reagent, test strip, or
+  suspected from effects); a coarse area, optional; the date. **No names of
+  people or sellers**, with a line saying why when the text field is used.
+- **Who:** anyone who turned alerts on can post; everyone who turned them on
+  receives. The poster isn't shown to others, and the server keeps no record of
+  who posted. It's the one broadcast on a server, justified by safety, and opt-in
+  both ways.
+- **Where it shows:** a calm note on Today, and in Check and when logging a dose
+  whose substance matches "sold as". The match is on the device, against
+  substance names only, like the combination checker: no journal text is read.
+  This is an exception to "the app never raises alerts on its own" and is
+  recorded here as the owner's decision.
+- **It ages out** (30 days by default) and the poster can withdraw it. Alerts
+  aren't anyone's journal data, so they're saved on the server (`alerts.json`)
+  without a poster.
+- **Wording:** never imply that something without an alert is safe, the same
+  rule as the interaction checker. Point to drug checking.
+- **Larger servers** need a say in who can post (anyone, or people the owner
+  names) and a limit on how often, against false alarms.
+- **Later, separate decision:** importing public drug-checking or public-health
+  alerts. That would be the app's first internet fetch: off by default, the whole
+  feed fetched with no query, so it never leaks what anyone takes.
+
+### Joining a server: Tailscale (in-app steps shipped on this branch)
+
+Each person joins with **their own Tailscale account**, and the owner uses
+Tailscale's sharing to share only the Field Notes device with them. Signing a
+friend in to the owner's account would give them every device on the owner's
+tailnet and the owner's Tailscale admin page. A shared device is visible only to
+that person and quarantined (it can't open connections into their tailnet), and
+it's reached by its full `*.ts.net` name, which is the address Field Notes
+already pairs with.
+
+- **Done:** Settings → People explains this when pairing someone's first device
+  (collapsed for later ones): their own account, Share from the Machines page
+  (with a button to it, naming this computer's tailnet name), accept the invite,
+  then scan. It also says plainly that they're trusting the owner with the
+  computer their journal lives on.
+- **To verify by hand before release** (CI can't sign in to Tailscale): with a
+  second account, share the built-in `field-notes` device, accept, and pair a
+  phone over cellular. The built-in Tailscale answers with `ListenTLS` on its
+  own tailnet address, so a sharee's connection should arrive like any other,
+  but this hasn't been tested. Also check the Tailscale-app path.
+- **Not to do:** sharing devices back to the owner. It isn't needed, and
+  Tailscale has been reported to stop resolving shared devices by name when two
+  people share both ways.
+- **Next:** the phone's "can't reach the computer" help should add "accept the
+  share invite, signed in as yourself" for people other than the owner.
+
+**What to tell people (README, "Sharing a server with other people"):** the
+owner must be trusted (they run the computer, and removing someone deletes their
+journal); use a long password; leave "keep my journal unlocked on this server"
+off unless the server must unlock itself; download a backup now and then; lock
+your phone's screen, since it holds a key; and agree as a group, up front, on who
+runs the server, what they can and can't see, and what happens when someone
+leaves.
+
+### Larger groups (design notes, nothing to build yet)
+
+A community server changes the threat model: the owner's trust doesn't scale,
+the operator holds many people's records and the legal exposure that goes with
+them, and leaders or facilitators have power over members.
+
+- **No role ever reads a member's journal or stats.** Not an admin, not a
+  facilitator. This stays true whatever else is added.
+- **The membership list is sensitive in itself.** Today the people on a server
+  can learn each other's names through tagging; at a larger size, names should
+  be visible only to people who have allowed each other.
+- **Device sharing scales better than seats:** each member keeps their own
+  Tailscale account and sees only the one device.
+- A short **group agreement template** (in the repo, not the app) would help an
+  operator set expectations before anyone joins.
+
+---
+
 ## Shipped so far (v0.3.1 — DoseWiki, encryption, Obsidian & tool-enabled Companion)
 
 > v0.3.1 follow-ups on top of the v0.3.0 batch: in-app **model management**

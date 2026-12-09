@@ -277,6 +277,33 @@ All data lives in the OS app-data directory
 `~/.local/share/com.fieldnotes.journal` on Linux), separate from the app itself,
 so updating never touches it.
 
+## Sharing a server with other people
+
+A Field Notes server can hold a journal for each person who uses it: partners,
+housemates, a group of friends. Each journal is encrypted with a password only
+its person knows, and the server's owner sees names, device counts and whether a
+journal is locked, never entries. It's reasonably safe for a small group who
+trust whoever runs the server, set up like this:
+
+- **Everyone uses their own Tailscale account.** Don't sign anyone in to yours:
+  that gives them every device on your tailnet and your Tailscale settings.
+  Instead, on Tailscale's Machines page, **Share** just the Field Notes computer
+  with them. They see that one device and nothing else of yours, and it can't
+  reach theirs. Settings → Devices & sync → People walks through it when you
+  pair their first device. There's no need to share their devices back.
+- **The owner is trusted.** Their journal lives on the owner's computer, and
+  removing someone deletes their journal. While a journal is unlocked it's open
+  in the program's memory, so someone with full control of that computer and the
+  skill to inspect a running program could reach it.
+- **Use a long password,** and leave "keep my journal unlocked on this server"
+  off unless the server has to unlock itself after a reboot: it puts your
+  password in the owner's system keychain.
+- **Download a backup now and then** from your phone's settings. It stays locked
+  with your password, and nobody can reset a forgotten one.
+- **Lock your phone's screen.** A paired phone holds a key to your journal.
+- **Agree as a group, up front,** on who runs the server, what they can and
+  can't see, and what happens when someone leaves.
+
 ## Support Field Notes
 
 Field Notes is free, with no ads, accounts or tracking. If it's been useful to
