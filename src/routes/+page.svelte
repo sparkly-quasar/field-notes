@@ -366,7 +366,13 @@
   let personName = $state("");
   let personErr = $state<string | null>(null);
   // A device just paired for someone else, shown once like `pairing` above.
-  let personPairing = $state<{ who: PersonInfo; pair: PairResult } | null>(null);
+  let personPairing = $state<{ who: PersonInfo; pair: PairResult; first: boolean } | null>(null);
+  /** The name this computer goes by on the tailnet, which is what the owner looks
+   *  for on Tailscale's Machines page to share it. */
+  let tailnetMachine = $derived.by(() => {
+    const u = ts?.url ?? tailscaleUrl;
+    try { return u ? new URL(u).hostname.split(".")[0] : null; } catch { return null; }
+  });
   let personQrSvg = $state<string | null>(null);
   let personLinkCopied = $state(false);
   let removingPerson = $state<number | null>(null);
@@ -2215,7 +2221,7 @@
     try {
       const n = deviceCount(p.id);
       const pair = await portalPair(n ? `${p.name}'s new device` : `${p.name}'s phone`, p.id);
-      personPairing = { who: p, pair };
+      personPairing = { who: p, pair, first: n === 0 };
       personQrSvg = null;
       personLinkCopied = false;
       pairedId = null;
@@ -4310,6 +4316,11 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
               pair their devices and remove them, but you can't open their journal: this list shows names, devices and
               whether a journal is locked, never entries.
             </p>
+            <p class="muted small">
+              They're still trusting you: their journal lives on this computer, and removing them deletes it. Each person
+              joins with their own Tailscale account and you share just this computer with them; the steps show when
+              you pair their first device.
+            </p>
             {#if people.length}
               <ul class="device-list">
                 {#each people as p (p.id)}
@@ -4353,6 +4364,32 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
                   <span class="paired-dot" aria-hidden="true"></span>{pp.pair.device.name} is connected
                 </p>
               {/if}
+              <details class="share-steps" open={pp.first}>
+                <summary class="small"><strong>First, connect {pp.who.name} to this computer through Tailscale</strong></summary>
+                <p class="small">
+                  {pp.who.name} uses <strong>their own</strong> Tailscale account, not yours. Signing in with yours would
+                  let them reach every device on your tailnet and open your Tailscale settings. Sharing just this computer
+                  lets them reach Field Notes here and nothing else of yours, and this computer can't reach their devices.
+                </p>
+                <ol class="small">
+                  <li>{pp.who.name} installs Tailscale on their phone and signs in with an account of their own. No account
+                    yet? Signing in creates one.</li>
+                  <li>
+                    On Tailscale's Machines page, find <strong>{tailnetMachine ?? "this computer"}</strong>, open its
+                    <strong>…</strong> menu, choose <strong>Share</strong> and send {pp.who.name} the invite link it gives you.
+                    <button class="link-inline" onclick={() => openUrl("https://login.tailscale.com/admin/machines")}>Open the Machines page</button>
+                  </li>
+                  <li>{pp.who.name} opens the invite and accepts it with their own account, then checks that Tailscale on
+                    their phone says <strong>Connected</strong>.</li>
+                  <li>Then they scan the code below.</li>
+                </ol>
+                <p class="muted small">
+                  A share is to their account, so a new phone of theirs needs only a new code, not a new share. There's no
+                  need to share their devices back to you: it isn't needed for Field Notes, and Tailscale can stop finding
+                  shared devices by name when two people share both ways. To cut them off, remove them here and stop
+                  sharing on the Machines page.
+                </p>
+              </details>
               <p class="small">
                 <strong>Pair {pp.who.name}'s device.</strong> Let them scan the code with their phone's camera. The first
                 time, their phone asks them to choose a password for their journal.
@@ -5289,6 +5326,10 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .vault-pick input { flex: 1; min-width: 14rem; padding: 0.5rem 0.65rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
   .model-sel { font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; max-width: 55%; }
   .disclaimer { margin-top: 0; }
+  .share-steps { margin: 0.4rem 0 0.6rem; }
+  .share-steps summary { cursor: pointer; }
+  .share-steps ol { margin: 0.4rem 0; padding-left: 1.3rem; }
+  .share-steps li { margin: 0.25rem 0; }
   .share { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--muted); margin: 0.4rem 0 0.3rem; }
   .share-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem 1.5rem; }
   .share input { width: auto; }
