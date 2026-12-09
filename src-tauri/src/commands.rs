@@ -31,6 +31,14 @@ pub fn interaction_classes() -> Vec<&'static str> {
     interactions::CLASSES.to_vec()
 }
 
+/// The named combinations the checker recognizes ("the Borax combo"): their
+/// parts, the recipe's figures, provenance and synergy note. Static reference
+/// data, so it needs no journal and is the same on every device.
+#[tauri::command]
+pub fn list_combos() -> &'static [field_notes_core::combos::Combo] {
+    field_notes_core::combos::COMBOS
+}
+
 #[tauri::command]
 pub fn list_substances(db: State<'_, Db>) -> Result<Vec<Substance>, String> {
     list_substances_in(&db)

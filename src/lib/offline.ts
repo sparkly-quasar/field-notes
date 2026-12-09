@@ -41,6 +41,7 @@ const NO_JOURNAL = [
   "person_pin_unlock",
   "check_combo",
   "interaction_classes",
+  "list_combos",
   "emergency_resources",
   "knowledge_search",
   "knowledge_status",
@@ -509,6 +510,8 @@ async function answerHere<T>(cmd: string, args: Record<string, any>): Promise<T>
       return (await requireEngine()).call("pw_lookup", { name: args.name });
     case "pw_names":
       return (await requireEngine()).call("pw_names", {});
+    case "list_combos":
+      return (await requireEngine()).call("list_combos", {});
     case "knowledge_search": {
       const e = await requireEngine();
       if (!(await e.withCorpus())) return [] as T;

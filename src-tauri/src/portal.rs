@@ -532,6 +532,7 @@ pub const EXPOSED: &[&str] = &[
     "remove_duplicate_entries",
     "check_combo",
     "interaction_classes",
+    "list_combos",
     "crisis_scan",
     "emergency_resources",
     "pw_status",
@@ -640,6 +641,7 @@ pub const LOCKED_OK: &[&str] = &[
     "person_pin_unlock",
     "check_combo",
     "interaction_classes",
+    "list_combos",
     "emergency_resources",
     "knowledge_search",
     "knowledge_status",
@@ -777,6 +779,7 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         // --- safety: the same deterministic layers the desktop uses ---
         "check_combo" => ok(commands::check_combo_in(db, arg(&args, "names")?, arg(&args, "doses")?)),
         "interaction_classes" => ok(commands::interaction_classes()),
+        "list_combos" => ok(commands::list_combos()),
         "crisis_scan" => ok(commands::crisis_scan_text(arg(&args, "text")?, arg(&args, "recent")?)),
         "emergency_resources" => ok(commands::emergency_resources()),
 
