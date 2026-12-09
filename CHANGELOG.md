@@ -11,6 +11,21 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.39.0
+
+- **The Borax combo, recognized by name.** Type "Borax combo" (or Blue Bliss,
+  or Pink Star) into the combination checker and Field Notes now knows it means
+  a stack, not one thing: a benzofuran releaser, a stimulant and a short
+  tryptamine. It checks the real substances behind the name, and says plainly
+  where the name comes from, a 2014 grey-market recipe rather than a validated
+  protocol, and that the "gentler than MDMA" reputation isn't supported by the
+  evidence. A slider walks the recipe's own figures up and down its intensity
+  scale and plots each part against its dose-reference range, so an amount
+  drifting into a strong dose is something you can see rather than a number you
+  can't place. The parts stay checked for interactions, with a note that the
+  stack layers poorly with anything added at the peak. Methamphetamine is not
+  offered as a substitute.
+
 ## v0.38.0
 
 - **Never Use Alone on the help screen.** "Get help now" now lists Never

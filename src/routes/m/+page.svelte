@@ -69,6 +69,8 @@
     addSubstance,
     usageBySubstance,
     checkCombo,
+    listCombos,
+    type Combo,
     crisisScan,
     emergencyResources,
     companionEnabled as companionEnabledPref,
@@ -138,6 +140,7 @@
   import DateTimeField from "$lib/DateTimeField.svelte";
   import { lastDose as latestDose, span as gapText } from "$lib/livefacts";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
+  import ComboTool from "$lib/ComboTool.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import { discreet, hiding, setDiscreet, shown as nameShown } from "$lib/discreet.svelte";
   import DiscreetToggle from "$lib/DiscreetToggle.svelte";
@@ -328,6 +331,19 @@
   // check: combo + reference
   let checkMode = $state<"combo" | "lookup">("combo");
   let comboText = $state("");
+  // Named combinations the checker recognizes ("the Borax combo"). Loaded once;
+  // if the load fails (very old server), the checker still expands the name, we
+  // just don't show the recipe tool.
+  let combos = $state<Combo[]>([]);
+  const comboMatch = (text: string): Combo | null => {
+    const tokens = text.split(/[,+\n]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    return (
+      combos.find((c) =>
+        tokens.some((t) => c.name.toLowerCase() === t || c.aliases.some((a) => a.toLowerCase() === t)),
+      ) ?? null
+    );
+  };
+  const matchedCombo = $derived(comboMatch(comboText));
   /** Journal tab: the list, or usage stats (roadmap #2). */
   let journalMode = $state<"entries" | "stats">("entries");
   let comboWarnings = $state<Warning[] | null>(null);
@@ -463,6 +479,7 @@
   onMount(() => {
     const tick = () => (nowTick = Date.now());
     const clock = setInterval(tick, 30_000);
+    listCombos().then((c) => (combos = c)).catch(() => {});
     const onVisible = () => {
       if (document.visibilityState === "visible") { tick(); holdWake(); }
     };
@@ -1751,7 +1768,9 @@
   const runCombo = () =>
     run("combo", async () => {
       const names = comboText.split(/[,+\n]/).map((s) => s.trim()).filter(Boolean);
-      if (names.length < 2) throw new Error("Name at least two, separated by commas.");
+      // A recognized combination ("the Borax combo") is several substances under
+      // one name, so it checks on its own; otherwise name at least two.
+      if (names.length < 2 && !matchedCombo) throw new Error("Name at least two, separated by commas.");
       comboWarnings = await checkCombo(names);
       // Answered on the phone: say so, and name anything it couldn't check.
       comboOffline = net.offline;
@@ -2653,6 +2672,9 @@
             <ActiveArcs doses={myDoses} now={nowTick} showChart={false} onCheck={(names) => (comboText = names.join(", ") + ", ")} />
           {/if}
           <button class="primary" disabled={busy} onclick={runCombo}>{busyKey === "combo" ? "Checking…" : "Check"}</button>
+          {#if matchedCombo}
+            <ComboTool combo={matchedCombo} now={nowTick} onCheck={(ns) => { comboText = ns.join(", "); runCombo(); }} />
+          {/if}
           {#if comboWarnings}
             {#if comboWarnings.length === 0}
               <p class="banner note" role="status">Nothing flagged between those. That isn't the same as "safe".</p>
