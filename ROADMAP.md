@@ -28,7 +28,7 @@ too, where power between people is less even and coercion is a real risk.
   Not built, not as an opt-in either. Someone who wants support can share a
   write-up they chose to write.
 - **One person at a time, with consent, as a copy.** Nothing is broadcast to the
-  whole server (bad-batch alerts are the one exception, below). The recipient
+  whole server, except a bad-batch alert a person chooses to send (below). The recipient
   allows it first, the same way tagging works, and what arrives is a copy in
   their own journal: no feature reads anyone's journal but the caller's.
 - **Doses and amounts are left out by default, and always offered.** Per share,
@@ -92,9 +92,9 @@ sitter's. Accepting reviews it like a tag (they can change anything) and saves a
 finished experience in their own journal, which is theirs from then on: no
 expiry. For someone not on the server, the entry's PDF already covers it.
 
-- **Open question for the owner:** doses are the point of a handoff and they're
-  the recipient's own, so they're ticked here. Confirm that, or keep the
-  "unticked by default" rule here too.
+- **Doses are ticked here** (owner's decision, 2026-12-09): they're the point of
+  a handoff and they're the recipient's own. The "unticked by default" rule is
+  for trip reports shared with other people, not this.
 
 ### 3. Shared experience (later)
 
@@ -110,32 +110,42 @@ what was shared with them.
 
 ### 4. Bad-batch alerts (later, owner's request)
 
-A short alert about something in circulation that isn't what it was sold as, or
-is much stronger than expected.
+A person on the server warns everyone else on it about something in circulation
+that isn't what it was sold as, or is much stronger than expected. **Always
+person-initiated** (owner's decision, 2026-12-09): someone writes and sends it,
+others receive it. The app never raises one on its own and never matches alerts
+against anyone's doses.
 
-- **What it holds:** what it was sold as; how it looks (pill colour, stamp,
-  powder); what was found and how (lab result, reagent, test strip, or
-  suspected from effects); a coarse area, optional; the date. **No names of
-  people or sellers**, with a line saying why when the text field is used.
-- **Who:** anyone who turned alerts on can post; everyone who turned them on
-  receives. The poster isn't shown to others, and the server keeps no record of
-  who posted. It's the one broadcast on a server, justified by safety, and opt-in
-  both ways.
-- **Where it shows:** a calm note on Today, and in Check and when logging a dose
-  whose substance matches "sold as". The match is on the device, against
-  substance names only, like the combination checker: no journal text is read.
-  This is an exception to "the app never raises alerts on its own" and is
-  recorded here as the owner's decision.
-- **It ages out** (30 days by default) and the poster can withdraw it. Alerts
+- **What it holds:**
+  - what it was sold as;
+  - how it looks (pill colour, stamp, powder), optional;
+  - how it was found out: lab result, reagent, test strip, or suspected from
+    effects;
+  - **a short statement in their own words, required**: what happened and why
+    they think so ("two of us felt it far stronger than usual within ten
+    minutes", "the strip lit up"). The owner's reason: so people can weigh it
+    themselves. A minimum of a sentence; the form says what it's for;
+  - a coarse area, optional, and the date it's sent.
+  - **No names of people or sellers**, with a line saying why next to the
+    statement field.
+- **Who:** **anyone on the server can send one** (owner's decision, 2026-12-09;
+  larger servers may want the owner to choose who can, later). Everyone else on
+  the server receives it; each person can turn receiving off in their settings.
+  Recipients aren't shown who sent it, and the server keeps no record of who
+  did.
+- **How it's shown:** in full on Today, the statement first and the "how it was
+  found out" beside it, so the evidence is what people read rather than a
+  verdict. A calm note, never an alarm, and it says it's one person's report.
+- **It ages out** (30 days by default) and the sender can withdraw it. Alerts
   aren't anyone's journal data, so they're saved on the server (`alerts.json`)
-  without a poster.
+  without a sender, and survive a restart, unlike tags. A limit on how often one
+  device can send.
 - **Wording:** never imply that something without an alert is safe, the same
   rule as the interaction checker. Point to drug checking.
-- **Larger servers** need a say in who can post (anyone, or people the owner
-  names) and a limit on how often, against false alarms.
-- **Later, separate decision:** importing public drug-checking or public-health
-  alerts. That would be the app's first internet fetch: off by default, the whole
-  feed fetched with no query, so it never leaks what anyone takes.
+- **Later, separate decisions:** letting the owner of a larger server choose who
+  can send; importing public drug-checking or public-health alerts, which would
+  be the app's first internet fetch (off by default, the whole feed fetched with
+  no query, so it never leaks what anyone takes).
 
 ### Joining a server: Tailscale (in-app steps shipped on this branch)
 
