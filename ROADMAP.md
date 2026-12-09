@@ -28,9 +28,10 @@ too, where power between people is less even and coercion is a real risk.
   Not built, not as an opt-in either. Someone who wants support can share a
   write-up they chose to write.
 - **One person at a time, with consent, as a copy.** Nothing is broadcast to the
-  whole server, except a bad-batch alert a person chooses to send (below). The recipient
-  allows it first, the same way tagging works, and what arrives is a copy in
-  their own journal: no feature reads anyone's journal but the caller's.
+  whole server, except a bad-batch alert a person chooses to send (below).
+  The recipient allows it first, the same way tagging works, and what arrives
+  is a copy in their own journal: no feature reads anyone's journal but the
+  caller's.
 - **Doses and amounts are left out by default, and always offered.** Per share,
   one tick away.
 - **No feed, likes, reactions, read receipts or counts.** The sender learns
