@@ -387,6 +387,9 @@ export interface PwStatus {
   snapshot: string;
 }
 export const pwUpdate = () => invoke<number>("pw_update");
+/** Quit and start again after installing an update (see `src-tauri/src/relaunch.rs`):
+ *  on macOS the app is reopened the way Finder opens it, once this copy has quit. */
+export const relaunchAfterUpdate = () => invoke<void>("relaunch_after_update");
 export const pwStatus = () => invoke<PwStatus>("pw_status");
 export const pwLookup = (name: string) => invoke<PwInfo | null>("pw_lookup", { name });
 /** How long something lasts, in the person's own words ("30–60 minutes"): one
