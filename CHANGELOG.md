@@ -11,6 +11,15 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.39.2
+
+- **The phone's bottom bar stays at the bottom.** On an iPhone, scrolling
+  the journal could leave the bar with Today, Journal, New and the rest
+  drawn halfway up the screen, with a faint blurred copy of it underneath.
+  The bar, and the bar of buttons on an open entry, now have a plain solid
+  background in place of the see-through blur, and stay put. This change
+  reaches your phone once the computer it connects to is updated.
+
 ## v0.39.1
 
 - **Updates come back on their own on a Mac.** After installing an update,
