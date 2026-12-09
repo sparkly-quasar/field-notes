@@ -13,6 +13,31 @@ The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
 ## v0.39.0
 
+- **Sleep, substance by substance.** If you answer the morning "How did you
+  sleep?", Stats now compares, for each substance, how you rated the nights
+  you took it against the nights you didn't. Each gets a bar running left for
+  worse sleep and right for better, with its averages and night counts
+  printed beneath. A dose counts for a night if it was taken in the 24 hours
+  before bed, and coffee, sleep aids and regular medications are included. A
+  substance appears once it has three nights each way. It's for noticing, not
+  concluding: a sleep aid is taken on nights already expected to go badly, so
+  it can look worse than it is. Pick one substance to see its own comparison.
+  Turning the morning question on or off is now a clear button rather than a
+  link in the note.
+- **Sitting for someone, with your attention on them.** The first time you
+  start a live sit on a device, a short note covers the basics: tell them
+  you're keeping a record and that it's theirs, leave out who they are, stay
+  off the phone, and turn on Do Not Disturb (Field Notes can't do that for
+  you). It's under Sitting tips after that. **Mark moment** saves the time in
+  one tap so you can add the words later; until you do, it reads "Marked ·
+  add words". On the phone, the live card now leads with + Their dose and
+  Mark moment. Starting a sit also reminds you to keep their name and
+  initials out of the title and notes.
+- **Sharing your computer the safer way.** When you pair someone's first
+  device in Settings → Devices & sync → People, Field Notes now walks you
+  through it: they use their own Tailscale account, and you share just this
+  computer with them from Tailscale's Machines page, instead of signing them
+  in to yours, which would open every device on your tailnet to them.
 - **The Borax combo, recognized by name.** Type "Borax combo" (or Blue Bliss,
   or Pink Star) into the combination checker and Field Notes now knows it means
   a stack, not one thing: a benzofuran releaser, a stimulant and a short
