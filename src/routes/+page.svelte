@@ -91,6 +91,8 @@
     type SubstanceUsage,
     type Warning,
     checkCombo,
+    listCombos,
+    type Combo,
     type ChatMsg,
     type AiStatus,
     portalPair,
@@ -175,6 +177,7 @@
   import TripImport from "$lib/TripImport.svelte";
   import RiskNotes from "$lib/RiskNotes.svelte";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
+  import ComboTool from "$lib/ComboTool.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import UsageStats from "$lib/UsageStats.svelte";
@@ -683,6 +686,7 @@
     checkForUpdate();
     updateTimer = setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
     getVersion().then((v) => (appVersion = v)).catch(() => {});
+    listCombos().then((c) => (combos = c)).catch(() => {});
     discreetAvailable().then((v) => (discreet.available = v)).catch(() => {});
     dontShowDisclaimer = localStorage.getItem(HIDE_DISCLAIMER_KEY) === "1";
     companionChoiceMade = localStorage.getItem(COMPANION_CHOICE_KEY) === "1";
@@ -1876,9 +1880,23 @@
   // ---- standalone combination check (the Check view) ----
   let comboText = $state("");
   let comboResult = $state<Warning[] | null>(null);
+  // Named combinations the checker recognizes ("the Borax combo").
+  let combos = $state<Combo[]>([]);
+  const matchedCombo = $derived(
+    (() => {
+      const tokens = comboText.split(/[,+\n]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+      return (
+        combos.find((c) =>
+          tokens.some((t) => c.name.toLowerCase() === t || c.aliases.some((a) => a.toLowerCase() === t)),
+        ) ?? null
+      );
+    })(),
+  );
   async function runComboCheck() {
-    const names = comboText.split(",").map((x) => x.trim()).filter(Boolean);
-    if (names.length < 2) return;
+    const names = comboText.split(/[,+\n]/).map((x) => x.trim()).filter(Boolean);
+    // A recognized combination is several substances under one name, so it
+    // checks on its own; otherwise name at least two.
+    if (names.length < 2 && !matchedCombo) return;
     comboResult = await checkCombo(names);
   }
 
@@ -3553,10 +3571,13 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
         <p class="muted small">Two or more substances, separated by commas. This is the same deterministic check that runs when you log a dose.</p>
         <form class="combo-form" onsubmit={(e) => { e.preventDefault(); runComboCheck(); }}>
           <input id="combo-names" placeholder="e.g. MDMA, ketamine" bind:value={comboText} autocomplete="off" />
-          <button class="primary small-btn" type="submit" disabled={comboText.split(",").filter((x) => x.trim()).length < 2}>Check</button>
+          <button class="primary small-btn" type="submit" disabled={comboText.split(/[,+\n]/).filter((x) => x.trim()).length < 2 && !matchedCombo}>Check</button>
         </form>
         {#if activeDoses.length}
           <ActiveArcs doses={activeDoses} now={minuteNow} showChart={false} onCheck={(names) => { comboText = names.join(", ") + ", "; comboResult = null; }} />
+        {/if}
+        {#if matchedCombo}
+          <ComboTool combo={matchedCombo} now={minuteNow} onCheck={(ns) => { comboText = ns.join(", "); runComboCheck(); }} />
         {/if}
         {#if comboResult}
           {#if comboResult.length === 0}

@@ -120,6 +120,8 @@ pub fn run(cmd: &str, args: &Value) -> Result<Value, String> {
         // With `doses`, timed like a session; see the desktop's `check_combo`.
         "check_combo" if args["doses"].as_array().is_some_and(|d| !d.is_empty()) => run("session_warnings", args),
         "check_combo" => with_reference(|r| to(serde_json::to_value(check::combo_warnings(r, &names())))),
+        // Static reference data; no journal and no dose reference needed.
+        "list_combos" => to(serde_json::to_value(field_notes_core::combos::COMBOS)),
         "session_warnings" => with_reference(|r| {
             let doses: Vec<DoseIn> = serde_json::from_value(args["doses"].clone()).map_err(|e| e.to_string())?;
             let doses: Vec<TimedDose> = doses
@@ -172,6 +174,9 @@ mod tests {
         assert_eq!(run("pw_lookup", &json!({ "name": "molly" })).unwrap()["name"], "MDMA");
         assert_eq!(run("unknown_names", &json!({ "names": ["MDMA", "zzz"] })).unwrap(), json!(["zzz"]));
         assert!(run("delete_experience", &json!({})).is_err());
+        // Named combinations answer offline too, without the reference loaded.
+        let combos = run("list_combos", &json!({})).unwrap();
+        assert!(combos.as_array().unwrap().iter().any(|c| c["name"] == "Borax combo"));
     }
 
     #[test]
