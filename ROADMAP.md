@@ -381,6 +381,34 @@ turns it off, and the list stays in Settings either way.
 
 ---
 
+## Shipped in v0.39.0: sleep by substance, the sitter note, named combos
+
+- **Sleep by substance** (follows item 6 of the Stats plan, the morning sleep
+  check-in). `stats::sleepBySubstance` compares each substance's rated nights
+  with the rest, a dose counting for a night if it fell in the 24 hours before
+  that night's bedtime; three nights each way, means and counts only, framed as
+  associational with the indication-bias caveat. Shown as a diverging bar chart
+  (`UsageStats.svelte`), polarity carried by direction, sign and label as well
+  as colour. Routine and as-needed substances are included (coffee and sleep
+  aids are the point). Replaces the near-bedtime frequency list; the pooled
+  late-dose summary still uses the on-board-at-bedtime window. The morning
+  question's on/off is a button.
+- **The sitter note and one-tap moments** (`$lib/sitting.ts`, both pages). Shown
+  once per device on the first live sit (`fieldnotes.sitterNoteSeen`), then under
+  Sitting tips. Mark moment saves a wordless moment ("Marked · add words";
+  "Moment marked" in a PDF). Starting or ticking a sit asks to keep names and
+  initials out.
+- **Named combinations** (`core::combos`, `list_combos` on the command, portal
+  and wasm): the Borax combo (Blue Bliss, Pink Star) expands to its parts in
+  `combo_warnings`, with provenance and a peak-synergy note, and a recipe tool
+  plots each part against its dose tiers. Methamphetamine isn't offered as a
+  substitute.
+- **People: share the computer, not the account.** Pairing someone's first
+  device shows the Tailscale share steps (their own account; Share this machine
+  from the Machines page). README: "Sharing a server with other people".
+
+---
+
 ## Shipped in v0.35.4: updating mid-sit
 
 - **A phone may update the server during its own live trip report** (owner's

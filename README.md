@@ -63,12 +63,15 @@ interaction checker and export need the installed app.
   one you've already started) and its doses are kept as theirs: its arcs and
   warnings show only what they took, and none of it counts as yours in Today,
   combination checks or Stats. Anything you take while sitting is logged as your
-  own dose, in its own entry.
+  own dose, in its own entry. A short sitter note (keep the record unidentifying,
+  stay off the phone, Do Not Disturb) shows the first time, and **Mark moment**
+  saves the time in one tap so the words can wait.
 - **Combination warnings** — every dose is checked against the others taken
   around the same time for well-documented risky combinations. Each shows as a
   quiet note you can tap for what the risk is and what lowers it, and there's a
   standalone checker to consult *before* taking anything. Acetaminophen and
-  ibuprofen also warn as a day's total nears the daily maximum.
+  ibuprofen also warn as a day's total nears the daily maximum. Named stacks such
+  as the "Borax combo" are recognised and checked as the substances behind them.
 - **Dose reference** — dose ranges, durations, and graded interaction data for
   hundreds of substances, bundled with the app and available offline. Search the
   reference prose, or read any of the 575 substance entries **in full** —
@@ -175,7 +178,9 @@ interaction checker and export need the installed app.
   mushroom forms (fresh, capsules, edibles), cactus and truffles read at a
   typical potency when there's no estimate, notes on what an amount tends to do, routine and as-needed doses,
   doses near bedtime and an optional morning sleep check-in, and a short note
-  when a pattern linked to dependence or withdrawal shows up.
+  when a pattern linked to dependence or withdrawal shows up. With the sleep
+  check-in on, each substance shows how you slept on nights you took it against
+  nights you didn't, as a bar chart worded as a pattern to notice, not a cause.
   No streaks or scores, and a toggle hides substance names for screen-sharing.
 - **Updates** — automatic, a **Check for updates** button in Settings, and
   (opt-in, set at the computer) a paired phone can install an update on the
