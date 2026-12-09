@@ -143,6 +143,7 @@
   import NameHint from "$lib/NameHint.svelte";
   import SubstanceInput, { forgetSubstanceNames } from "$lib/SubstanceInput.svelte";
   import { holdSplash } from "$lib/splash";
+  import { SITTER_POINTS, SIT_PRIVACY_HINT, isMarkOnly, markSitterNoteSeen, sitterNoteSeen } from "$lib/sitting";
   import DoseDetailFields from "$lib/DoseDetailFields.svelte";
   import KindQuestion from "$lib/KindQuestion.svelte";
   import SubstanceQuestion from "$lib/SubstanceQuestion.svelte";
@@ -284,6 +285,12 @@
   let nePast = $state(false);
   /** Starting it as someone's sitter: their doses, kept apart from yours. */
   let neSitting = $state(false);
+  /** The sitter note ($lib/sitting): on the first live sit, then from Sitting tips. */
+  let showSitterNote = $state(false);
+  function closeSitterNote() {
+    markSitterNoteSeen();
+    showSitterNote = false;
+  }
   let neEnd = $state("");
   let showNewExp = $state(false);
   // plain note (kind: "note") — title, body, date; nothing else
@@ -1303,11 +1310,13 @@
     if (nePast) {
       await endExperience(e.id, neEnd ? localInputToIso(neEnd) : startIso, null, "");
     }
+    const liveSit = neSitting && !nePast;
     neTitle = neIntention = neSetting = neStart = neEnd = "";
     nePast = neSitting = false;
     showNewExp = false;
     await loadJournal();
     await openExperience(e.id);
+    if (liveSit && !sitterNoteSeen()) showSitterNote = true;
   }
 
   async function submitDose() {
@@ -1888,6 +1897,19 @@
     if (!selected || !(lsNote.trim() || mood)) return;
     await addTimelineEvent({ experience_id: selected.id, at: nowIso(), note: lsNote.trim(), mood, intensity: null });
     lsNote = "";
+    await refreshSelected();
+  }
+  /** Sitting: mark the time in one click and look back up. The words go in after
+   *  (✎ on the row). Saved with no note, mood or intensity. */
+  let lsMarked = $state<string | null>(null);
+  let lsMarkedTimer: ReturnType<typeof setTimeout> | null = null;
+  async function markMoment() {
+    if (!selected) return;
+    const at = nowIso();
+    await addTimelineEvent({ experience_id: selected.id, at, note: "", mood: "", intensity: null });
+    lsMarked = fmtTime(at);
+    if (lsMarkedTimer) clearTimeout(lsMarkedTimer);
+    lsMarkedTimer = setTimeout(() => (lsMarked = null), 6000);
     await refreshSelected();
   }
 
@@ -2934,6 +2956,7 @@
                 <input type="checkbox" bind:checked={eSitting} />
                 I was sitting for someone. These doses are theirs, not mine
               </label>
+              {#if eSitting}<p class="muted small sit-hint">{SIT_PRIVACY_HINT}</p>{/if}
               <label>Write-up<textarea id="exp-writeup" class="reflect" bind:value={eNotes} rows="6"></textarea></label>
               <label>Rating (0–10)<input type="number" min="0" max="10" bind:value={eRating} /></label>
               <div class="row-actions">
@@ -3048,7 +3071,7 @@
                     </div>
                   {:else}
                     <span class="dtime">{fmtTime(t.at)}{#if sessionT0}<span class="rel"> ({relTime(t.at, sessionT0)})</span>{/if}</span>
-                    <span class="tl-note">{#if t.mood}<strong>{t.mood}</strong>{t.note ? " · " : ""}{/if}<span class="reflect">{t.note}</span>{t.intensity != null ? ` (${t.intensity}/10)` : ""}</span>
+                    <span class="tl-note">{#if isMarkOnly(t)}<span class="muted">Marked · add words with ✎</span>{/if}{#if t.mood}<strong>{t.mood}</strong>{t.note ? " · " : ""}{/if}<span class="reflect">{t.note}</span>{t.intensity != null ? ` (${t.intensity}/10)` : ""}</span>
                     <span class="row-actions">
                       <button class="icon-btn" title="Edit note" onclick={() => startEditTimeline(t)}>✎</button>
                       <button class="icon-btn" title="Delete" onclick={() => delTimeline(t.id)}>✕</button>
@@ -3199,7 +3222,7 @@
               {#if nePast}
                 <DateTimeField bind:value={neEnd} title="When it ended (optional)" />
               {/if}
-              <input placeholder={nePast ? "What was your intention? (optional)" : "What's your intention? (optional)"} class="reflect" bind:value={neIntention} />
+              <input placeholder={neSitting ? "The intention (optional)" : nePast ? "What was your intention? (optional)" : "What's your intention? (optional)"} class="reflect" bind:value={neIntention} />
               <input placeholder="Set & setting (optional)" bind:value={neSetting} />
               <button class="primary small-btn" onclick={submitNewExperience}>{nePast ? "Log it" : "Start"}</button>
             </div>
@@ -3211,6 +3234,7 @@
               <input type="checkbox" bind:checked={neSitting} />
               I'm sitting for someone. Their doses stay separate from mine
             </label>
+            {#if neSitting}<p class="muted small sit-hint">{SIT_PRIVACY_HINT}</p>{/if}
           {/if}
 
           {#if showNewNote}
@@ -4752,6 +4776,26 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
     </div>
   {/if}
 
+  {#if showSitterNote}
+    <!-- The sitter note ($lib/sitting). Got it is the only way out, so it's read. -->
+    <div class="modal-overlay sitter-overlay" role="presentation">
+      <div class="help-modal sitter-modal" role="dialog" aria-modal="true" aria-labelledby="sitter-title" tabindex="-1">
+        <h2 id="sitter-title">Before you sit</h2>
+        <ol class="sitter-points">
+          {#each SITTER_POINTS as p}
+            <li><strong>{p.head}</strong> {p.body}</li>
+          {/each}
+        </ol>
+        <button class="tb" aria-pressed={night} onclick={toggleNight}>{night ? "Dim (red) live screen is on" : "Turn on dim (red) for the live screen"}</button>
+        <p class="muted small">Red keeps your eyes used to the dark and the screen quiet in the room. It applies on the live screen.</p>
+        <div class="row-actions">
+          <button class="primary small-btn" onclick={closeSitterNote}>Got it</button>
+        </div>
+        <p class="muted small">This shows on your first sit. It's under Sitting tips on the live screen after that.</p>
+      </div>
+    </div>
+  {/if}
+
   <!-- ============ LIVE SESSION ============ -->
   {#if liveSession && selected}
     <div class="live">
@@ -4776,6 +4820,7 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
         </div>
         <span class="live-bar-actions">
           <button class="tb" aria-pressed={night} onclick={toggleNight}>{night ? "Normal colours" : "Dim (red)"}</button>
+          {#if selected.sitting}<button class="tb" onclick={() => (showSitterNote = true)}>Sitting tips</button>{/if}
           <button class="help-btn" onclick={openHelp}>Get help now</button>
         </span>
       </div>
@@ -4818,16 +4863,20 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
 
           <h3>Timeline</h3>
           <div class="quick-log">
-            <input placeholder="How are you feeling right now?" bind:value={lsNote} onkeydown={(e) => e.key === "Enter" && quickNote()} />
+            <input placeholder={selected.sitting ? "A few words (the rest can go in after)" : "How are you feeling right now?"} bind:value={lsNote} onkeydown={(e) => e.key === "Enter" && quickNote()} />
             <button class="moment-btn" disabled={!lsNote.trim()} onclick={() => quickNote()}>Add moment</button>
+            {#if selected.sitting}<button class="moment-btn" onclick={markMoment}>Mark moment</button>{/if}
           </div>
+          {#if selected.sitting}
+            <p class="muted small live-mark" aria-live="polite">{lsMarked ? `Marked ${lsMarked}. Add the words later with ✎ in the trip report.` : "Mark moment saves the time. Add the words after."}</p>
+          {/if}
           <div class="mood-row" role="group" aria-label="Add a moment in one click">
             {#each MOODS as m}<button class="chip-btn" onclick={() => quickNote(m)}>{m}</button>{/each}
           </div>
           {#if selected.timeline.length}
             <ul class="live-events">
               {#each selected.timeline as t}
-                <li><span class="muted">{fmtTime(t.at)}{#if sessionT0}<span class="rel"> ({relTime(t.at, sessionT0)})</span>{/if}</span> {#if t.mood}<strong>{t.mood}</strong>{t.note ? " · " : ""}{/if}<span class="reflect">{t.note}</span></li>
+                <li><span class="muted">{fmtTime(t.at)}{#if sessionT0}<span class="rel"> ({relTime(t.at, sessionT0)})</span>{/if}</span> {#if isMarkOnly(t)}<span class="muted">Marked</span>{/if}{#if t.mood}<strong>{t.mood}</strong>{t.note ? " · " : ""}{/if}<span class="reflect">{t.note}</span></li>
               {/each}
             </ul>
           {/if}
@@ -5293,6 +5342,12 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .help-modal { background: var(--card); border: 1px solid var(--help-bg); border-radius: 16px; padding: 1.6rem; max-width: 520px; width: 100%; }
   .help-modal h2 { margin-top: 0; }
   .help-first { font-size: 1.05rem; margin: 0 0 0.8rem; }
+  /* The sitter note sits above the live screen when opened from it. */
+  .sitter-overlay { z-index: 70; }
+  .sitter-modal { border-color: var(--line); }
+  .sitter-points { margin: 0 0 1rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; line-height: 1.45; }
+  .sit-hint { margin: 0.2rem 0 0.4rem; }
+  .live-mark { margin: 0.3rem 0 0.5rem; }
 
   /* ---- support style intake ---- */
   .models-panel { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 0.6rem 0 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
