@@ -491,6 +491,20 @@
     return sleepBySubstance(nights, per, bed);
   });
 
+  /** The ranked comparison laid out as a diverging bar chart: one row per
+   *  substance, most negative (worse sleep) at the top, each bar from a central
+   *  "no difference" line. 0 at centre, scaled to the largest gap (at least one
+   *  rating point, so a small gap doesn't fill the width). */
+  const SLEEP_ROW = 40;
+  const sleepChart = $derived.by(() => {
+    const rows = [...sleepRank].sort((a, b) => a.delta - b.delta);
+    const maxAbs = Math.max(1, ...rows.map((r) => Math.abs(r.delta)));
+    const cx = 150;
+    const half = 132;
+    const xOf = (d: number) => cx + (d / maxAbs) * half;
+    return { rows, cx, height: rows.length * SLEEP_ROW, xOf };
+  });
+
   /** With one picked: that substance's own nights against the rest. */
   const subSleep = $derived.by(() => {
     if (!sub || bed == null || !data?.sleep_checkin || !data?.sleep?.length) return null;
@@ -1034,26 +1048,24 @@
             {/if}
           {:else if bed != null && data?.sleep_checkin}
             {#if sleepRank.length}
-              <p class="note">On nights you took each, how you rated sleep (1 badly to 5 well) against the nights you didn't.</p>
-              {#if sleepRank.some((r) => r.delta < 0)}
-                <p class="rank-head">Lower on nights you took it</p>
-                <ul class="nearbed">
-                  {#each sleepRank.filter((r) => r.delta < 0) as r}
-                    <li><strong>{label(r.key)}</strong>: {fmtNum(r.withAvg)} vs {fmtNum(r.withoutAvg)} <span class="delta worse">{fmtNum(r.delta)}</span> <span class="rank-n">{r.withNights} / {r.withoutNights} nights</span></li>
-                  {/each}
-                </ul>
-              {/if}
-              {#if sleepRank.some((r) => r.delta > 0)}
-                <p class="rank-head">Higher on nights you took it</p>
-                <ul class="nearbed">
-                  {#each sleepRank.filter((r) => r.delta > 0) as r}
-                    <li><strong>{label(r.key)}</strong>: {fmtNum(r.withAvg)} vs {fmtNum(r.withoutAvg)} <span class="delta better">+{fmtNum(r.delta)}</span> <span class="rank-n">{r.withNights} / {r.withoutNights} nights</span></li>
-                  {/each}
-                </ul>
-              {/if}
-              {#if sleepRank.every((r) => r.delta === 0)}
-                <p class="note">No difference either way so far.</p>
-              {/if}
+              <p class="note">How you rated sleep (1 badly to 5 well) on nights you took each substance against the nights you didn't. Each bar is the difference from that substance's own other nights.</p>
+              <svg class="sleepbars" viewBox="0 0 300 {sleepChart.height + 20}" width="100%" height={sleepChart.height + 20}
+                   role="img" aria-label="Sleep rating difference by substance, worse at top, better at bottom.">
+                {#each sleepChart.rows as r, i}
+                  {@const top = i * SLEEP_ROW}
+                  {@const worse = r.delta < 0}
+                  {@const x = sleepChart.xOf(r.delta)}
+                  <text x="6" y={top + 12} class="sb-name">{label(r.key)}</text>
+                  <text x="294" y={top + 12} class="sb-val {worse ? 'worse' : 'better'}" text-anchor="end">{r.delta > 0 ? "+" : ""}{fmtNum(r.delta)}</text>
+                  <!-- the "no difference" line for this row -->
+                  <line x1={sleepChart.cx} x2={sleepChart.cx} y1={top + 18} y2={top + 31} class="sb-mid" />
+                  <rect x={Math.min(sleepChart.cx, x)} y={top + 20.5} width={Math.max(1.5, Math.abs(x - sleepChart.cx))} height="8" rx="3"
+                        class="sb-bar {worse ? 'worse' : 'better'}" />
+                  <text x="6" y={top + 37} class="sb-n">{fmtNum(r.withAvg)} vs {fmtNum(r.withoutAvg)} · {r.withNights} / {r.withoutNights} nights</text>
+                {/each}
+                <text x="6" y={sleepChart.height + 14} class="sb-axis worse" text-anchor="start">← slept worse</text>
+                <text x="294" y={sleepChart.height + 14} class="sb-axis better" text-anchor="end">slept better →</text>
+              </svg>
               <p class="note">Associational only, over few nights: the nights without a substance hold whatever else you did, and something taken <em>because</em> you expect a bad night, like a sleep aid, is counted against the nights it was most needed. Notice it, don't bank on it.</p>
             {:else}
               <p class="note">Not enough rated nights yet to compare substances. Each shows once there are at least 3 nights with it and 3 without.</p>
@@ -1170,10 +1182,13 @@
   .care { margin-bottom: 0.8rem; }
   .nearbed { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; }
   .nearbed li + li { margin-top: 0.2rem; }
-  .rank-head { font-size: 0.8rem; font-weight: 600; color: var(--st-muted); margin: 0.6rem 0 0; text-transform: uppercase; letter-spacing: 0.02em; }
-  .delta { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .delta.worse { color: var(--caution, #d9a441); }
-  .delta.better { color: var(--st-accent); }
-  .rank-n { color: var(--st-muted); font-size: 0.82em; }
+  .sleepbars { display: block; margin: 0.5rem 0 0.2rem; overflow: visible; }
+  .sb-name { fill: currentColor; font-size: 11px; font-weight: 600; }
+  .sb-n { fill: var(--st-muted); font-size: 9px; }
+  .sb-val { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sb-mid { stroke: var(--st-muted); stroke-width: 1; opacity: 0.55; }
+  .sb-axis { font-size: 9px; font-weight: 600; letter-spacing: 0.02em; }
+  .sb-bar.worse, .sb-val.worse, .sb-axis.worse { fill: var(--caution, #d9a441); }
+  .sb-bar.better, .sb-val.better, .sb-axis.better { fill: var(--st-accent); }
   .hlabels { display: grid; grid-template-columns: repeat(4, 1fr) 0; color: var(--st-muted); font-size: 11px; margin-top: 4px; }
 </style>
