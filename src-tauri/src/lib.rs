@@ -238,6 +238,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::interaction_classes,
+            commands::list_combos,
             commands::list_substances,
             commands::add_substance,
             commands::check_combo,

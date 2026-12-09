@@ -24,9 +24,13 @@ pub trait Reference {
 /// the combo checker "is this safe?" must answer identically — the checker is the
 /// one people consult *before* taking something, so it can't know less.
 pub fn combo_warnings(r: &impl Reference, names: &[String]) -> Vec<Warning> {
+    // A named combination ("the Borax combo") becomes its parts before anything
+    // is checked, and carries a note of its own, so the checker people consult
+    // recognizes the name and still checks the real substances behind it.
+    let (names, combo_notes) = crate::combos::expand(names);
     let with_classes: Vec<(String, Vec<String>)> = names.iter().map(|n| (n.clone(), classes_of(r, n))).collect();
     let mut warnings = interactions::check(&with_classes);
-    warnings.extend(pw_interaction_warnings(r, names));
+    warnings.extend(pw_interaction_warnings(r, &names));
     let mut warnings = interactions::dedup_pairs(warnings);
     for w in &mut warnings {
         let (a, b) = (w.a.to_lowercase(), w.b.to_lowercase());
@@ -38,6 +42,9 @@ pub fn combo_warnings(r: &impl Reference, names: &[String]) -> Vec<Warning> {
         }
         w.advice = interactions::advice_for(&classes_of(r, &w.a), &classes_of(r, &w.b));
     }
+    // The combination's own note after the pair warnings; the UI groups by
+    // severity, so a "note" sorts below any danger or caution regardless.
+    warnings.extend(combo_notes);
     warnings
 }
 
@@ -450,6 +457,23 @@ mod tests {
         assert!(!like("%\"mol\"%", "{\"common_names\":[\"molly\"]}"));
         assert!(like("%\"m_lly\"%", "[\"molly\"]"));
         assert!(like("%", ""));
+    }
+
+    #[test]
+    fn a_named_combo_is_recognized_and_its_parts_are_checked() {
+        let r = bundled();
+        let w = combo_warnings(&r, &["borax combo".to_string()]);
+        // The combination's own note is surfaced.
+        assert!(
+            w.iter().any(|x| x.severity == "note" && x.a == "Borax combo" && x.b.is_empty()),
+            "expected the Borax combo note"
+        );
+        // And its parts are really checked: the releaser and the stimulant are
+        // both in the warnings somewhere (a stimulant + serotonin-releaser pair).
+        let mentions = |name: &str| {
+            w.iter().any(|x| x.a.eq_ignore_ascii_case(name) || x.b.eq_ignore_ascii_case(name))
+        };
+        assert!(mentions("5-MAPB") || mentions("2-FMA"), "expected the parts to be checked, got {w:?}");
     }
 
     #[test]

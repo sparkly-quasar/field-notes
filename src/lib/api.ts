@@ -523,6 +523,47 @@ export interface TimedDose {
  *  overlapped drop out, ones that met past a peak are softened. */
 export const checkCombo = (names: string[], doses?: TimedDose[]) =>
   invoke<Warning[]>("check_combo", doses ? { names, doses } : { names });
+
+/** How a community recipe doses one option, when it gives a figure at all
+ *  (combos.rs `RecipeDose`). `scaled` is `base + span * (intensity / 10)`. */
+export type RecipeDose =
+  | { kind: "scaled"; base: number; span: number; unit: string }
+  | { kind: "flat"; mg: number; unit: string };
+/** One choice for a slot in a named combination. */
+export interface ComboOption {
+  /** The reference's spelling, so lookup and interaction data resolve. */
+  name: string;
+  default: boolean;
+  /** The recipe's figure, or null when it gives none (show the range instead). */
+  recipe: RecipeDose | null;
+  note: string;
+}
+export interface ComboSlot {
+  role: string;
+  label: string;
+  options: ComboOption[];
+}
+/** A named combination the checker recognizes (combos.rs `Combo`). */
+export interface Combo {
+  name: string;
+  aliases: string[];
+  summary: string;
+  /** Where the name comes from and what it is not. Shown plainly. */
+  provenance: string;
+  /** Why the parts stack poorly with anything added at the peak. */
+  synergy_note: string;
+  slots: ComboSlot[];
+}
+/** The named combinations the checker recognizes. Static reference data. */
+export const listCombos = () => invoke<Combo[]>("list_combos");
+
+/** The recipe's figure for an option at this intensity (0..=10), or null when
+ *  the recipe gives no figure for it. Mirrors `RecipeDose::amount`. */
+export function recipeAmount(r: RecipeDose | null, intensity: number): number | null {
+  if (!r) return null;
+  const k = Math.min(10, Math.max(0, intensity));
+  return r.kind === "scaled" ? r.base + r.span * (k / 10) : r.mg;
+}
 export const createExperience = (input: ExperienceInput) =>
   invoke<Experience>("create_experience", { input });
 export const listExperiences = () => invoke<ExperienceSummary[]>("list_experiences");
