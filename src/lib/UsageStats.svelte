@@ -484,7 +484,9 @@
     if (bed == null || sub || !data?.sleep_checkin || !data?.sleep?.length) return [];
     const from = dayKey(windowFrom);
     const nights = data.sleep.filter((n) => n.night >= from);
-    const list = (family ? famSubs : (data?.substances ?? [])).filter((x) => !x.kind);
+    // Everything, routine and as-needed included: coffee and a sleep aid are
+    // the most sleep-relevant things here, so they must not be filtered out.
+    const list = family ? famSubs : (data?.substances ?? []);
     const per = list.map((x) => ({ key: x.key, times: timesOf(x) }));
     return sleepBySubstance(nights, per, bed);
   });
