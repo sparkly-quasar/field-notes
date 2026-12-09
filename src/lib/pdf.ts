@@ -266,7 +266,8 @@ export function experiencePdf(e: ExperienceDetail, parts: PdfParts = ALL_PARTS, 
       } else if (it.moment) {
         const m = it.moment;
         const extra = [m.mood, m.intensity != null ? `intensity ${m.intensity}/10` : ""].filter(Boolean).join(", ");
-        L.row(label, [m.note.trim(), extra ? `(${extra})` : ""].filter(Boolean).join(" "));
+        // A moment marked in one tap and never filled in still marks a time.
+        L.row(label, [m.note.trim(), extra ? `(${extra})` : ""].filter(Boolean).join(" ") || "Moment marked");
       }
     }
   }
