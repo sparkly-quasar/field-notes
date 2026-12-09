@@ -3879,7 +3879,8 @@
   .actionbar {
     position: fixed; left: 0; right: 0; bottom: var(--nav-h); z-index: 5;
     display: flex; gap: 0.4rem; padding: 0.5rem 0.8rem;
-    background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px);
+    /* Solid, no backdrop blur: see the nav below. */
+    background: var(--bg); transform: translateZ(0);
     border-top: 1px solid var(--divider);
   }
   .actionbar button { flex: 1; margin: 0; padding: 0 0.4rem; white-space: nowrap; }
@@ -3898,7 +3899,10 @@
   nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
     display: flex; gap: 0.3rem; padding: 0.4rem 0.5rem calc(0.4rem + var(--sa-b));
-    background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px);
+    /* Solid, with no backdrop blur, and one layer of its own: on iPhone a fixed
+       bar with `backdrop-filter` could be drawn mid-screen while the journal
+       scrolled, its blur left behind as a ghost beneath it (v0.39.2). */
+    background: var(--bg); transform: translateZ(0);
     border-top: 1px solid var(--divider);
   }
   nav button { flex: 1; margin: 0; padding: 0.15rem 0 0; min-height: 56px; font-size: var(--fs-sm); background: transparent; border-color: transparent; color: var(--text-2);
