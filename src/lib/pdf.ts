@@ -206,7 +206,7 @@ function offset(iso: string, from: number): string {
 
 function doseLine(d: ExperienceDetail["doses"][number]): string {
   // "3 g fresh (about 0.3 g dried)", "2 × 00 caps, 0.45 g each (0.9 g)".
-  const amount = d.amount != null ? describeAmount(d.substance_name, d.amount, d.unit, d).trim() : "";
+  const amount = d.amount != null ? describeAmount(d.substance_name, d.amount, d.unit, d).trim() : (d.strain ?? "").trim();
   return [d.substance_name, amount, d.route].filter(Boolean).join(" · ");
 }
 

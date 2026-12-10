@@ -195,7 +195,11 @@ pub(crate) fn render_note(exp: &db::ExperienceDetail) -> Result<String, String> 
             s.push_str(&format!(
                 "| {} | {} | {} | {} | {} |\n",
                 md_cell(&d.taken_at),
-                md_cell(&d.substance_name),
+                md_cell(&if d.detail.strain.trim().is_empty() {
+                    d.substance_name.clone()
+                } else {
+                    format!("{} ({})", d.substance_name, d.detail.strain.trim())
+                }),
                 md_cell(&amt),
                 md_cell(&d.route),
                 md_cell(&d.note),

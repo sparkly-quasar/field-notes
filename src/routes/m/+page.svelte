@@ -617,6 +617,7 @@
       unit_label: d.unit_label,
       estimate: d.estimate,
       estimate_unit: d.estimate_unit,
+      strain: d.strain,
     };
     fromTag = t;
   }

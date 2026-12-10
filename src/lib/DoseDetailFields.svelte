@@ -8,14 +8,21 @@
     an estimate in grams of dried mushroom or mg of psilocybin, or none.
   - a counted unit (capsule, pill, tab, piece): how much is in each, from the
     kinds saved for this substance, a one-off amount, or "not sure".
+  - mushrooms and truffles: which strain, typed or picked from the strains
+    already logged for this substance and some well-known ones.
 
   `detail` is what gets saved. With `suggest`, a new dose starts on the capsule
   kind used last for this substance; an edit (`suggest={false}`) never changes
   what a dose already says. Used by every dose form, on the computer and phone.
 -->
+<script lang="ts" module>
+  /** Each form's strain list needs its own id: a page can hold several forms. */
+  let instances = 0;
+</script>
+
 <script lang="ts">
-  import { listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure } from "$lib/dosedetail";
+  import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
+  import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
     substance,
@@ -49,6 +56,12 @@
   $effect(() => {
     if (!cactus && detail.estimate_unit === CACTUS_ESTIMATE) {
       detail = { ...detail, estimate: null, estimate_unit: "" };
+    }
+  });
+  // A strain belongs to mushrooms and truffles only.
+  $effect(() => {
+    if (!hasStrain(substance) && detail.strain) {
+      detail = { ...detail, strain: "" };
     }
   });
   $effect(() => {
@@ -152,6 +165,25 @@
     }
   }
 
+  // ---- strain ----
+  const strainId = `dd-strain-${++instances}`;
+  const showStrain = $derived(hasStrain(substance));
+  /** Strains already in the journal for this substance, newest first. */
+  let myStrains = $state<string[]>([]);
+  $effect(() => {
+    const s = substance.trim();
+    if (!hasStrain(s)) {
+      myStrains = [];
+      return;
+    }
+    const t = setTimeout(async () => {
+      const got = await listStrains(s).catch(() => [] as string[]);
+      if (substance.trim() === s) myStrains = got;
+    }, 250);
+    return () => clearTimeout(t);
+  });
+  const strains = $derived(strainSuggestions(substance, myStrains));
+
   // ---- what it works out to ----
   const amountNum = $derived(amount === "" || amount == null ? null : Number(amount));
   const freshAs = $derived(
@@ -232,6 +264,17 @@
   {:else if form === "extract"}
     <p class="dd-note">Extracts are stronger than leaf by weight, so they aren't compared with leaf's ranges.</p>
   {/if}
+{/if}
+
+{#if showStrain}
+  <div class="dd-row">
+    <label class="dd-label" for={strainId}>Strain</label>
+    <input id={strainId} class="dd-name" list={`${strainId}-list`} autocomplete="off" placeholder="If you know, e.g. Golden Teacher"
+      bind:value={detail.strain} />
+    <datalist id={`${strainId}-list`}>
+      {#each strains as s}<option value={s}></option>{/each}
+    </datalist>
+  </div>
 {/if}
 
 {#if cactus}
