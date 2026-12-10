@@ -225,6 +225,7 @@ export function queue(s: State, cmd: string, args: Record<string, any>, check: S
         unit_label: input.unit_label ?? "",
         estimate: input.estimate ?? null,
         estimate_unit: input.estimate_unit ?? "",
+        strain: input.strain ?? "",
       };
       // The same question the computer answers on `log_dose`, over what this
       // phone knows: the experience as last seen, everything queued since, and

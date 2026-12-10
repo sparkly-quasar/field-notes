@@ -120,3 +120,23 @@ test("cactus without an estimate is read at a typical potency, never fresh", asy
   assert.equal(measure("San Pedro", 300, "g", { form: "fresh" }), null, "fresh cactus is mostly water");
   assert.equal(describeAmount("San Pedro", 1.5, "g", {}), "1.5 g (about 15 mg mescaline, at a typical 1%)");
 });
+
+test("a mushroom or truffle dose can say its strain, shown after the amount", async () => {
+  const { hasStrain, strainSuggestions, detailOf } = await import("./dosedetail.ts");
+  assert.ok(hasStrain(M) && hasStrain("shrooms") && hasStrain("Magic truffles"));
+  assert.ok(!hasStrain("LSD") && !hasStrain("San Pedro") && !hasStrain("Kratom"));
+  assert.equal(describeAmount(M, 3.5, "g", { strain: "Golden Teacher" }), "3.5 g, Golden Teacher");
+  assert.equal(describeAmount(M, 3, "g", { form: "fresh", strain: " B+ " }), "3 g fresh (about 0.3 g dried), B+");
+  assert.equal(describeAmount(M, 1, "g", { strain: "" }), "1 g", "no strain, nothing added");
+  // It's a note, never a way to work the amount out.
+  assert.deepEqual(measure(M, 2, "g", { strain: "Penis Envy" }), measure(M, 2, "g", {}));
+  assert.equal(detailOf({ strain: "Penis Envy" }).strain, "Penis Envy");
+  assert.equal(detailOf({}).strain, "");
+  // Their own first, then well-known ones, each once whatever the case.
+  const got = strainSuggestions(M, ["Ecuador", "golden teacher"]);
+  assert.deepEqual(got.slice(0, 2), ["Ecuador", "golden teacher"]);
+  assert.ok(!got.includes("Golden Teacher"));
+  assert.ok(strainSuggestions("Magic truffles").includes("Tampanensis"));
+  assert.ok(!strainSuggestions("Magic truffles").includes("Golden Teacher"));
+  assert.deepEqual(strainSuggestions("LSD", ["x"]), []);
+});

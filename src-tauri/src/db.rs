@@ -67,6 +67,8 @@ pub fn open(path: &Path, key: Option<&str>) -> rusqlite::Result<Connection> {
         ("unit_label", "TEXT NOT NULL DEFAULT ''"),
         ("estimate", "REAL"),
         ("estimate_unit", "TEXT NOT NULL DEFAULT ''"),
+        // v0.40: which strain (cultivar) a mushroom or truffle dose was.
+        ("strain", "TEXT NOT NULL DEFAULT ''"),
     ] {
         let has: i64 = conn.query_row(
             "SELECT COUNT(*) FROM pragma_table_info('doses') WHERE name = ?1",
@@ -202,7 +204,9 @@ CREATE TABLE IF NOT EXISTS doses (
     per_unit_unit  TEXT NOT NULL DEFAULT '',
     unit_label     TEXT NOT NULL DEFAULT '',
     estimate       REAL,
-    estimate_unit  TEXT NOT NULL DEFAULT ''
+    estimate_unit  TEXT NOT NULL DEFAULT '',
+    -- Added in v0.40: the strain of a mushroom or truffle dose ("Golden Teacher").
+    strain         TEXT NOT NULL DEFAULT ''
 );
 
 -- Named capsules (or pills, tabs) and how much each holds, per substance: "00
@@ -363,6 +367,10 @@ pub struct DoseDetail {
     /// between the two.
     pub estimate: Option<f64>,
     pub estimate_unit: String,
+    /// The strain of a psilocybin mushroom or truffle dose, as the person wrote
+    /// it ("Golden Teacher", "Penis Envy"). Free text: it's a note about the
+    /// batch, never read against dose ranges. Empty when not said.
+    pub strain: String,
 }
 
 impl DoseDetail {
@@ -390,6 +398,7 @@ fn dose_from_row(r: &rusqlite::Row) -> rusqlite::Result<Dose> {
             unit_label: r.get("unit_label")?,
             estimate: r.get("estimate")?,
             estimate_unit: r.get("estimate_unit")?,
+            strain: r.get("strain")?,
         },
         profile: None,
     })
@@ -830,13 +839,14 @@ pub fn log_dose(conn: &Connection, input: &DoseInput) -> rusqlite::Result<(Dose,
 
     conn.execute(
         "INSERT INTO doses (experience_id, substance_id, substance_name, amount, unit, route, taken_at, note,
-                            form, per_unit, per_unit_unit, unit_label, estimate, estimate_unit)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                            form, per_unit, per_unit_unit, unit_label, estimate, estimate_unit, strain)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             input.experience_id, substance_id, input.substance_name, input.amount,
             input.unit, input.route, input.taken_at, input.note,
             input.detail.form, input.detail.per_unit, input.detail.per_unit_unit,
-            input.detail.unit_label, input.detail.estimate, input.detail.estimate_unit
+            input.detail.unit_label, input.detail.estimate, input.detail.estimate_unit,
+            input.detail.strain.trim()
         ],
     )?;
     let id = conn.last_insert_rowid();
@@ -1144,8 +1154,8 @@ pub fn update_dose(conn: &Connection, id: i64, u: &DoseUpdate) -> rusqlite::Resu
     if let Some(d) = &u.detail {
         conn.execute(
             "UPDATE doses SET form=?2, per_unit=?3, per_unit_unit=?4, unit_label=?5, estimate=?6,
-                 estimate_unit=?7 WHERE id=?1",
-            params![id, d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit],
+                 estimate_unit=?7, strain=?8 WHERE id=?1",
+            params![id, d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit, d.strain.trim()],
         )?;
     }
     Ok(profiled(conn, conn.query_row("SELECT * FROM doses WHERE id = ?1", [id], dose_from_row)?))
@@ -1227,6 +1237,30 @@ pub fn sleep_nights(conn: &Connection) -> rusqlite::Result<Vec<SleepNight>> {
 pub(crate) fn substance_key(conn: &Connection, substance: &str) -> rusqlite::Result<String> {
     let s = substance.trim();
     Ok(name_index(conn)?.canonical(s).unwrap_or_else(|| s.to_string()).to_lowercase())
+}
+
+/// The strains already logged for a substance ("shrooms" and "Psilocybin
+/// Mushrooms" share them), most recently used first, each spelling once.
+pub fn list_strains(conn: &Connection, substance: &str) -> rusqlite::Result<Vec<String>> {
+    let names = name_index(conn)?;
+    let key_of = |s: &str| {
+        let s = s.trim();
+        names.canonical(s).unwrap_or_else(|| s.to_string()).to_lowercase()
+    };
+    let key = key_of(substance);
+    let mut stmt = conn.prepare(
+        "SELECT substance_name, strain FROM doses WHERE strain <> '' ORDER BY taken_at DESC, id DESC",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out: Vec<String> = Vec::new();
+    for row in rows {
+        let (name, strain) = row?;
+        let strain = strain.trim().to_string();
+        if key_of(&name) == key && !strain.is_empty() && !out.iter().any(|s| s.eq_ignore_ascii_case(&strain)) {
+            out.push(strain);
+        }
+    }
+    Ok(out)
 }
 
 pub fn list_unit_kinds(conn: &Connection, substance: &str) -> rusqlite::Result<Vec<UnitKind>> {
@@ -1331,6 +1365,11 @@ pub fn fingerprint(d: &serde_json::Value) -> String {
             .collect();
         if detail.iter().any(|v| !v.is_empty()) {
             f.extend(detail);
+        }
+        // The same for a strain (v0.40): a dose without one fingerprints as before.
+        let strain = text(&x["strain"]);
+        if !strain.is_empty() {
+            f.push(format!("strain={strain}"));
         }
         f.join("\u{1f}")
     });
@@ -2144,6 +2183,50 @@ mod tests {
     }
 
     #[test]
+    fn a_mushroom_dose_keeps_its_strain_and_offers_it_next_time() {
+        let c = mem();
+        let exp = create_experience(&c, &ExperienceInput {
+            kind: "session".into(),
+            title: "t".into(), intention: String::new(), setting: String::new(),
+            started_at: "2026-09-01T20:00:00Z".into(),
+            sitting: false,
+        }).unwrap();
+        let dose = |at: &str, name: &str, strain: &str| {
+            log_dose(&c, &DoseInput {
+                experience_id: exp.id,
+                substance_name: name.into(),
+                amount: Some(2.0),
+                unit: "g".into(),
+                taken_at: at.into(),
+                detail: DoseDetail { strain: strain.into(), ..Default::default() },
+                ..Default::default()
+            }).unwrap().0
+        };
+        let gt = dose("2026-09-01T20:00:00Z", "Psilocybin Mushrooms", " Golden Teacher ");
+        assert_eq!(gt.detail.strain, "Golden Teacher", "saved trimmed");
+        dose("2026-09-02T20:00:00Z", "Psilocybin Mushrooms", "Penis Envy");
+        dose("2026-09-03T20:00:00Z", "Psilocybin Mushrooms", "golden teacher");
+        dose("2026-09-04T20:00:00Z", "Psilocybin Mushrooms", "");
+        dose("2026-09-05T20:00:00Z", "Psilocybin Truffles", "Tampanensis");
+        // Newest first, one of each spelling, only this substance's.
+        assert_eq!(list_strains(&c, "psilocybin mushrooms").unwrap(), vec!["golden teacher", "Penis Envy"]);
+        assert_eq!(list_strains(&c, "Psilocybin Truffles").unwrap(), vec!["Tampanensis"]);
+        assert!(list_strains(&c, "LSD").unwrap().is_empty());
+
+        let edited = update_dose(&c, gt.id, &DoseUpdate {
+            substance_name: "Psilocybin Mushrooms".into(),
+            amount: Some(2.0),
+            unit: "g".into(),
+            route: String::new(),
+            taken_at: "2026-09-01T20:00:00Z".into(),
+            note: String::new(),
+            detail: Some(DoseDetail { form: "dried".into(), strain: "B+".into(), ..Default::default() }),
+        }).unwrap();
+        assert_eq!(edited.detail.strain, "B+");
+        assert_eq!(get_experience(&c, exp.id).unwrap().doses[0].detail.strain, "B+");
+    }
+
+    #[test]
     fn a_dose_without_detail_fingerprints_as_it_always_has() {
         let entry = |dose: serde_json::Value| serde_json::json!({
             "kind": "session", "title": "t", "started_at": "2026-09-01 20:00:00", "doses": [dose], "timeline": [],
@@ -2152,8 +2235,12 @@ mod tests {
         let new = serde_json::json!({
             "taken_at": "2026-09-01 20:00:00", "substance_name": "LSD", "amount": 100, "unit": "µg",
             "form": "", "per_unit": null, "per_unit_unit": "", "unit_label": "", "estimate": null, "estimate_unit": "",
+            "strain": "",
         });
         assert_eq!(fingerprint(&entry(old.clone())), fingerprint(&entry(new)));
+        let mut strain = old.clone();
+        strain["strain"] = "Golden Teacher".into();
+        assert_ne!(fingerprint(&entry(strain)), fingerprint(&entry(old.clone())));
         let mut fresh = old;
         fresh["form"] = "fresh".into();
         assert_ne!(fingerprint(&entry(fresh)), fingerprint(&entry(serde_json::json!({

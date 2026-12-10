@@ -543,8 +543,10 @@ async function answerHere<T>(cmd: string, args: Record<string, any>): Promise<T>
       // Asked or shown after a later dose, when the computer is back.
       return null as T;
     case "list_unit_kinds":
-      // Saved capsule kinds live on the computer. Offline, the form still takes
-      // a typed amount per capsule, which the dose keeps.
+    case "list_strains":
+      // Saved capsule kinds and past strains live on the computer. Offline, the
+      // form still takes a typed amount per capsule, or a typed strain, which
+      // the dose keeps.
       return [] as T;
     case "create_experience":
     case "add_timeline_event":

@@ -754,7 +754,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
     let mut stmt = conn.prepare(
         "SELECT d.id, d.experience_id, e.title, e.started_at, e.rating,
                 s.name, d.substance_name, d.amount, d.unit, d.route, d.taken_at,
-                d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit
+                d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit, d.strain
          FROM doses d
          JOIN experiences e ON e.id = d.experience_id
          LEFT JOIN substances s ON s.id = d.substance_id
@@ -786,6 +786,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                     unit_label: r.get(14)?,
                     estimate: r.get(15)?,
                     estimate_unit: r.get(16)?,
+                    strain: r.get(17)?,
                 },
             })
         })?

@@ -42,7 +42,8 @@ interaction checker and export need the installed app.
   both spellings as one. Any entry can be saved or shared as a tidy **PDF**
   (from the phone's share sheet too), choosing whether it includes intention and
   setting, moments, the write-up and the rating. Alcohol logs in standard drinks (beer, wine
-  and shot quick picks) and smoked cannabis in hits. Edit, delete, or backdate anything. Logging
+  and shot quick picks) and smoked cannabis in hits. A mushroom or truffle dose can say which strain
+  it was, with the strains you've logged before offered first. Edit, delete, or backdate anything. Logging
   something that already happened is a first-class option — tick "this already
   happened" on a new experience and it's saved as a finished trip, with doses
   defaulting to when it occurred rather than now. Every timestamp in an experience

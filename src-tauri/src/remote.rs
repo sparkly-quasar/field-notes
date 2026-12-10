@@ -62,6 +62,7 @@ pub const ROUTED: &[&str] = &[
     "delete_timeline_event",
     "delete_substance",
     "list_unit_kinds",
+    "list_strains",
     "save_unit_kind",
     "delete_unit_kind",
     "set_bedtime",
@@ -98,7 +99,7 @@ const QUEUEABLE: &[&str] = &["create_experience", "log_dose", "add_timeline_even
 
 /// Reads whose last answer is kept for offline use.
 const CACHED: &[&str] =
-    &["list_experiences", "get_experience", "list_substances", "usage_by_substance", "list_unit_kinds"];
+    &["list_experiences", "get_experience", "list_substances", "usage_by_substance", "list_unit_kinds", "list_strains"];
 
 /// After a failed attempt, go straight to the offline path for this long rather
 /// than making every click wait out a connect timeout. The background loop keeps
@@ -1007,6 +1008,7 @@ fn queue(conn: &mut Connection, cmd: &str, args: &Value) -> rusqlite::Result<Res
                 "unit_label": input["unit_label"].as_str().unwrap_or(""),
                 "estimate": input["estimate"],
                 "estimate_unit": input["estimate_unit"].as_str().unwrap_or(""),
+                "strain": input["strain"].as_str().unwrap_or(""),
             });
             // The same question the server answers on `log_dose`, over the same
             // evidence as far as this computer knows it: the session as last seen

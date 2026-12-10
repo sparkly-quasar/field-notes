@@ -13,6 +13,8 @@
  *   never converted between the two. Without one, its weight says nothing.
  * - Kratom extract and 7-OH are far stronger per gram than leaf, so they're
  *   never read against leaf's ranges.
+ * - A mushroom or truffle dose can say its strain ("Golden Teacher"). It's a
+ *   note about the batch, shown with the amount, never used to work one out.
  *
  * Imports nothing but types, so `npm test` runs it directly.
  */
@@ -124,6 +126,33 @@ export function isPeyote(substance: string): boolean {
 /** Psilocybin truffles (sclerotia), which aren't mushrooms: `is_truffle` in stats.rs. */
 export function isTruffle(substance: string): boolean {
   return /truffle|sclerotia|philosopher/.test(substance.trim().toLowerCase());
+}
+
+/** Doses that can say which strain they were: psilocybin mushrooms and truffles. */
+export function hasStrain(substance: string): boolean {
+  return isMushroom(substance) || isTruffle(substance);
+}
+
+/**
+ * Well-known strains, offered as suggestions after the person's own (owner's
+ * request, 2026-12-10). Anything else can be typed; nothing here changes how a
+ * dose is read. Truffles are sold by their own names.
+ */
+export const COMMON_STRAINS = {
+  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Panaeolus cyanescens"],
+  truffles: ["Tampanensis", "Mexicana", "Atlantis", "Hollandia", "Utopia", "Pajaritos", "Galindoi"],
+};
+
+/** Strains to suggest for a substance: the person's own first, then well-known ones, each once. */
+export function strainSuggestions(substance: string, mine: string[] = []): string[] {
+  if (!hasStrain(substance)) return [];
+  const common = isTruffle(substance) ? COMMON_STRAINS.truffles : COMMON_STRAINS.mushrooms;
+  const out: string[] = [];
+  for (const s of [...mine, ...common]) {
+    const t = s.trim();
+    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out;
 }
 
 /** A cactus dose's estimate unit, and the reference entry its ranges come from. */
@@ -284,13 +313,20 @@ export function measure(
 }
 
 /** A dose's amount as the journal shows it: what was written, then what it
- *  works out to when that differs. "3 g fresh (about 0.3 g dried)". */
+ *  works out to when that differs, then its strain when it has one.
+ *  "3 g fresh (about 0.3 g dried), Golden Teacher". */
 export function describeAmount(
   substance: string,
   amount: number | null,
   unit: string,
   d: DoseDetail = {},
 ): string {
+  const text = amountText(substance, amount, unit, d);
+  const strain = (d.strain ?? "").trim();
+  return strain ? `${text}, ${strain}` : text;
+}
+
+function amountText(substance: string, amount: number | null, unit: string, d: DoseDetail): string {
   const form = (d.form ?? "").trim().toLowerCase();
   const found = [...FORMS.mushrooms, ...FORMS.kratom].find((f) => f.value === form)?.label;
   const formLabel = found && found.charAt(0).toLowerCase() + found.slice(1);
@@ -332,6 +368,7 @@ export function detailOf(d: DoseDetail): DoseDetail {
     unit_label: d.unit_label ?? "",
     estimate: d.estimate ?? null,
     estimate_unit: d.estimate_unit ?? "",
+    strain: d.strain ?? "",
   };
 }
 
