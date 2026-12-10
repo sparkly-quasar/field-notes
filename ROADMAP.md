@@ -200,6 +200,78 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Planned: preparation and integration (owner's request, 2026-12-10)
+
+Field Notes has the edges of this already but no real prep or integration
+support. This section collects what exists, what's missing, and the decisions
+the owner makes before any of it is built. **Nothing here is decided yet**
+unless it says so.
+
+**What exists today:**
+
+- **Before:** one optional "What's your intention?" when a session starts
+  (v0.16.0); intention and setting fields on the entry; the Companion's support
+  style picker (`SUPPORT_STYLES` in `+page.svelte`), the only built part of the
+  Companion's "Session intake" list further down.
+- **After:** a free-text write-up that opens with "You set out to: …", then a
+  rating; write-ups asked for only by kind (psychedelics, empathogens,
+  dissociatives, v0.22.1); "a reflection is never owed"; sharing a past session
+  with the Companion to talk it through (v0.9.1); PDF export of an entry, meant
+  partly for a therapist or integration session.
+
+**What's missing:**
+
+- **Preparation prompts** beyond intention: expectations, worries going in,
+  what's going on in life right now, what support is wanted from a sitter or
+  the Companion, how hard material will be met, plans for the day after.
+- **Integration prompts** after the write-up, and **later check-ins** (for
+  example the next day, a week and a month after) that look back at the
+  session and at what has changed since.
+- **Any standard measure.** Candidates: the Emotional Breakthrough Inventory
+  (EBI; Roseman et al., 2019), the Challenging Experience Questionnaire (CEQ;
+  Barrett et al., 2016), the revised Mystical Experience Questionnaire (MEQ-30;
+  Barrett, Johnson & Griffiths, 2015), the Psychological Insight Scale (Peill
+  et al., 2022).
+
+**Constraints already binding (from earlier decisions):**
+
+- **Never owed.** Every prep and integration question is optional and
+  skippable as a whole, like a write-up.
+- **The app doesn't reach out.** The 2026-07-14 decision (no alerts on its
+  own) and dropping "Gentle periodic check-ins" (v0.9.1) mean later check-ins
+  can only be quiet items waiting in a list, like "To write up", never
+  notifications, unless the owner decides otherwise.
+- **No scores as judgement.** If a measure is scored, the score is shown
+  descriptively, never coloured good or bad and never a streak or goal.
+- **Not read over the shoulder.** The crisis layer scans Companion chat only
+  (`crisis_context` in `commands.rs`), not journal text; prep and integration
+  answers stay journal text. The Companion sees them only in a session the
+  user chose to share.
+- **Asked by kind.** Prep and integration prompts follow the same kinds as
+  write-ups (v0.22.1); a dose of 1,4-butanediol doesn't get an integration
+  questionnaire.
+
+**Open questions (owner to decide):**
+
+1. **Plain prompts, validated measures, or both?** Plain-language prompts fit
+   the "field notebook, not a dashboard" tone. Validated measures make sessions
+   comparable over time and are useful to bring to a clinician, but carry
+   licensing and scoring rules to check instrument by instrument, and can feel
+   clinical. A middle path: plain prompts by default, measures as an opt-in in
+   Settings.
+2. **Which prompts.** The actual wording of the prep set and the integration
+   set, written or approved by the owner.
+3. **When later check-ins appear,** which intervals, and whether they show at
+   all unless switched on.
+4. **Where prep lives.** On the entry before the session starts (a planned
+   session with no doses yet), or as part of starting one. Also whether prep
+   answers feed the **sitter handoff** (Planned next, item 2), with the same
+   choose-what-goes picker as sharing a trip report.
+5. **Export.** Whether the PDF picker gets "preparation" and "integration" as
+   choices, so a person can bring them to a therapist or integration circle.
+
+---
+
 ## Shipped so far (v0.3.1 — DoseWiki, encryption, Obsidian & tool-enabled Companion)
 
 > v0.3.1 follow-ups on top of the v0.3.0 batch: in-app **model management**
