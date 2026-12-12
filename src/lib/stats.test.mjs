@@ -156,7 +156,7 @@ test("doses group by strain, most experiences first, not said last", async () =>
   ];
   const ratings = new Map([[1, 4], [2, 2], [3, null], [5, 5]]);
   const rows = byStrain(points, "g", ratings);
-  // "Psilocybe natalensis" is "Natalensis", shown as most recently written.
+  // A known strain shows its usual spelling however it was typed.
   assert.deepEqual(rows.map((r) => r.strain), ["Golden Teacher", "Psilocybe natalensis", null]);
   const [gt, nat, none] = rows;
   assert.equal(gt.experiences, 4);
@@ -170,6 +170,9 @@ test("doses group by strain, most experiences first, not said last", async () =>
   assert.equal(nat.amount, 1);
   assert.equal(nat.rating, 2, "experience 2 had both strains: it counts toward each");
   assert.equal(none.doses, 1);
+  // An unknown strain shows the spelling written most, then most recently.
+  const own = byStrain([p(1, "2026-09-01T20:00:00Z", 1, "ghost"), p(2, "2026-09-02T20:00:00Z", 1, "Ghost"), p(3, "2026-09-03T20:00:00Z", 1, "Ghost"), p(4, "2026-09-04T20:00:00Z", 1, "GHOST")], "g", ratings);
+  assert.deepEqual(own.map((r) => [r.strain, r.experiences]), [["Ghost", 4]]);
   // Nothing says a strain: no breakdown at all.
   assert.deepEqual(byStrain([p(1, "2026-09-01T20:00:00Z", 2, "")], "g", ratings), []);
   assert.deepEqual(byStrain([{ experience_id: 1, taken_at: "x", amount: 1, unit: "g" }], "g", ratings), []);
