@@ -149,6 +149,37 @@ export function potencyFor(strain: string): PotencyRow[] {
   return POTENCY_ROWS.filter((r) => [r.name, ...(r.aliases ?? [])].some((n) => key(n) === k));
 }
 
+/** The value `p` of the way through sorted `v` (0 to 1), between neighbours. */
+function quantile(v: number[], p: number): number {
+  const s = [...v].sort((a, b) => a - b);
+  const i = (s.length - 1) * p;
+  const lo = Math.floor(i);
+  return +(s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo)).toFixed(2);
+}
+
+/**
+ * Where cultivated P. cubensis sits, for a dose that says only "cubensis"
+ * (owner's request, 2026-12-12: lowest to highest across both studies,
+ * 0.65 to 19.6 mg/g, says nothing useful). The middle of the 14 cultivars
+ * Sharchaton grew side by side as `mean`, the middle half as `low` to `high`;
+ * a cultivar with no psilocin detected counts as 0. Wild collections (G22)
+ * stay in the chart.
+ */
+export const CUBENSIS_TYPICAL = (() => {
+  const rows = POTENCY_ROWS.filter((r) => r.source === "S26" && r.group === "cultivar");
+  const of = (v: number[]): Measured => ({ low: quantile(v, 0.25), high: quantile(v, 0.75), mean: quantile(v, 0.5) });
+  const ps = rows.map((r) => r.psilocybin.mean!);
+  return {
+    cultivars: rows.length,
+    psilocybin: of(ps),
+    psilocin: of(rows.map((r) => r.psilocin?.mean ?? 0)),
+    min: Math.min(...ps),
+    max: Math.max(...ps),
+  };
+})();
+
+const isCubensis = (rows: PotencyRow[]) => rows[0]?.name === "Psilocybe cubensis";
+
 /** mg per g to one decimal, as the tables give them. */
 const fmt = (v: number) => String(+v.toFixed(1));
 
@@ -160,6 +191,10 @@ export function potencyNote(strain: string): string {
   const rows = potencyFor(strain);
   if (!rows.length) return "";
   const name = rows[0].name;
+  if (isCubensis(rows)) {
+    const t = CUBENSIS_TYPICAL;
+    return `Cultivated P. cubensis has been measured at about ${fmt(t.psilocybin.mean!)} mg psilocybin per gram dried, half of ${t.cultivars} cultivars between ${fmt(t.psilocybin.low)} and ${fmt(t.psilocybin.high)}, the weakest ${fmt(t.min)} and the strongest ${fmt(t.max)} (${SOURCES.S26.short}). Naming the cultivar gives a closer figure.`;
+  }
   if (rows.length === 1) {
     const r = rows[0];
     const p = r.psilocybin;
@@ -207,8 +242,10 @@ export function potencyEstimate(strain: string, gramsDried: number | null): stri
   const g = gramsDried;
   if (!rows.length || g == null || !Number.isFinite(g) || g <= 0) return "";
   const grams = `${+g.toPrecision(3)} g dried`;
-  if (rows.length === 1) {
-    const r = rows[0];
+  if (rows.length === 1 || isCubensis(rows)) {
+    const r: Pick<PotencyRow, "psilocybin" | "psilocin" | "spread"> = isCubensis(rows)
+      ? { psilocybin: CUBENSIS_TYPICAL.psilocybin, psilocin: CUBENSIS_TYPICAL.psilocin, spread: "range" }
+      : rows[0];
     const sd = r.spread === "sd";
     let text = `So ${grams} would hold ${amountOf(r.psilocybin, g, sd, "psilocybin")}`;
     const c = r.psilocin;
@@ -235,17 +272,32 @@ export function potencyEstimate(strain: string, gramsDried: number | null): stri
 
 /**
  * Most cultivated "natalensis", the Natal Super Strength (NSS) isolate
- * included, is probably a different species (owner's request, 2026-12-12):
- * P. ochraceocentrata, described in 2026 as a cryptic species (alike to look
- * at), when four of five public "natalensis" DNA sequences matched it and not
- * the P. natalensis type. Windsor 2025's DNA-checked "natalensis" was
- * identified before then, against those sequences, and its spores were
- * smaller than the 1995 description's, so its figures are shown for both
- * names. Read from the paper's abstract and summaries: its full text refused
- * automated reads.
+ * included, is probably a different species (owner's request, 2026-12-12),
+ * from Bradshaw et al. 2026, read in full (the owner's copy):
+ *
+ * - P. ochraceocentrata is a cryptic species, the closest wild relative of
+ *   P. cubensis (common ancestor about 1.56 million years ago). The holotype
+ *   of P. natalensis sits elsewhere, beside P. chuxiongensis and P. maluti,
+ *   and matched no public sequence.
+ * - The NSS sequence (OK491080.1) didn't match the P. natalensis type; four of
+ *   the five public "natalensis" sequences clustered with ochraceocentrata.
+ * - It's told from P. cubensis by DNA and by round-headed (capitate)
+ *   cheilocystidia under a microscope. The paper gives nothing that tells it
+ *   from P. natalensis by eye, and notes Psilocybe's shape varies so much that
+ *   names need checking against type specimens' DNA.
+ * - No chemistry: the psilocybin genes were found in three samples, nothing
+ *   was measured.
+ *
+ * Windsor 2025's DNA-checked "natalensis" was identified before the type had
+ * been sequenced, against public sequences that were mostly ochraceocentrata,
+ * and its caps were "yellow center with white edges" (ochraceocentrata: ochre
+ * centre, pale yellow margin). So its figures are shown for both names. Its
+ * spores (9 to 10 × 5.5 to 6 µm) are smaller than either species' type
+ * (natalensis 10 to 15 × 7 to 9.4; ochraceocentrata 11 to 12.5 × 6.5 to 8,
+ * though one collection had "much smaller spores"), so they settle nothing.
  */
 export const OCHRACEOCENTRATA = {
-  cite: "Discovery of the closest free-living relative of the domesticated ‘magic mushroom’ Psilocybe cubensis in Africa. Proc. R. Soc. B 2026;293:20252270.",
+  cite: "Bradshaw AJ, Sharp C, Van Der Merwe B, Tremble KS, Dentinger BTM. Discovery of the closest free-living relative of the domesticated ‘magic mushroom’ Psilocybe cubensis in Africa. Proc. R. Soc. B 2026;293:20252270.",
   doi: "10.1098/rspb.2025.2270",
 };
 const NATAL_NAMES = ["natalensis", "ochraceocentrata", "nss", "natal super strength"];
@@ -253,7 +305,7 @@ const NATAL_NAMES = ["natalensis", "ochraceocentrata", "nss", "natal super stren
 /** What a strain's name may not say about what it is, or "". */
 export function identityNote(strain: string): string {
   if (!NATAL_NAMES.includes(key(strain))) return "";
-  return "Most “natalensis” grown and sold, Natal Super Strength (NSS) included, is probably Psilocybe ochraceocentrata, a species named in 2026: four of five public “natalensis” DNA sequences match it, not the 1995 P. natalensis. The two look alike, so only a DNA test tells them apart reliably. These figures come from cultivated “natalensis” identified before 2026, so they likely describe ochraceocentrata.";
+  return "Most “natalensis” grown and sold, Natal Super Strength (NSS) included, is probably Psilocybe ochraceocentrata, named in 2026: four of five public “natalensis” DNA sequences match it, not the 1995 P. natalensis. It's the closest wild relative of P. cubensis, and not a close one of true natalensis. Nothing known tells them apart by eye; a DNA (ITS) test against the 2026 reference sequences does. These figures come from cultivated “natalensis” identified before 2026, so they likely describe ochraceocentrata.";
 }
 
 /** Field Notes' psilocybin microdose: up to 3 mg (`psilocybinTier` in dosedetail.ts). */
@@ -265,15 +317,17 @@ const MICRO_G = 0.3;
  * A measured strain's microdose cutoff in grams dried, when it's lower than
  * the usual 0.3 g (owner's request, 2026-12-12: natalensis is clearly active
  * at 0.3 g). The grams that hold 3 mg of psilocybin, counting psilocin as
- * psilocybin, at the strongest average measured for it, rounded down to
- * 0.01 g. Only rows with an average count, and the cutoff only ever goes
+ * psilocybin, at the strongest average measured for it (plain cubensis: the
+ * middle cultivar, `CUBENSIS_TYPICAL`), rounded down to 0.01 g. Only rows with an average count, and the cutoff only ever goes
  * down: one lab's weak batch is no reason to call more a microdose. null for
  * anything else. `STRAIN_MICRODOSE` in stats.rs mirrors it; a test checks.
  */
 export function strainMicroCutoff(strain: string): number | null {
-  const eq = potencyFor(strain)
-    .filter((r) => r.psilocybin.mean != null)
-    .map((r) => r.psilocybin.mean! + (r.psilocin?.mean ?? 0) * PSILOCIN_AS_PSILOCYBIN);
+  const rows = potencyFor(strain);
+  const t = CUBENSIS_TYPICAL;
+  const eq = isCubensis(rows)
+    ? [t.psilocybin.mean! + t.psilocin.mean! * PSILOCIN_AS_PSILOCYBIN]
+    : rows.filter((r) => r.psilocybin.mean != null).map((r) => r.psilocybin.mean! + (r.psilocin?.mean ?? 0) * PSILOCIN_AS_PSILOCYBIN);
   if (!eq.length) return null;
   const cut = Math.floor((MICRO_MG * 100) / Math.max(...eq)) / 100;
   return cut < MICRO_G ? cut : null;

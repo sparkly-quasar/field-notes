@@ -2042,17 +2042,27 @@ stronger than usual also lowers its microdose cutoff ("By mushroom strain"
 under Microdose cutoffs), the one place potency changes how a dose is read.
 
 "Natalensis", "NSS", "Natal Super Strength" and "ochraceocentrata" all read
-Windsor's natalensis row, with a note (`identityNote`): most cultivated
-"natalensis" is probably P. ochraceocentrata (Proc. R. Soc. B 2026;293:
-20252270), named as a cryptic species after four of five public "natalensis"
-sequences matched it and not the 1995 type. Windsor's samples were
-DNA-identified before 2026, against those sequences, their caps were "yellow
-center with white edges" (the species is named for its ochre centre), and their
-spores (9 to 10 × 5.5 to 6 µm) were smaller than the 1995 description's (10 to
-15 × 7 to 9.4 µm), so they likely are ochraceocentrata. Only the abstract and
-summaries were read: the paper's full text refused automated reads, so its
-morphology section (what, if anything, tells the two apart by eye) is still
-to read. **Reference only otherwise**: it
+Windsor's natalensis row, with a note (`identityNote`), from Bradshaw et al.
+2026 (Proc. R. Soc. B 293:20252270; read in full from the owner's copy).
+P. ochraceocentrata is a cryptic species, the closest wild relative of P.
+cubensis; the P. natalensis holotype sits elsewhere (beside P. chuxiongensis
+and P. maluti) and matched no public sequence. The NSS sequence didn't match
+the natalensis type, and four of five public "natalensis" sequences clustered
+with ochraceocentrata. The paper tells ochraceocentrata from cubensis by DNA
+and capitate cheilocystidia, gives nothing that tells it from natalensis by
+eye, and measured no psilocybin (the gene cluster is present). Windsor's
+samples were DNA-identified before the type was sequenced, against those
+public sequences, and had "yellow center" caps (ochraceocentrata: ochre
+centre, pale yellow margin), so they likely are ochraceocentrata. Their
+spores (9 to 10 × 5.5 to 6 µm) are smaller than both types', so spores settle
+nothing.
+
+A dose that says only "cubensis" reads as `CUBENSIS_TYPICAL`: the middle of
+Sharchaton's 14 cultivars (7.3 mg/g psilocybin, half of them 5.1 to 11.5),
+not lowest to highest across both studies (0.65 to 19.6, owner: "isn't
+helpful at all"). Wild collections stay in the chart.
+
+**Reference only otherwise**: it
 never changes how a dose is read (a strain is a note; mushroom doses stay in
 grams against the gram ranges). Units are mg per gram dry weight (10 mg/g is
 1%). One row per source, so a species measured twice shows twice.
