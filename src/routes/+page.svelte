@@ -154,7 +154,8 @@
   import RefSuggest from "$lib/RefSuggest.svelte";
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave } from "$lib/tagging";
-  import { CACTUS_RANGES_FROM, describeAmount, detailOf, inUnit, isCactus, measure, microCutoff, psilocybinTier } from "$lib/dosedetail";
+  import { CACTUS_RANGES_FROM, describeAmount, detailOf, inUnit, isCactus, isMushroom, measure, microCutoff, psilocybinTier } from "$lib/dosedetail";
+  import MushroomPotency from "$lib/MushroomPotency.svelte";
   import { ALL_PARTS, experiencePdf, pdfFilename, type PdfParts } from "$lib/pdf";
   import {
     enable as autostartEnable,
@@ -3652,6 +3653,7 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
                 {/if}
                 <div class="muted attribution">Field Notes dose reference, based on DoseWiki (CC0) with substantial revisions · reference only, verify before dosing</div>
               </div>
+              {#if isMushroom(kbDose.name)}<MushroomPotency />{/if}
             {/if}
 
             {#if kbOpen.sections.length}

@@ -2012,6 +2012,31 @@ cubensis about 0.9 to 1.4% psilocybin and psilocin across five strains, LC-MS/MS
 kratom leaf (0.75 to 2.7% mitragynine by dry weight, a Thai field study), salvia
 leaf (0.09 to 0.37% salvinorin A, average 0.25%, 20 plants).
 
+#### Mushroom potency reference (owner's request, 2026-12-12)
+
+How much psilocybin dried mushrooms have been measured to hold, by species and
+by P. cubensis cultivar: `POTENCY_ROWS` in `src/lib/potency.ts`, drawn by
+`MushroomPotency.svelte` with the dose reference for psilocybin mushrooms
+(Check → Look up on the phone, the reference entry on the computer), and one
+line under a dose's strain when it has been measured. **Reference only**: it
+never changes how a dose is read (a strain is a note; mushroom doses stay in
+grams against the gram ranges). Units are mg per gram dry weight (10 mg/g is
+1%). One row per source, so a species measured twice shows twice.
+
+| Source | What it gives | Caveats |
+|---|---|---|
+| Sharchaton et al. 2026, J. Fungi 12:486 (Table 1, Table 2) | 14 cubensis cultivars, mean ± SD; single-mushroom CV 13 to 23% | One lab, one grow each, HPLC; freeze-dried |
+| Windsor et al. 2025, J. AOAC Int. qsaf007 (Table 3) | Six cultivated species incl. P. natalensis, range and mean | One commercial lab, HPTLC (less specific than MS); freezing before drying cut psilocybin drastically |
+| Gotvaldová et al. 2022, IJMS 23:14068 (Table 1) | Mostly wild collections of many species, range | Dried ≤40 °C and stored before analysis, sometimes long; UHPLC-MS/MS |
+| Goff et al. 2024, Anal. Chim. Acta 1288:342161 | Five cubensis cultivars, mean ± SD | Read from Kurzbaum et al. 2025's table, not the paper |
+| Bigwood & Beug 1982, J. Ethnopharmacol. 5:287 | Ecuadorian and Amazon cubensis across flushes | Read from Kurzbaum et al. 2025's table, not the paper |
+
+All read in full on 2026-12-12. Left out for want of a source read in full:
+Panaeolus cyanescens, Golden Teacher on its own (only measured crossed with
+Jack Frost), Gartz's 1995 P. natalensis figures (0.46 to 0.60% in a search
+summary). Erowid's reproduction of Stamets's table and Oxford Academic refuse
+automated reads, so they weren't used. Truffles keep their own `POTENCY`.
+
 #### Microdoses in Stats (owner's request, 2026-12-01, shipped v0.37.0)
 
 With microdoses in view, Stats gives them apart from full doses: the experiences

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/**
+ * How much psilocybin dried mushrooms have been measured to hold, by species
+ * and by P. cubensis cultivar (owner's request, 2026-12-12). Reference only:
+ * shown as a chart beside the dose reference and as a note under a dose's
+ * strain. Never used to work out a dose's amount (a strain is a note).
+ *
+ * Every figure is copied from a table in the source named on its row, in mg
+ * per gram of dry weight (10 mg/g = 1%). Sources were read in full on
+ * 2026-12-12; two rows come from a review's table and say so. Labs, methods,
+ * drying and storage differ between sources, so rows compare best within a
+ * source. Not included, for want of a source read in full: Panaeolus
+ * cyanescens, Gartz's 1995 P. natalensis figures, truffles (their own
+ * `POTENCY` in dosedetail.ts).
+ *
+ * Imports nothing, so `npm test` runs it directly.
+ */
+
+export interface Measured {
+  /** mg per g dried. */
+  low: number;
+  high: number;
+  /** The average, when the source gives one. */
+  mean?: number;
+}
+
+export interface PotencyRow {
+  /** As the source names it ("Penis Envy", "Psilocybe azurescens"). */
+  name: string;
+  group: "species" | "cultivar";
+  /** Other names a dose's strain might use for it. */
+  aliases?: string[];
+  psilocybin: Measured;
+  /** Psilocybin becomes psilocin in the body, so psilocin adds to strength too.
+   *  Absent when the source doesn't say; `{ low: 0, high: 0 }` when below detection. */
+  psilocin?: Measured;
+  /** "range": lowest to highest measured. "sd": mean ± one standard deviation. */
+  spread: "range" | "sd";
+  /** What was measured: "12 samples", "9 mushrooms from 4 collections". */
+  n: string;
+  source: SourceKey;
+}
+
+export type SourceKey = "S26" | "W25" | "G22" | "Goff24" | "BB82";
+
+export interface Source {
+  short: string;
+  cite: string;
+  doi: string;
+  /** How the mushrooms were grown, dried and measured. */
+  how: string;
+}
+
+export const SOURCES: Record<SourceKey, Source> = {
+  S26: {
+    short: "Sharchaton et al. 2026",
+    cite: "Sharchaton A, Parsha S, Azerrad SP, Dekel Y, Rabah N, Páleníček T, Kurzbaum E. Surprising variability in tryptamine profiles of Psilocybe cubensis fruiting bodies: inter- and intra-strain differences across 14 strains cultivated under controlled conditions. J. Fungi 2026;12:486 (Table 1).",
+    doi: "10.3390/jof12070486",
+    how: "14 cultivars grown side by side in one lab, freeze-dried, HPLC. Mean ± SD of at least three extracts of each cultivar's pooled powder. Single mushrooms of one cultivar differed by 13 to 23% (CV, Table 2).",
+  },
+  W25: {
+    short: "Windsor et al. 2025",
+    cite: "Windsor C, Kreynes AE, Chilton JS, Chioffi WA, Niebergall C, Dodds K. Development of Psilocybe mushroom species reference material: cultivation parameters and chemical profiles. J. AOAC Int. 2025 (Table 3).",
+    doi: "10.1093/jaoacint/qsaf007",
+    how: "Six species grown indoors by one commercial lab, freeze-dried right after harvest, HPTLC. Freezing mushrooms before drying cut psilocybin drastically (1.29% to 0.08% in P. zapotecorum).",
+  },
+  G22: {
+    short: "Gotvaldová et al. 2022",
+    cite: "Gotvaldová K, Borovička J, Hájková K, Cihlářová P, Rockefeller A, Kuchař M. Extensive collection of psychotropic mushrooms with determination of their tryptamine alkaloids. Int. J. Mol. Sci. 2022;23:14068 (Table 1).",
+    doi: "10.3390/ijms232214068",
+    how: "226 mushrooms from 82 collections, mostly wild, dried at no more than about 40 °C and stored in the dark until analysis (sometimes long after), UHPLC-MS/MS.",
+  },
+  Goff24: {
+    short: "Goff et al. 2024",
+    cite: "Goff R, Smith M, Islam S, et al. Determination of psilocybin and psilocin content in multiple Psilocybe cubensis mushroom strains using liquid chromatography-tandem mass spectrometry. Anal. Chim. Acta 2024;1288:342161. Figures as tabulated in Kurzbaum E, et al. J. Fungi 2025;11:99 (Table 1).",
+    doi: "10.3390/jof11020099",
+    how: "Lab-grown (Scottsdale Research Institute), LC-MS/MS. Mean ± SD. Read here from a review's table, not the paper itself.",
+  },
+  BB82: {
+    short: "Bigwood & Beug 1982",
+    cite: "Bigwood J, Beug MW. Variation of psilocybin and psilocin levels with repeated flushes (harvests) of mature sporocarps of Psilocybe cubensis. J. Ethnopharmacol. 1982;5:287–291. Figures as tabulated in Kurzbaum E, et al. J. Fungi 2025;11:99 (Table 1).",
+    doi: "10.3390/jof11020099",
+    how: "Grown on rye from Peruvian spore prints, across repeated flushes. Read here from a review's table, not the paper itself.",
+  },
+};
+
+const sd = (mean: number, s: number): Measured => ({ low: Math.max(0, +(mean - s).toFixed(2)), high: +(mean + s).toFixed(2), mean });
+const none: Measured = { low: 0, high: 0 };
+
+export const POTENCY_ROWS: PotencyRow[] = [
+  // ---- species ----
+  { name: "Psilocybe cubensis", group: "species", aliases: ["cubensis", "cubes"], psilocybin: { low: 2.03, high: 19.6 }, spread: "range", n: "averages of 14 cultivars", source: "S26" },
+  { name: "Psilocybe cubensis", group: "species", aliases: ["cubensis", "cubes"], psilocybin: { low: 0.651, high: 3.509 }, psilocin: { low: 0.208, high: 5.344 }, spread: "range", n: "9 mushrooms from 4 collections", source: "G22" },
+  { name: "Psilocybe azurescens", group: "species", aliases: ["azurescens", "azzies"], psilocybin: { low: 8.1, high: 17.7, mean: 13.3 }, psilocin: { low: 0.8, high: 2.9, mean: 2.0 }, spread: "range", n: "12 samples", source: "W25" },
+  { name: "Psilocybe zapotecorum", group: "species", aliases: ["zapotecorum"], psilocybin: { low: 10.9, high: 18.9, mean: 14.6 }, psilocin: { low: 0.2, high: 1.7, mean: 1.0 }, spread: "range", n: "25 samples", source: "W25" },
+  { name: "Psilocybe zapotecorum", group: "species", aliases: ["zapotecorum"], psilocybin: { low: 9.022, high: 9.655 }, psilocin: { low: 0.293, high: 0.369 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
+  { name: "Psilocybe cyanescens", group: "species", aliases: ["cyanescens", "wavy caps"], psilocybin: { low: 8.2, high: 13.2, mean: 10.6 }, psilocin: { low: 0.4, high: 2.9, mean: 1.2 }, spread: "range", n: "12 samples", source: "W25" },
+  { name: "Psilocybe cyanescens", group: "species", aliases: ["cyanescens", "wavy caps"], psilocybin: { low: 2.34, high: 13.808 }, psilocin: { low: 0.409, high: 10.018 }, spread: "range", n: "13 mushrooms from 4 collections", source: "G22" },
+  { name: "Psilocybe natalensis", group: "species", aliases: ["natalensis"], psilocybin: { low: 6.2, high: 13.4, mean: 10.3 }, psilocin: { low: 2.6, high: 3.8, mean: 3.0 }, spread: "range", n: "5 samples", source: "W25" },
+  { name: "Psilocybe subaeruginosa", group: "species", aliases: ["subaeruginosa", "subs"], psilocybin: { low: 6.7, high: 15.8, mean: 10.1 }, psilocin: { low: 1.0, high: 4.5, mean: 2.6 }, spread: "range", n: "14 samples", source: "W25" },
+  { name: "Psilocybe subaeruginosa", group: "species", aliases: ["subaeruginosa", "subs"], psilocybin: { low: 0.102, high: 0.195 }, psilocin: { low: 0.081, high: 0.326 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
+  { name: "Psilocybe stuntzii", group: "species", aliases: ["stuntzii"], psilocybin: { low: 4.5, high: 11.1, mean: 8.4 }, psilocin: { low: 0.6, high: 1.2, mean: 0.9 }, spread: "range", n: "15 samples", source: "W25" },
+  { name: "Psilocybe semilanceata", group: "species", aliases: ["semilanceata", "liberty caps", "liberty cap", "libs"], psilocybin: { low: 1.28, high: 11.421 }, psilocin: { low: 0.033, high: 0.619 }, spread: "range", n: "18 mushrooms from 5 collections", source: "G22" },
+  { name: "Psilocybe serbica var. bohemica", group: "species", aliases: ["bohemica", "psilocybe bohemica"], psilocybin: { low: 1.553, high: 15.543 }, psilocin: { low: 0.027, high: 2.485 }, spread: "range", n: "20 mushrooms from 8 collections", source: "G22" },
+  { name: "Psilocybe mexicana", group: "species", aliases: ["mexicana"], psilocybin: { low: 3.286, high: 3.934 }, psilocin: { low: 1.944, high: 1.974 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
+  { name: "Panaeolus cinctulus", group: "species", aliases: ["cinctulus", "panaeolus subbalteatus", "subbalteatus"], psilocybin: { low: 0.114, high: 1.578 }, psilocin: { low: 0.007, high: 0.257 }, spread: "range", n: "12 mushrooms from 3 collections", source: "G22" },
+
+  // ---- P. cubensis cultivars ----
+  { name: "Mak IND", group: "cultivar", psilocybin: sd(19.6, 2.93), psilocin: sd(0.65, 0.38), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Penis Envy", group: "cultivar", aliases: ["PE"], psilocybin: sd(15.49, 1.08), psilocin: sd(1.77, 0.14), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Sat", group: "cultivar", psilocybin: sd(13.53, 2.96), psilocin: sd(0.38, 0.17), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Creeper", group: "cultivar", psilocybin: sd(13, 3), psilocin: sd(0.24, 0.07), spread: "sd", n: "one lab grow", source: "Goff24" },
+  { name: "Blue Meanie", group: "cultivar", psilocybin: sd(11.8, 0.4), psilocin: sd(0.36, 0.15), spread: "sd", n: "one lab grow", source: "Goff24" },
+  { name: "Jedi Mind Fck", group: "cultivar", psilocybin: sd(11.58, 1.71), psilocin: sd(0.99, 0.2), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Albino Penis Envy", group: "cultivar", aliases: ["APE", "Albino PE"], psilocybin: sd(11.38, 2.01), psilocin: sd(0.67, 0.3), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "B+", group: "cultivar", aliases: ["B plus"], psilocybin: sd(11.1, 2.5), psilocin: sd(0.22, 0.09), spread: "sd", n: "one lab grow", source: "Goff24" },
+  { name: "Jack Frost × Golden Teacher", group: "cultivar", aliases: ["Jack Frost x Golden Teacher"], psilocybin: sd(11.03, 1.52), psilocin: sd(0.15, 0.05), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Texas Yellow", group: "cultivar", psilocybin: sd(10.8, 0.8), psilocin: sd(0.24, 0.05), spread: "sd", n: "one lab grow", source: "Goff24" },
+  { name: "Thai", group: "cultivar", aliases: ["Thai cubensis"], psilocybin: sd(8.1, 0.7), psilocin: sd(0.7, 0.2), spread: "sd", n: "one lab grow", source: "Goff24" },
+  { name: "Enigma", group: "cultivar", psilocybin: sd(7.91, 0.87), psilocin: sd(0.11, 0.03), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Jack Frost × Shakti", group: "cultivar", aliases: ["Jack Frost x Shakti"], psilocybin: sd(6.75, 1.73), psilocin: sd(0.4, 0.22), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Xico", group: "cultivar", psilocybin: sd(6.22, 1.73), psilocin: sd(0.65, 0.36), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Ecuadorian", group: "cultivar", aliases: ["Ecuador"], psilocybin: { low: 4.7, high: 7.6 }, psilocin: { low: 0, high: 0.4 }, spread: "range", n: "repeated flushes of one grow", source: "BB82" },
+  { name: "Amazon", group: "cultivar", aliases: ["Amazonian"], psilocybin: { low: 5.7, high: 5.7 }, psilocin: { low: 0, high: 0.1 }, spread: "range", n: "repeated flushes of one grow", source: "BB82" },
+  { name: "Mal", group: "cultivar", psilocybin: sd(5.62, 0.36), psilocin: sd(0.38, 0.25), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Jack Frost", group: "cultivar", psilocybin: sd(4.95, 0.05), psilocin: none, spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Z+", group: "cultivar", aliases: ["Z plus"], psilocybin: sd(3.24, 0.18), psilocin: none, spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "SE Houston", group: "cultivar", aliases: ["Southeast Houston"], psilocybin: sd(2.28, 0.6), psilocin: sd(0.68, 0.14), spread: "sd", n: "one lab grow", source: "S26" },
+  { name: "Oak Ridge light", group: "cultivar", aliases: ["Oak Ridge"], psilocybin: sd(2.03, 0.56), psilocin: sd(0.49, 0.23), spread: "sd", n: "one lab grow", source: "S26" },
+];
+
+/** A strain as written, for matching: lower case, "x" for "×", one space, no "P." or "Psilocybe" prefix. */
+function key(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\(.*?\)/g, " ")
+    .replace(/×/g, " x ")
+    .replace(/^\s*(psilocybe|p\.)\s+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The measured rows for a dose's strain ("penis envy", "Liberty caps"), or none. */
+export function potencyFor(strain: string): PotencyRow[] {
+  const k = key(strain);
+  if (!k) return [];
+  return POTENCY_ROWS.filter((r) => [r.name, ...(r.aliases ?? [])].some((n) => key(n) === k));
+}
+
+const fmt = (v: number) => String(v < 10 ? +v.toFixed(1) : Math.round(v));
+
+/**
+ * One line for under a dose's strain: what it has been measured at, in mg per
+ * gram dried, and from how many sources. "" when there's nothing measured.
+ */
+export function potencyNote(strain: string): string {
+  const rows = potencyFor(strain);
+  if (!rows.length) return "";
+  const name = rows[0].name;
+  if (rows.length === 1) {
+    const r = rows[0];
+    const p = r.psilocybin;
+    const amount = p.mean != null && r.spread === "sd" ? `about ${fmt(p.mean)}` : p.low === p.high ? fmt(p.low) : `${fmt(p.low)} to ${fmt(p.high)}`;
+    return `${name} has been measured at ${amount} mg psilocybin per gram dried (${SOURCES[r.source].short}, ${r.n}).`;
+  }
+  const low = Math.min(...rows.map((r) => r.psilocybin.low));
+  const high = Math.max(...rows.map((r) => r.psilocybin.high));
+  return `${name} has been measured at ${fmt(low)} to ${fmt(high)} mg psilocybin per gram dried, across ${rows.length} studies.`;
+}
