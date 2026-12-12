@@ -432,6 +432,20 @@ pub fn set_substance_kind_in(db: &Db, substance: String, kind: String) -> Result
     db.with(|c| crate::kinds::set_kind(c, &substance, &kind))
 }
 
+// ---------- strains ----------
+
+/// Strains already logged for a substance, newest first: offered when logging
+/// another mushroom or truffle dose.
+#[tauri::command]
+pub fn list_strains(db: State<'_, Db>, substance: String) -> Result<Vec<String>, String> {
+    list_strains_in(&db, substance)
+}
+
+/// [`list_strains`] against any person's journal (the portal picks it by device).
+pub fn list_strains_in(db: &Db, substance: String) -> Result<Vec<String>, String> {
+    db.with(|c| db::list_strains(c, &substance))
+}
+
 // ---------- capsule kinds ----------
 
 /// Saved capsule (pill, tab) kinds for a substance: "00 caps, 0.45 g".

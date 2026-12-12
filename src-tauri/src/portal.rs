@@ -514,6 +514,7 @@ pub const EXPOSED: &[&str] = &[
     "delete_timeline_event",
     "delete_substance",
     "list_unit_kinds",
+    "list_strains",
     "save_unit_kind",
     "delete_unit_kind",
     "set_bedtime",
@@ -750,6 +751,7 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "delete_experience" => done(commands::delete_experience_in(db, arg(&args, "id")?)),
         "delete_dose" => done(commands::delete_dose_in(db, arg(&args, "id")?)),
         "list_unit_kinds" => done(commands::list_unit_kinds_in(db, arg(&args, "substance")?)),
+        "list_strains" => done(commands::list_strains_in(db, arg(&args, "substance")?)),
         "save_unit_kind" => {
             done(commands::save_unit_kind_in(db, arg(&args, "substance")?, arg(&args, "kind")?))
         }

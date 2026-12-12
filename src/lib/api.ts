@@ -49,6 +49,7 @@ const ROUTED = new Set([
   "delete_timeline_event",
   "delete_substance",
   "list_unit_kinds",
+  "list_strains",
   "save_unit_kind",
   "delete_unit_kind",
   "set_bedtime",
@@ -144,6 +145,7 @@ export interface Dose {
   unit_label?: string;
   estimate?: number | null;
   estimate_unit?: string;
+  strain?: string;
   /** What this amount tends to do, for the few substances whose effects change
    *  with the amount (profiles.rs): "more stimulating at this amount". */
   profile?: { key: string; label: string; note: string; caution?: string } | null;
@@ -164,6 +166,8 @@ export interface DoseDetail {
   /** An edible's estimated content for the whole dose: "g" (dried mushroom) or "mg psilocybin". */
   estimate?: number | null;
   estimate_unit?: string;
+  /** A mushroom or truffle dose's strain, as written ("Golden Teacher"). */
+  strain?: string;
 }
 
 /** A named capsule (pill, tab) for one substance: "00 caps, 0.45 g". */
@@ -289,6 +293,8 @@ export const updateTimelineEvent = (id: number, update: TimelineUpdate) =>
 export const deleteExperience = (id: number) => invoke<void>("delete_experience", { id });
 export const deleteDose = (id: number) => invoke<void>("delete_dose", { id });
 export const listUnitKinds = (substance: string) => invoke<UnitKind[]>("list_unit_kinds", { substance });
+/** Strains already logged for a substance, newest first. */
+export const listStrains = (substance: string) => invoke<string[]>("list_strains", { substance });
 export const saveUnitKind = (substance: string, kind: Omit<UnitKind, "id" | "substance">) =>
   invoke<UnitKind>("save_unit_kind", { substance, kind });
 export const deleteUnitKind = (id: number) => invoke<void>("delete_unit_kind", { id });
@@ -606,6 +612,8 @@ export interface StatsDosePoint {
   tier?: string | null;
   /** How to say it: "microdose", "low dose", "common", "high"... */
   tier_label?: string | null;
+  /** A mushroom or truffle dose's strain; empty when not said. Missing from older servers. */
+  strain?: string;
 }
 export interface StatsUnitSeries {
   unit: string;

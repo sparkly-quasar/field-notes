@@ -139,6 +139,76 @@ export function median(xs: number[]): number | null {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
+export interface StrainRow {
+  /** As most recently written; null for doses that didn't say. */
+  strain: string | null;
+  experiences: number;
+  doses: number;
+  /** Median amount, in `unit`, of the doses that have one in it. */
+  amount: number | null;
+  /** How many of those doses the median is over. */
+  amounts: number;
+  /** Average rating of the rated experiences with this strain, and how many. */
+  rating: number | null;
+  rated: number;
+  /** The newest dose's time. */
+  last: number | null;
+}
+
+/**
+ * A substance's doses grouped by strain (owner's request, 2026-12-12), for
+ * Stats. Spellings that differ only in case are one strain, shown as most
+ * recently written. Strains with the most experiences first; doses that don't
+ * say a strain last, as "not said". Nothing at all when no dose says one.
+ *
+ * `points` are every dose of the substance, each with its amount in its own
+ * series' `unit`; the median is over those in `unit` only, so an edible's mg of
+ * psilocybin never mixes with grams. An experience with two strains counts, and
+ * its rating counts, toward both.
+ */
+export function byStrain(
+  points: { experience_id: number; taken_at: string; amount: number | null; unit: string; strain?: string | null }[],
+  unit: string,
+  ratings: Map<number, number | null | undefined>,
+): StrainRow[] {
+  if (!points.some((p) => (p.strain ?? "").trim())) return [];
+  const groups = new Map<string, { name: string; nameT: number; exps: Set<number>; doses: number; amts: number[]; last: number | null }>();
+  for (const p of points) {
+    const name = (p.strain ?? "").trim();
+    const k = name.toLowerCase();
+    const t = ts(p.taken_at);
+    const g = groups.get(k) ?? { name, nameT: -Infinity, exps: new Set<number>(), doses: 0, amts: [], last: null };
+    if (t != null && t >= g.nameT) {
+      g.name = name;
+      g.nameT = t;
+    }
+    g.exps.add(p.experience_id);
+    g.doses++;
+    if (p.amount != null && p.unit === unit) g.amts.push(p.amount);
+    if (t != null && (g.last == null || t > g.last)) g.last = t;
+    groups.set(k, g);
+  }
+  const rows: StrainRow[] = [...groups.entries()].map(([k, g]) => {
+    const rs = [...g.exps].map((id) => ratings.get(id)).filter((r): r is number => r != null);
+    return {
+      strain: k ? g.name : null,
+      experiences: g.exps.size,
+      doses: g.doses,
+      amount: median(g.amts),
+      amounts: g.amts.length,
+      rating: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null,
+      rated: rs.length,
+      last: g.last,
+    };
+  });
+  return rows.sort((a, b) =>
+    (a.strain == null ? 1 : 0) - (b.strain == null ? 1 : 0) ||
+    b.experiences - a.experiences ||
+    b.doses - a.doses ||
+    (a.strain ?? "").localeCompare(b.strain ?? ""),
+  );
+}
+
 const logFact = (n: number) => {
   let s = 0;
   for (let i = 2; i <= n; i++) s += Math.log(i);

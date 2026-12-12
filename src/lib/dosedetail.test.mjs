@@ -24,7 +24,8 @@ test("truffles are mg of psilocybin at a typical potency, fresh unless said", as
   assert.deepEqual(assumedRange(fresh), [6, 17]);
   assert.equal(psilocybinTier(fresh.amount), "moderate");
   assert.equal(measure("Philosopher's stones", 2, "g", { form: "dried" }).amount, 10, "dried at 0.5%");
-  assert.equal(psilocybinTier(measure("truffles", 3, "g", { form: "fresh" }).amount), "microdose");
+  assert.equal(psilocybinTier(measure("truffles", 2, "g", { form: "fresh" }).amount), "microdose");
+  assert.equal(psilocybinTier(measure("truffles", 3, "g", { form: "fresh" }).amount), "low", "over 2 mg since 2026-12-12");
   assert.equal(describeAmount("Magic truffles", 15, "g", { form: "fresh" }), "15 g fresh (about 15 mg psilocybin, at a typical 0.1%)");
   assert.equal(measure("Magic truffles", 20, "g", { form: "edible" }), null, "an edible is its estimate");
 });
@@ -92,13 +93,14 @@ test("units of mass convert; nothing else does", () => {
 test("microdose cutoffs: the table, a psychedelic's threshold, or never", async () => {
   const { microCutoff } = await import("./dosedetail.ts");
   assert.deepEqual(microCutoff("LSD", true, 10, "µg"), { amount: 20, unit: "µg" });
-  assert.deepEqual(microCutoff("shrooms", true, 0.25, "g"), { amount: 0.3, unit: "g" });
+  assert.deepEqual(microCutoff("shrooms", true, 0.25, "g"), { amount: 0.2, unit: "g" });
   assert.deepEqual(microCutoff("2C-E", true, 2, "mg"), { amount: 2, unit: "mg" });
+  assert.deepEqual(microCutoff("4-AcO-DMT", true, 5, "mg"), { amount: 2, unit: "mg" }, "psilocybin's line, 2026-12-12");
   assert.deepEqual(microCutoff("DMT", true, 10, "mg"), { amount: 10, unit: "mg" }, "a very small hit");
   assert.equal(microCutoff("25I-NBOMe", true, 50, "µg"), null);
   assert.equal(microCutoff("Caffeine", false, 10, "mg"), null);
   assert.deepEqual(microCutoff("Mescaline", true, 100, "mg"), { amount: 50, unit: "mg" }, "owner's figure, 2026-12-01");
-  assert.deepEqual(microCutoff("Golden Teacher mushrooms", false, null, ""), { amount: 0.3, unit: "g" }, "the table needs no reference");
+  assert.deepEqual(microCutoff("Golden Teacher mushrooms", false, null, ""), { amount: 0.2, unit: "g" }, "the table needs no reference");
 });
 
 test("cactus is its mescaline estimate or nothing, never its weight", async () => {
@@ -119,4 +121,24 @@ test("cactus without an estimate is read at a typical potency, never fresh", asy
   assert.equal(measure("Peyote", 2, "g", {}).amount, 60, "dried peyote at 3%");
   assert.equal(measure("San Pedro", 300, "g", { form: "fresh" }), null, "fresh cactus is mostly water");
   assert.equal(describeAmount("San Pedro", 1.5, "g", {}), "1.5 g (about 15 mg mescaline, at a typical 1%)");
+});
+
+test("a mushroom or truffle dose can say its strain, shown after the amount", async () => {
+  const { hasStrain, strainSuggestions, detailOf } = await import("./dosedetail.ts");
+  assert.ok(hasStrain(M) && hasStrain("shrooms") && hasStrain("Magic truffles"));
+  assert.ok(!hasStrain("LSD") && !hasStrain("San Pedro") && !hasStrain("Kratom"));
+  assert.equal(describeAmount(M, 3.5, "g", { strain: "Golden Teacher" }), "3.5 g, Golden Teacher");
+  assert.equal(describeAmount(M, 3, "g", { form: "fresh", strain: " B+ " }), "3 g fresh (about 0.3 g dried), B+");
+  assert.equal(describeAmount(M, 1, "g", { strain: "" }), "1 g", "no strain, nothing added");
+  // It's a note, never a way to work the amount out.
+  assert.deepEqual(measure(M, 2, "g", { strain: "Penis Envy" }), measure(M, 2, "g", {}));
+  assert.equal(detailOf({ strain: "Penis Envy" }).strain, "Penis Envy");
+  assert.equal(detailOf({}).strain, "");
+  // Their own first, then well-known ones, each once whatever the case.
+  const got = strainSuggestions(M, ["Ecuador", "golden teacher"]);
+  assert.deepEqual(got.slice(0, 2), ["Ecuador", "golden teacher"]);
+  assert.ok(!got.includes("Golden Teacher"));
+  assert.ok(strainSuggestions("Magic truffles").includes("Tampanensis"));
+  assert.ok(!strainSuggestions("Magic truffles").includes("Golden Teacher"));
+  assert.deepEqual(strainSuggestions("LSD", ["x"]), []);
 });

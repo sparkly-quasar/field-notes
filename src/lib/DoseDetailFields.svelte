@@ -8,14 +8,26 @@
     an estimate in grams of dried mushroom or mg of psilocybin, or none.
   - a counted unit (capsule, pill, tab, piece): how much is in each, from the
     kinds saved for this substance, a one-off amount, or "not sure".
+  - mushrooms and truffles: which strain, typed or picked from the strains
+    already logged for this substance and some well-known ones. A mushroom
+    strain that's been measured says so, and what this dose's dried grams of
+    it would hold in psilocybin and psilocin, and its microdose when that's
+    under the usual 0.2 g (potency.ts). "Natalensis" also says it's probably
+    P. ochraceocentrata.
 
   `detail` is what gets saved. With `suggest`, a new dose starts on the capsule
   kind used last for this substance; an edit (`suggest={false}`) never changes
   what a dose already says. Used by every dose form, on the computer and phone.
 -->
+<script lang="ts" module>
+  /** Each form's strain list needs its own id: a page can hold several forms. */
+  let instances = 0;
+</script>
+
 <script lang="ts">
-  import { listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure } from "$lib/dosedetail";
+  import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
+  import { MICRO_G, MICRO_MG, identityNote, potencyEstimate, potencyNote, strainMicroCutoff } from "$lib/potency";
+  import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
     substance,
@@ -49,6 +61,12 @@
   $effect(() => {
     if (!cactus && detail.estimate_unit === CACTUS_ESTIMATE) {
       detail = { ...detail, estimate: null, estimate_unit: "" };
+    }
+  });
+  // A strain belongs to mushrooms and truffles only.
+  $effect(() => {
+    if (!hasStrain(substance) && detail.strain) {
+      detail = { ...detail, strain: "" };
     }
   });
   $effect(() => {
@@ -152,6 +170,33 @@
     }
   }
 
+  // ---- strain ----
+  const strainId = `dd-strain-${++instances}`;
+  const showStrain = $derived(hasStrain(substance));
+  /** Strains already in the journal for this substance, newest first. */
+  let myStrains = $state<string[]>([]);
+  $effect(() => {
+    const s = substance.trim();
+    if (!hasStrain(s)) {
+      myStrains = [];
+      return;
+    }
+    const t = setTimeout(async () => {
+      const got = await listStrains(s).catch(() => [] as string[]);
+      if (substance.trim() === s) myStrains = got;
+    }, 250);
+    return () => clearTimeout(t);
+  });
+  const strains = $derived(strainSuggestions(substance, myStrains));
+  /** What this strain has been measured at, when it has been (potency.ts).
+   *  Mushrooms only: truffle strains share names with mushroom species
+   *  ("Mexicana") but not their potency. */
+  const measured = $derived(isMushroom(substance) ? potencyNote(detail.strain ?? "") : "");
+  /** What the name may not say ("natalensis" is mostly ochraceocentrata). */
+  const identity = $derived(isMushroom(substance) ? identityNote(detail.strain ?? "") : "");
+  /** A lower microdose cutoff for a strain measured stronger than usual. */
+  const microCut = $derived(isMushroom(substance) ? strainMicroCutoff(detail.strain ?? "") : null);
+
   // ---- what it works out to ----
   const amountNum = $derived(amount === "" || amount == null ? null : Number(amount));
   const freshAs = $derived(
@@ -165,6 +210,13 @@
     return m?.assumed && r ? { m, lo: r[0], hi: r[1] } : null;
   });
   const n = (v: number) => +v.toFixed(v < 10 ? 1 : 0);
+  /** What this dose's dried grams of a measured strain would hold: fresh at a
+   *  tenth, a count at its weight each, an edible at its estimate in grams. */
+  const estimate = $derived.by(() => {
+    if (!measured) return "";
+    const m = measure(substance, amountNum != null && Number.isFinite(amountNum) ? amountNum : null, unit, detail);
+    return m ? potencyEstimate(detail.strain ?? "", inUnit(m.amount, m.unit, "g")) : "";
+  });
 
   // ---- cactus: about how much mescaline ----
   /** The batch's strength, as a percentage of its dried weight: only a way to
@@ -231,6 +283,31 @@
     <p class="dd-note">7-OH products are far stronger than kratom leaf and act like an opioid at any amount, so they aren't compared with leaf's ranges.</p>
   {:else if form === "extract"}
     <p class="dd-note">Extracts are stronger than leaf by weight, so they aren't compared with leaf's ranges.</p>
+  {/if}
+{/if}
+
+{#if showStrain}
+  <div class="dd-row">
+    <label class="dd-label" for={strainId}>Strain</label>
+    <input id={strainId} class="dd-name" list={`${strainId}-list`} autocomplete="off" placeholder="If you know, e.g. Golden Teacher"
+      bind:value={detail.strain} />
+    <datalist id={`${strainId}-list`}>
+      {#each strains as s}<option value={s}></option>{/each}
+    </datalist>
+  </div>
+  {#if identity}
+    <p class="dd-note">{identity}</p>
+  {/if}
+  {#if measured}
+    <p class="dd-note">
+      {measured}
+      {#if estimate}
+        <strong>{estimate}</strong>
+        {#if form === "fresh"}{" "}Fresh weight is read as a tenth of it dried, so this is rougher.{:else if form === "edible"}{" "}That's from your estimate of the dried mushroom in it.{/if}
+      {/if}
+      Batches vary a lot, so yours could be well above or below this.
+      {#if microCut != null}{" "}For this strain, a microdose is up to {microCut} g dried (about {MICRO_MG} mg psilocybin, counting psilocin), not the usual {MICRO_G} g.{/if}
+    </p>
   {/if}
 {/if}
 
