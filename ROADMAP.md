@@ -200,7 +200,7 @@ them, and leaders or facilitators have power over members.
 
 ---
 
-## Proposed: Plan (owner's idea, 2026-12-12)
+## Shipped in v0.40.0: Plan (owner's idea, 2026-12-12)
 
 Lay out an experience before it happens: what, how much, when, why, and where.
 Every warning and dose-tier label comes up in advance, while there's still time
@@ -267,7 +267,7 @@ learning is.
    for one: substances (each showing its ranges when added), amounts, planned
    times (relative to a start time), intention, setting, solo or with a sitter.
    Timed combination check, arcs, tier labels. Save, edit, discard.
-   **Built on `claude/adoring-franklin-bqpor8` (2026-12-12), not yet released.**
+   **Shipped in v0.40.0.**
    What was built, and the calls made along the way:
    - **Where it lives.** Desktop: **Plan** in the sidebar, after Check. Phone: a
      third tab in Check (Combination · Look up · Plan), so the bottom bar keeps
@@ -315,8 +315,7 @@ learning is.
    redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
    never a score, in keeping with Stats' no-streaks rule. A pattern in Stats
    maybe later. **The person picks the trip report (owner's decision,
-   2026-12-12)**, never matched by time. **Built on the branch, not yet
-   released:**
+   2026-12-12)**, never matched by time. **Shipped in v0.40.0:**
    - A saved plan whose start has passed gets **How it went**: the person's own
      trip reports from within two days of the start, nearest first (all of them
      behind "Show all trip reports"), never a note or one kept as a sitter.
@@ -334,7 +333,7 @@ learning is.
      setting, on the desktop and the phone (`PlanForEntry.svelte`).
 4. **Optional prep list.** Tested what you have, a sitter or Never Use Alone,
    water, a way home, regular medications checked. A reminder, never a gate.
-   **Owner approved (2026-12-12); built on the branch, not yet released:**
+   **Owner approved (2026-12-12); shipped in v0.40.0:**
    **Getting ready** on every plan. Seven items of its own (`PREP` in plan.ts,
    `PREP_KEYS` in plans.rs, kept in step by a test), each with a line of why:
    tested what I have (a test says what, not how strong), regular medications
@@ -2194,7 +2193,7 @@ cubensis about 0.9 to 1.4% psilocybin and psilocin across five strains, LC-MS/MS
 kratom leaf (0.75 to 2.7% mitragynine by dry weight, a Thai field study), salvia
 leaf (0.09 to 0.37% salvinorin A, average 0.25%, 20 plants).
 
-#### Mushroom potency reference (owner's request, 2026-12-12)
+#### Mushroom potency reference (owner's request, 2026-12-12, shipped v0.40.0)
 
 How much psilocybin dried mushrooms have been measured to hold, by species and
 by P. cubensis cultivar: `POTENCY_ROWS` in `src/lib/potency.ts`, drawn by
@@ -2262,7 +2261,7 @@ Jack Frost), Gartz's 1995 P. natalensis figures (0.46 to 0.60% in a search
 summary). Erowid's reproduction of Stamets's table and Oxford Academic refuse
 automated reads, so they weren't used. Truffles keep their own `POTENCY`.
 
-#### A more even dose, and storage (owner's request, 2026-12-12)
+#### A more even dose, and storage (owner's request, 2026-12-12, shipped v0.40.0)
 
 Under the potency chart, two short sections (`MushroomPotency.svelte`), and a
 one-line note in a mushroom dose form (`handlingNote` in `potency.ts`), each

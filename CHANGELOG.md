@@ -11,6 +11,48 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.40.0
+
+- **Plan an experience before it happens.** A new **Plan** section (on the
+  phone, a tab in Check) for laying out what you'll take, how much and when,
+  with your intention, setting and who'll be there. Each substance shows its
+  dose ranges, timings and the interactions the reference lists as soon as you
+  name it. The amount is left for you to choose; once you type one, the plan
+  says where it falls ("a strong dose by the reference"). The plan's doses are
+  checked together at their planned times, along with anything you logged in
+  the two days before, and drawn on a chart of how they'd likely overlap. When
+  nothing is flagged, it says plainly that this isn't the same as safe.
+- **Limits and a prep list.** Write down limits you're setting for yourself,
+  and tick through an optional **Getting ready** list: tested what you have,
+  checked your regular medications, someone knows where you'll be, who to call
+  if it gets hard, water, a way home, time to rest. Add your own items too.
+  It's a reminder; nothing waits on it.
+- **How it went.** Once a plan's time has passed, pick the trip report it was
+  for, or say it didn't happen. The plan is then shown beside what you logged,
+  substance by substance, with your intention and limits as you wrote them:
+  something to notice, not a score. The trip report shows it too.
+- **Plans stay apart from your journal.** Nothing planned ever counts as taken,
+  in Today, Stats or the combination checks. Discarding a plan removes it from
+  the journal file entirely (a backup made earlier still has it). Plans live on
+  your computer, so a phone needs to reach it to open them.
+- **Mushroom and truffle strains.** A mushroom or truffle dose can say which
+  strain it was, with the strains you've logged before suggested first. Stats
+  shows each strain's experiences, usual amount and average rating, and counts
+  a strain's other names as one (NSS and Natalensis, PE and Penis Envy).
+- **How strong a strain has been measured.** The psilocybin mushroom reference
+  now charts how much psilocybin labs have measured in dried mushrooms, by
+  species and cultivar, with its sources. A dose of a measured strain says about
+  how much psilocybin and psilocin its dried grams would hold. "Natalensis"
+  notes that most of it is probably P. ochraceocentrata.
+- **A lower microdose line.** A microdose of psilocybin is now up to 2 mg (was
+  3 mg), and of dried mushrooms up to 0.2 g (was 0.3 g; 2 g fresh). Strains
+  measured stronger than usual get a lower line of their own, and 4-AcO-DMT
+  follows psilocybin to 2 mg. Stats reads past doses by the new line.
+- **Grinding, mixing and storage.** The mushroom reference explains how
+  grinding and mixing even out a dose, and how storage changes it (powder can
+  lose about half its psilocybin within a month). A mushroom dose form notes
+  this for powdered and very small doses.
+
 ## v0.39.2
 
 - **The phone's bottom bar stays at the bottom.** On an iPhone, scrolling

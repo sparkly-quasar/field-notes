@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Plans: an experience laid out before it happens (ROADMAP.md, "Proposed: Plan").
+//! Plans: an experience laid out before it happens (ROADMAP.md, "Shipped in v0.40.0: Plan").
 //! What, how much, when, why and where, so every warning and dose-tier label
 //! comes up while there's still time to change it.
 //!
