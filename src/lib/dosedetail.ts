@@ -140,7 +140,7 @@ export function hasStrain(substance: string): boolean {
  * dose is read. Truffles are sold by their own names.
  */
 export const COMMON_STRAINS = {
-  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Psilocybe natalensis", "Psilocybe ochraceocentrata", "Panaeolus cyanescens"],
+  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Natalensis", "Psilocybe ochraceocentrata", "Panaeolus cyanescens"],
   truffles: ["Tampanensis", "Mexicana", "Atlantis", "Hollandia", "Utopia", "Pajaritos", "Galindoi"],
 };
 
@@ -166,8 +166,8 @@ const KNOWN_STRAINS = [...COMMON_STRAINS.mushrooms, ...COMMON_STRAINS.truffles, 
 
 /**
  * The usual spelling of a well-known or measured strain, however it was
- * typed ("golden teacher" → "Golden Teacher", "natalensis" → "Psilocybe
- * natalensis"), or null. Only for showing strains together (Stats,
+ * typed ("golden teacher" → "Golden Teacher", "psilocybe natalensis" →
+ * "Natalensis"), or null. Only for showing strains together (Stats,
  * suggestions): a dose keeps what was written.
  */
 export function knownStrain(name: string): string | null {

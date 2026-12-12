@@ -27,9 +27,12 @@ export interface Measured {
 }
 
 export interface PotencyRow {
-  /** As the source names it ("Penis Envy", "Psilocybe azurescens"). */
+  /** As the source names it ("Penis Envy", "Psilocybe azurescens"), or as
+   *  it's sold when the species is in doubt ("Natalensis"). */
   name: string;
   group: "species" | "cultivar";
+  /** What the name doesn't say, shown under it ("probably P. ochraceocentrata"). */
+  aka?: string;
   /** Other names a dose's strain might use for it. */
   aliases?: string[];
   psilocybin: Measured;
@@ -98,7 +101,7 @@ export const POTENCY_ROWS: PotencyRow[] = [
   { name: "Psilocybe zapotecorum", group: "species", aliases: ["zapotecorum"], psilocybin: { low: 9.022, high: 9.655 }, psilocin: { low: 0.293, high: 0.369 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
   { name: "Psilocybe cyanescens", group: "species", aliases: ["cyanescens", "wavy caps"], psilocybin: { low: 8.2, high: 13.2, mean: 10.6 }, psilocin: { low: 0.4, high: 2.9, mean: 1.2 }, spread: "range", n: "12 samples", source: "W25" },
   { name: "Psilocybe cyanescens", group: "species", aliases: ["cyanescens", "wavy caps"], psilocybin: { low: 2.34, high: 13.808 }, psilocin: { low: 0.409, high: 10.018 }, spread: "range", n: "13 mushrooms from 4 collections", source: "G22" },
-  { name: "Psilocybe natalensis", group: "species", aliases: ["natalensis", "Natal Super Strength", "NSS", "Psilocybe ochraceocentrata", "ochraceocentrata"], psilocybin: { low: 6.2, high: 13.4, mean: 10.3 }, psilocin: { low: 2.6, high: 3.8, mean: 3.0 }, spread: "range", n: "5 samples", source: "W25" },
+  { name: "Natalensis", group: "species", aka: "probably P. ochraceocentrata", aliases: ["natalensis", "Natal Super Strength", "NSS", "Psilocybe ochraceocentrata", "ochraceocentrata"], psilocybin: { low: 6.2, high: 13.4, mean: 10.3 }, psilocin: { low: 2.6, high: 3.8, mean: 3.0 }, spread: "range", n: "5 samples", source: "W25" },
   { name: "Psilocybe subaeruginosa", group: "species", aliases: ["subaeruginosa", "subs"], psilocybin: { low: 6.7, high: 15.8, mean: 10.1 }, psilocin: { low: 1.0, high: 4.5, mean: 2.6 }, spread: "range", n: "14 samples", source: "W25" },
   { name: "Psilocybe subaeruginosa", group: "species", aliases: ["subaeruginosa", "subs"], psilocybin: { low: 0.102, high: 0.195 }, psilocin: { low: 0.081, high: 0.326 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
   { name: "Psilocybe stuntzii", group: "species", aliases: ["stuntzii"], psilocybin: { low: 4.5, high: 11.1, mean: 8.4 }, psilocin: { low: 0.6, high: 1.2, mean: 0.9 }, spread: "range", n: "15 samples", source: "W25" },
@@ -142,8 +145,24 @@ function key(s: string): string {
     .trim();
 }
 
-/** A strain as written, for grouping and matching ("Psilocybe natalensis" and "natalensis" are one). */
+/** A strain as written, for matching ("Psilocybe natalensis" and "natalensis" are one). */
 export const strainKey = key;
+
+/**
+ * Which strain a name is, for grouping in Stats: a measured strain's other
+ * names are one with it ("NSS", "ochraceocentrata" and "natalensis"; "PE" and
+ * "Penis Envy"), anything else by its spelling (`strainKey`).
+ */
+export function strainGroup(strain: string): string {
+  const r = potencyFor(strain)[0];
+  return r ? key(r.name) : key(strain);
+}
+
+/** What a measured strain's name doesn't say ("probably P. ochraceocentrata"), or "". */
+export function strainAka(strain: string): string {
+  const r = potencyFor(strain)[0];
+  return r?.aka && !key(strain).includes(key(r.aka.replace(/^probably /, ""))) ? r.aka : "";
+}
 
 /** The measured rows for a dose's strain ("penis envy", "Liberty caps"), or none. */
 export function potencyFor(strain: string): PotencyRow[] {
