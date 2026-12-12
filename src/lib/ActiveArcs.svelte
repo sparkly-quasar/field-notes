@@ -49,6 +49,7 @@
     now,
     lookup = pwLookup,
     past = false,
+    planned = false,
     compact = false,
     showChart = true,
     onCheck,
@@ -61,6 +62,9 @@
     lookup?: (name: string) => Promise<PwInfo | null>;
     /** A finished trip report: every arc drawn whole, no "now", no rows. */
     past?: boolean;
+    /** A plan (Plans): drawn whole like a finished report, from `now` as its
+     *  start, and worded as what would likely happen. Pass with `past`. */
+    planned?: boolean;
     /** The rows first, the chart behind a tap (remembered on this device). */
     compact?: boolean;
     showChart?: boolean;
@@ -403,7 +407,7 @@
 </script>
 
 {#if shown}
-  <section class="arcs" aria-label={past ? "Arcs" : "Likely still active"}>
+  <section class="arcs" aria-label={planned ? "Planned arcs" : past ? "Arcs" : "Likely still active"}>
     {#if drawChart}
     <div class="chart" bind:clientWidth={width}>
       <svg viewBox="0 0 {chart.W} {chart.H}" width={chart.W} height={chart.H} role="img" aria-label="Each substance's likely effect over time, with a line for now">
@@ -542,7 +546,9 @@
       {/if}
     </div>
     <p class="fine">
-      {past
+      {planned
+        ? "From the dose reference's timings and ranges: how the planned doses would likely overlap, not a prediction."
+        : past
         ? "From the dose reference's timings and ranges: how it likely went, not a measurement."
         : "From the dose reference's timings and ranges: a guide, not a measurement. A line ending isn't an all-clear."}
     </p>

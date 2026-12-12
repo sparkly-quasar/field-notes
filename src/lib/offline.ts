@@ -551,6 +551,12 @@ async function answerHere<T>(cmd: string, args: Record<string, any>): Promise<T>
     case "end_experience":
       keepStorage();
       return update((s) => ob.queue(s, cmd, args, () => [])) as T;
+    case "list_plans":
+    case "save_plan":
+    case "delete_plan":
+      // Plans are kept on the computer, in the journal. A plan only matters
+      // before it happens, so there's no outbox for one.
+      throw new NeedsComputerError(`${why} Plans are kept on your computer, so they're back when it is.`);
     default:
       if (TALK.includes(cmd)) throw new NeedsComputerError(`${why} Talk runs on your computer, so it's back when your computer is.`);
       throw new NeedsComputerError(

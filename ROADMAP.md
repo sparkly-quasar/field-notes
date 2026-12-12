@@ -267,6 +267,44 @@ learning is.
    for one: substances (each showing its ranges when added), amounts, planned
    times (relative to a start time), intention, setting, solo or with a sitter.
    Timed combination check, arcs, tier labels. Save, edit, discard.
+   **Built on `claude/adoring-franklin-bqpor8` (2026-12-12), not yet released.**
+   What was built, and the calls made along the way:
+   - **Where it lives.** Desktop: **Plan** in the sidebar, after Check. Phone: a
+     third tab in Check (Combination · Look up · Plan), so the bottom bar keeps
+     its four places. One component, `src/lib/Plans.svelte`, on both.
+   - **Storage** (`src-tauri/src/plans.rs`): a `plans` table, with the planned
+     doses as JSON inside the row instead of a table of their own. Nothing that
+     reads `doses` can reach them, so "never taken" holds by construction, and a
+     test checks it. Commands `list_plans`, `save_plan`, `delete_plan`, exposed
+     to the phone and routed for a laptop connected to a server.
+   - **Discard leaves nothing in the file:** saves and deletes run with SQLite's
+     `secure_delete` on, and a discard checkpoints and truncates the write-ahead
+     log. A test looks for a discarded plan's text in the database file and
+     finds none. Backups made earlier still hold it; the confirm says so.
+   - **Ranges:** per route, threshold to heavy in the reference's units, timings,
+     `dose_note`, the person's own timings marked, the reference's interaction
+     list behind a tap, shown once per substance. An unknown substance says so.
+     Plant material reads as the rest of the app reads it: cactus against
+     Mescaline's ranges at a typical potency, truffles on the psilocybin scale.
+     The "assumes it's what you think it is" line is under every substance.
+   - **Amounts:** the box starts empty. Route and unit fill in from the reference
+     (not the amount). The read is a description ("A strong dose by the
+     reference."), strong and heavy in the caution colour; a test checks the
+     wording never says should, try, aim or take. Another route's ranges are
+     never borrowed.
+   - **Times:** a start date and time (the next whole hour by default), each dose
+     at T−1:00 to T+24:00, shown with its clock time.
+   - **The check:** planned doses at their planned times, plus anything logged in
+     the 48 hours before the start (the checker drops pairs that never overlap);
+     the screen names the journal doses it counted. With no notes it says
+     plainly that this isn't the same as safe; with one substance, that there's
+     nothing to combine.
+   - **Repeat doses are allowed** (a booster is a planned harm-reduction practice
+     for some), with the arcs showing the stack and a free-text **Limits** field.
+     Revisit if the owner wants redoses framed differently.
+   - **Not in this step:** plans aren't copied by "Sync journal to server", and a
+     phone or laptop that can't reach its computer says plans need it (no
+     outbox: a plan only matters before it happens).
 2. **Start from a plan.** "Start" opens a live trip report with the intention and
    setting filled in; planned doses show as ghosts on the arcs, and each becomes
    a real dose with one tap when taken (amount and time editable then).
