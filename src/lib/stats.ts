@@ -5,7 +5,7 @@
 // both use this, so there is one bucketing rule on the frontend too.
 
 import { clockTime } from "./clock.ts";
-import { strainKey } from "./potency.ts";
+import { strainAka, strainGroup } from "./potency.ts";
 import { knownStrain } from "./dosedetail.ts";
 
 export type RangeKey = "30d" | "90d" | "1y" | "all";
@@ -142,8 +142,10 @@ export function median(xs: number[]): number | null {
 }
 
 export interface StrainRow {
-  /** As most recently written; null for doses that didn't say. */
+  /** As written most; null for doses that didn't say. */
   strain: string | null;
+  /** What the name doesn't say ("probably P. ochraceocentrata"), or "". */
+  aka: string;
   experiences: number;
   doses: number;
   /** Median amount, in `unit`, of the doses that have one in it. */
@@ -177,8 +179,9 @@ export function byStrain(
   const groups = new Map<string, { spellings: Map<string, { n: number; t: number }>; exps: Set<number>; doses: number; amts: number[]; last: number | null }>();
   for (const p of points) {
     const name = (p.strain ?? "").trim();
-    // One strain however it's written: "Psilocybe natalensis" is "Natalensis".
-    const k = strainKey(name);
+    // One strain however it's written or named: "Psilocybe natalensis",
+    // "NSS" and "ochraceocentrata" are "Natalensis".
+    const k = strainGroup(name);
     const t = ts(p.taken_at);
     const g = groups.get(k) ?? { spellings: new Map<string, { n: number; t: number }>(), exps: new Set<number>(), doses: 0, amts: [] as number[], last: null as number | null };
     const sp = g.spellings.get(name) ?? { n: 0, t: -Infinity };
@@ -189,17 +192,18 @@ export function byStrain(
     if (t != null && (g.last == null || t > g.last)) g.last = t;
     groups.set(k, g);
   }
-  /** A known strain's usual spelling, else the one written most (then most recently). */
+  /** The name written most (then most recently), in its usual spelling when
+   *  it's a known strain: whoever writes "NSS" sees NSS. */
   const nameOf = (spellings: Map<string, { n: number; t: number }>) => {
-    const [first] = spellings.keys();
-    const known = knownStrain(first);
-    if (known) return known;
-    return [...spellings].sort((a, b) => b[1].n - a[1].n || b[1].t - a[1].t)[0][0];
+    const most = [...spellings].sort((a, b) => b[1].n - a[1].n || b[1].t - a[1].t)[0][0];
+    return knownStrain(most) ?? most;
   };
   const rows: StrainRow[] = [...groups.entries()].map(([k, g]) => {
     const rs = [...g.exps].map((id) => ratings.get(id)).filter((r): r is number => r != null);
+    const strain = k ? nameOf(g.spellings) : null;
     return {
-      strain: k ? nameOf(g.spellings) : null,
+      strain,
+      aka: strain ? strainAka(strain) : "",
       experiences: g.exps.size,
       doses: g.doses,
       amount: median(g.amts),

@@ -2073,6 +2073,17 @@ centre, pale yellow margin), so they likely are ochraceocentrata. Their
 spores (9 to 10 × 5.5 to 6 µm) are smaller than both types', so spores settle
 nothing.
 
+**Shown as "Natalensis" (owner's decision, 2026-12-12).** The row, the
+suggestions and Stats call it "Natalensis", a trade name like Golden Teacher,
+with "probably P. ochraceocentrata" under it (`aka`), rather than the binomial
+the paper puts in doubt. Not "ochraceocentrata" either: no one's batch is
+known without a DNA test, and the label should match the bag the figures were
+measured on. Stats counts every name of a measured strain as one
+(`strainGroup`: natalensis, NSS, Natal Super Strength and ochraceocentrata;
+PE and Penis Envy), shown as the name written most, so whoever writes "NSS"
+sees NSS. If DNA-checked true P. natalensis is ever sold, it needs a row of
+its own (no psilocybin figures exist for it).
+
 A dose that says only "cubensis" reads as `CUBENSIS_TYPICAL`: the middle of
 Sharchaton's 14 cultivars (7.3 mg/g psilocybin, half of them 5.1 to 11.5),
 not lowest to highest across both studies (0.65 to 19.6, owner: "isn't

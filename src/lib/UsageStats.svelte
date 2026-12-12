@@ -834,7 +834,7 @@
               <tbody>
                 {#each strainRows as r}
                   <tr>
-                    <td>{r.strain ?? "Not said"}{#if r.last != null}<span class="cap sub">last {fmtDay(r.last)}</span>{/if}</td>
+                    <td>{r.strain ?? "Not said"}{#if r.aka}<span class="cap sub">{r.aka}</span>{/if}{#if r.last != null}<span class="cap sub">last {fmtDay(r.last)}</span>{/if}</td>
                     <td>{r.experiences}{#if r.doses !== r.experiences}<span class="cap sub">{plural(r.doses, "dose")}</span>{/if}</td>
                     <td>{r.amount == null ? "—" : `${fmtNum(r.amount)} ${current?.series.unit ?? ""}`}</td>
                     <td>{#if r.rating == null}—{:else}{fmtNum(r.rating)}/10<span class="cap sub">{r.rated} rated</span>{/if}</td>
