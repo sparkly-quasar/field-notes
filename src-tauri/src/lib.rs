@@ -275,6 +275,7 @@ pub fn run() {
             commands::list_plans,
             commands::save_plan,
             commands::delete_plan,
+            commands::link_plan,
             commands::set_bedtime,
             commands::sleep_checkin,
             commands::log_sleep,

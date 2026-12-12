@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import {
   OFFSETS,
   OFFSET_MAX,
+  PREP,
+  candidates,
+  compare,
   OFFSET_MIN,
   arcDoses,
   assumptions,
@@ -129,4 +132,53 @@ test("labels and the start field", () => {
   const local = toLocalInput(new Date(START).toISOString());
   assert.equal(fromLocalInput(local), new Date(START).toISOString());
   assert.equal(fromLocalInput("2026-12-19T"), null);
+});
+
+test("the plan set beside what was taken: facts, per substance", () => {
+  const p = plan([dose("MDMA", 100), dose("MDMA", 50, 120), dose("Ketamine", 20, 180)]);
+  const at = (h) => new Date(START + h * H).toISOString();
+  const taken = [
+    { substance_name: "MDMA", amount: 100, unit: "mg", taken_at: at(0.5) },
+    { substance_name: "MDMA", amount: 0.06, unit: "g", taken_at: at(2) },
+    { substance_name: "MDMA", amount: 60, unit: "mg", taken_at: at(3.5) },
+    { substance_name: "Cannabis", amount: 2, unit: "hits", taken_at: at(5) },
+  ];
+  const c = compare(p, taken);
+  assert.deepEqual(
+    c.rows.map((r) => [r.name, r.planned, r.taken, r.only]),
+    [
+      ["MDMA", "2 doses, 150 mg in all", "3 doses, 220 mg in all", null],
+      ["Ketamine", "20 mg", "", "planned"],
+      ["Cannabis", "", "2 hits", "taken"],
+    ],
+  );
+  assert.match(c.plannedSpan, / to /);
+  assert.match(c.takenSpan, / to /);
+  // Amounts that don't share a unit aren't added up.
+  const mixed = compare(plan([dose("Kratom", 3, 0, "g")]), [
+    { substance_name: "kratom", amount: 2, unit: "g", taken_at: at(0) },
+    { substance_name: "Kratom", amount: 2, unit: "capsules", taken_at: at(1) },
+  ]);
+  assert.equal(mixed.rows[0].taken, "2 doses");
+  // Names that mean the same substance line up when the screen says they do.
+  const street = compare(plan([dose("acid", 0.1)]), [{ substance_name: "LSD", amount: 100, unit: "µg", taken_at: at(0) }], (a, b) =>
+    [a, b].every((n) => ["acid", "lsd"].includes(n.toLowerCase())),
+  );
+  assert.equal(street.rows.length, 1);
+  assert.equal(compare(plan([dose("MDMA", 100)]), []).takenSpan, "");
+});
+
+test("picking a trip report: the person's own sessions, nearest first", () => {
+  const p = plan([]);
+  const e = (id, h, extra = {}) => ({ id, kind: "session", started_at: new Date(START + h * H).toISOString(), sitting: false, ...extra });
+  const all = [e(1, 30), e(2, 1), e(3, -60), e(4, 0, { kind: "note" }), e(5, 0.5, { sitting: true }), e(6, -3)];
+  assert.deepEqual(candidates(p, all).map((x) => x.id), [2, 6, 1]);
+  assert.deepEqual(candidates(p, all, false).map((x) => x.id), [2, 6, 1, 3]);
+});
+
+test("the prep list is a reminder, worded as one", () => {
+  assert.ok(PREP.length >= 5);
+  assert.equal(new Set(PREP.map((p) => p.key)).size, PREP.length);
+  for (const p of PREP) assert.doesNotMatch(`${p.label} ${p.hint}`, /\b(must|required|before you can)\b/i);
+  assert.match(PREP.find((p) => p.key === "people").solo, /800-484-3731/);
 });

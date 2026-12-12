@@ -142,6 +142,7 @@
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import ComboTool from "$lib/ComboTool.svelte";
   import Plans from "$lib/Plans.svelte";
+  import PlanForEntry from "$lib/PlanForEntry.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import { discreet, hiding, setDiscreet, shown as nameShown } from "$lib/discreet.svelte";
   import DiscreetToggle from "$lib/DiscreetToggle.svelte";
@@ -2591,6 +2592,7 @@
             <h2 class="sec">Setting</h2>
             <p class="prose">{e.setting}</p>
           {/if}
+          <PlanForEntry entry={e} heading="h2" />
 
           <div class="sec-head">
             <h2 class="sec">{e.kind === "note" ? "Note" : "Write-up"}</h2>

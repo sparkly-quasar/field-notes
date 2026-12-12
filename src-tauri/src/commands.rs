@@ -500,6 +500,19 @@ pub fn save_plan_in(db: &Db, plan: crate::plans::PlanIn) -> Result<crate::plans:
         .ok_or_else(|| "That plan has been discarded, so it can't be saved. Start a new one.".into())
 }
 
+/// Say what became of a plan: the trip report it was for, that it didn't
+/// happen, or neither. The person's pick, never matched by time (`plans::link`).
+#[tauri::command]
+pub fn link_plan(db: State<'_, Db>, id: i64, outcome: crate::plans::Outcome) -> Result<crate::plans::Plan, String> {
+    link_plan_in(&db, id, outcome)
+}
+
+/// [`link_plan`] against any person's journal (the portal picks it by device).
+pub fn link_plan_in(db: &Db, id: i64, outcome: crate::plans::Outcome) -> Result<crate::plans::Plan, String> {
+    db.with(|c| Ok(crate::plans::link(c, id, outcome)))??
+        .ok_or_else(|| "That plan has been discarded.".into())
+}
+
 /// Discard a plan, leaving nothing of it in the journal file (`plans::delete`).
 #[tauri::command]
 pub fn delete_plan(db: State<'_, Db>, id: i64) -> Result<(), String> {

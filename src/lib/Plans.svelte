@@ -19,12 +19,17 @@
   import {
     checkCombo,
     deletePlan,
+    getExperience,
+    linkPlan,
     listExperiences,
     listPlans,
     pwLookup,
     savePlan,
     type Dose,
+    type ExperienceDetail,
+    type ExperienceSummary,
     type Plan,
+    type PlanOutcome,
     type PlanCompany,
     type PlanIn,
     type PlannedDose,
@@ -33,10 +38,13 @@
   } from "$lib/api";
   import {
     OFFSETS,
+    PREP,
     arcDoses,
     assumptions,
     blankDose,
     blankPlan,
+    blankPrep,
+    candidates,
     checkInput,
     fromLocalInput,
     hasRanges,
@@ -59,6 +67,7 @@
   import RiskNotes from "$lib/RiskNotes.svelte";
   import SubstanceInput from "$lib/SubstanceInput.svelte";
   import DateTimeField from "$lib/DateTimeField.svelte";
+  import PlanCompare from "$lib/PlanCompare.svelte";
 
   let { variant = "desk" }: { variant?: "desk" | "phone" } = $props();
 
@@ -84,10 +93,15 @@
 
   // Doses logged lately, so what may still be active counts in a plan's check.
   let recent = $state<Dose[]>([]);
+  /** The journal's entries, for picking the trip report a plan was for. */
+  let entries = $state<ExperienceSummary[]>([]);
   onMount(() => {
     void load();
     listExperiences()
-      .then((all) => recentDoses(all, Date.now()))
+      .then((all) => {
+        entries = all;
+        return recentDoses(all, Date.now());
+      })
       .then((d) => (recent = d))
       .catch(() => {});
   });
@@ -114,11 +128,21 @@
       p.company,
       p.limits,
       p.doses.filter((d) => d.substance_name.trim()).map(tidy),
+      [...(p.prep?.done ?? [])].sort(),
+      (p.prep?.own ?? []).filter((o) => o.text.trim()).map((o) => [o.text.trim(), o.done]),
     ]);
   const dirty = $derived(!!draft && snapshot(draft) !== savedAs);
 
   function open(p: PlanIn) {
     draft = structuredClone($state.snapshot(p)) as PlanIn;
+    draft.prep ??= blankPrep();
+    newOwn = "";
+    outcomeErr = "";
+    changing = false;
+    pickId = null;
+    showAll = false;
+    linked = null;
+    if (draft.experience_id != null) void loadLinked(draft.experience_id);
     savedAs = p.id != null ? snapshot(draft) : "";
     startLocal = toLocalInput(draft.starts_at);
     saveMsg = saveErr = "";
@@ -259,6 +283,7 @@
       const keep = draft.doses.filter((d) => d.substance_name.trim()).length ? undefined : [blankDose()];
       draft.id = p.id;
       draft.doses = keep ?? p.doses;
+      draft.prep = structuredClone(p.prep);
       savedAs = snapshot(p);
       saveMsg = "Saved.";
     } catch (e) {
@@ -281,6 +306,62 @@
     draft = null;
     void load();
   }
+
+  // ---- the prep list: a reminder, never a gate
+  let newOwn = $state("");
+  function toggle(key: string) {
+    if (!draft) return;
+    const done = draft.prep.done;
+    const i = done.indexOf(key);
+    if (i >= 0) done.splice(i, 1);
+    else done.push(key);
+  }
+  function addOwn() {
+    const text = newOwn.trim();
+    if (!draft || !text) return;
+    if (!draft.prep.own.some((o) => o.text.trim().toLowerCase() === text.toLowerCase())) draft.prep.own.push({ text, done: false });
+    newOwn = "";
+  }
+
+  // ---- what became of it: the person says which trip report it was for
+  let linked = $state<ExperienceDetail | null>(null);
+  let linkedErr = $state("");
+  let changing = $state(false);
+  let pickId = $state<number | null>(null);
+  let showAll = $state(false);
+  let outcomeBusy = $state(false);
+  let outcomeErr = $state("");
+  async function loadLinked(id: number) {
+    linkedErr = "";
+    try {
+      linked = await getExperience(id);
+    } catch (e) {
+      linked = null;
+      linkedErr = String(e);
+    }
+  }
+  const choices = $derived(draft ? candidates(draft, entries, !showAll) : []);
+  const pickable = $derived(!!draft && draft.id != null && (isPast(draft) || draft.experience_id != null || !!draft.not_happened));
+  async function setOutcome(o: PlanOutcome) {
+    if (!draft || draft.id == null) return;
+    outcomeBusy = true;
+    outcomeErr = "";
+    try {
+      const p = await linkPlan(draft.id, o);
+      draft.experience_id = p.experience_id;
+      draft.not_happened = p.not_happened;
+      changing = false;
+      pickId = null;
+      linked = null;
+      if (p.experience_id != null) await loadLinked(p.experience_id);
+    } catch (e) {
+      outcomeErr = String(e);
+    } finally {
+      outcomeBusy = false;
+    }
+  }
+  const entryLabel = (e: Pick<ExperienceSummary, "title" | "started_at"> & { substances?: string[] }) =>
+    `${e.title.trim() || (e.substances?.length ? e.substances.map(nameShown).join(" + ") : "Untitled")} · ${when(e.started_at)}`;
 
   const COMPANY: [PlanCompany, string][] = [
     ["solo", "On my own"],
@@ -321,6 +402,11 @@
                   <span class="row-when">{when(p.starts_at)}</span>
                   {#if p.title.trim() && substancesOf(p).length}
                     <span class="row-subs">{substancesOf(p).map(nameShown).join(" + ")}</span>
+                  {/if}
+                  {#if p.experience_id != null}
+                    <span class="row-out">Set beside its trip report</span>
+                  {:else if p.not_happened}
+                    <span class="row-out">Didn't happen</span>
                   {/if}
                 </button>
               </li>
@@ -551,6 +637,87 @@
       </label>
     </section>
 
+    <section class="block">
+      <h3>Getting ready</h3>
+      <p class="muted small">A reminder, not a list you have to finish. Nothing waits on it.</p>
+      <ul class="prep">
+        {#each PREP as item}
+          <li>
+            <label class="tick">
+              <input type="checkbox" checked={draft.prep.done.includes(item.key)} onchange={() => toggle(item.key)} />
+              <span>
+                <span class="tick-label">{item.label}</span>
+                <span class="tick-hint">{item.hint}</span>
+                {#if item.solo && draft.company === "solo"}<span class="tick-hint solo">{item.solo}</span>{/if}
+              </span>
+            </label>
+          </li>
+        {/each}
+        {#each draft.prep.own as o, i}
+          <li>
+            <div class="tick">
+              <input type="checkbox" bind:checked={o.done} aria-label={o.text} />
+              <span class="tick-label own">{o.text}</span>
+              <button type="button" class="link" onclick={() => draft?.prep.own.splice(i, 1)} aria-label="Remove {o.text}">Remove</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+      <form class="add-own" onsubmit={(e) => { e.preventDefault(); addOwn(); }}>
+        <input bind:value={newOwn} placeholder="Add one of your own" maxlength="200" autocomplete="off" />
+        <button type="submit" class="ghost" disabled={!newOwn.trim()}>Add</button>
+      </form>
+    </section>
+
+    {#if pickable}
+      <section class="block" aria-live="polite">
+        <h3>How it went</h3>
+        {#if draft.experience_id != null && !changing}
+          {#if linked}
+            <p class="muted small">Set beside <strong>{entryLabel({ ...linked, substances: [...new Set(linked.doses.map((d) => d.substance_name))] })}</strong>, the trip report you picked.</p>
+            <PlanCompare plan={{ ...draft, doses: draft.doses.map(tidy) }} doses={linked.doses} />
+          {:else if linkedErr}
+            <p class="err">That trip report couldn't be opened: {linkedErr}</p>
+          {:else}
+            <p class="muted small">Loading…</p>
+          {/if}
+          <div class="actions">
+            <button type="button" class="link" onclick={() => (changing = true)}>Pick a different trip report</button>
+            <button type="button" class="link" disabled={outcomeBusy} onclick={() => setOutcome({ kind: "unsaid" })}>Unlink</button>
+          </div>
+        {:else if draft.not_happened && !changing}
+          <p>You said this one didn't happen.</p>
+          <button type="button" class="link" onclick={() => (changing = true)}>Change that</button>
+        {:else}
+          <p class="muted small">
+            If it happened, pick the trip report it was for, and the plan is set beside what you logged. It's only ever
+            linked by you.
+          </p>
+          {#if choices.length}
+            <ul class="picks" role="radiogroup" aria-label="Trip reports">
+              {#each choices as e (e.id)}
+                <li>
+                  <label class="tick">
+                    <input type="radio" name="plan-pick" value={e.id} checked={pickId === e.id} onchange={() => (pickId = e.id)} />
+                    <span class="tick-label">{entryLabel(e)}</span>
+                  </label>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="muted small">{showAll ? "No trip reports in your journal yet." : "No trip reports within two days of this plan."}</p>
+          {/if}
+          <button type="button" class="link" onclick={() => (showAll = !showAll)}>{showAll ? "Only those near this plan" : "Show all trip reports"}</button>
+          <div class="actions">
+            <button type="button" class="primary" disabled={pickId == null || outcomeBusy} onclick={() => pickId != null && setOutcome({ kind: "was", experience_id: pickId })}>This was the one</button>
+            <button type="button" class="ghost" disabled={outcomeBusy} onclick={() => setOutcome({ kind: "not_happened" })}>It didn't happen</button>
+            {#if changing}<button type="button" class="link" onclick={() => (changing = false)}>Cancel</button>{/if}
+          </div>
+        {/if}
+        {#if outcomeErr}<p class="err" role="alert">{outcomeErr}</p>{/if}
+      </section>
+    {/if}
+
     <div class="save-row">
       <button type="button" class="primary" disabled={saving || !dirty} onclick={save}>{saving ? "Saving…" : "Save plan"}</button>
       {#if saveMsg && !dirty}<span class="muted small" role="status">{saveMsg}</span>{/if}
@@ -645,6 +812,21 @@
   .row-title { font-weight: 600; }
   .row-when { color: var(--p-muted); font-size: 0.9em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .row-subs { grid-column: 1 / -1; color: var(--p-muted); font-size: 0.88em; }
+  .row-out { grid-column: 1 / -1; color: var(--p-muted); font-size: 0.82em; font-style: italic; }
+
+  /* the prep list and the trip report picker */
+  .prep, .picks { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.15rem; }
+  .tick { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.35rem 0; min-height: var(--p-tap); cursor: pointer; }
+  .tick input[type="checkbox"], .tick input[type="radio"] {
+    width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; margin: 0.15rem 0 0; padding: 0; accent-color: var(--p-accent);
+  }
+  .tick > span { display: grid; gap: 0.1rem; }
+  .tick-label { font-weight: 600; }
+  .tick-label.own { flex: 1; }
+  .tick-hint { font-size: 0.86em; color: var(--p-muted); }
+  .tick-hint.solo { color: var(--p-ink); }
+  .add-own { display: flex; gap: 0.5rem; align-items: center; }
+  .add-own .ghost { flex: none; }
   .empty { margin-top: 0.8rem; }
 
   /* one plan */

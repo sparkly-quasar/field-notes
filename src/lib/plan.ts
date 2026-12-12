@@ -6,9 +6,10 @@
 // reference's ranges and says where an amount the person chose falls. Nothing
 // here proposes an amount, a tier to aim for or a time to redose.
 
-import type { Dose, PlannedDose, Plan, PlanIn, PwInfo, PwRange, PwRoa, TimedDose } from "./api";
+import type { Dose, Experience, PlannedDose, Plan, PlanIn, PlanPrep, PwInfo, PwRange, PwRoa, TimedDose } from "./api";
 import { comparable, tierOf, type Tier } from "./arcs.ts";
-import { CACTUS_RANGES_FROM, isCactus, isMushroom, isTruffle, measure, potencyOf, psilocybinTier } from "./dosedetail.ts";
+import { clockTime } from "./clock.ts";
+import { CACTUS_RANGES_FROM, inUnit, isCactus, isMassUnit, isMushroom, isTruffle, measure, potencyOf, psilocybinTier } from "./dosedetail.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -50,7 +51,16 @@ export function plannedAt(plan: Pick<Plan, "starts_at">, d: Pick<PlannedDose, "o
 
 /** An empty plan starting at `start`. No dose rows: what goes in is the person's. */
 export function blankPlan(start = nextHour()): PlanIn {
-  return { title: "", starts_at: new Date(start).toISOString(), intention: "", setting: "", company: "", limits: "", doses: [] };
+  return {
+    title: "",
+    starts_at: new Date(start).toISOString(),
+    intention: "",
+    setting: "",
+    company: "",
+    limits: "",
+    doses: [],
+    prep: { done: [], own: [] },
+  };
 }
 
 /** A fresh row for a substance: everything but the name left for the person. */
@@ -281,4 +291,141 @@ export function fromLocalInput(v: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null;
   const t = new Date(v).getTime();
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+// ---- the prep list
+
+/**
+ * The prep list's own items. A reminder, never a gate: nothing waits on a tick,
+ * and there's no count of how many are done. Keys must match `PREP_KEYS` in
+ * plans.rs (a test checks). `solo` items speak to someone planning to be alone.
+ */
+export const PREP: { key: string; label: string; hint: string; solo?: string }[] = [
+  {
+    key: "tested",
+    label: "Tested what I have",
+    hint: "A reagent kit says what's in it; fentanyl strips catch fentanyl. Neither says how strong it is.",
+  },
+  {
+    key: "meds",
+    label: "Checked my regular medications",
+    hint: "Add anything you take regularly (an antidepressant, lithium, ADHD medication) as a substance above, so the combination check covers it.",
+  },
+  {
+    key: "people",
+    label: "Someone knows where I'll be",
+    hint: "A sitter, or a friend who knows the plan and when to check in.",
+    solo: "Using alone? Never Use Alone (US) stays on the phone with you and sends help if you stop answering: 800-484-3731.",
+  },
+  {
+    key: "help",
+    label: "Know who to call if it gets hard",
+    hint: "Get help lists emergency numbers and peer-support lines, like Fireside Project for psychedelic experiences.",
+  },
+  { key: "water", label: "Water and something to eat nearby", hint: "Sip through it rather than drinking a lot at once: too much water is a risk too." },
+  { key: "home", label: "A way home that isn't driving", hint: "Or a plan to stay where you are until you're clear." },
+  { key: "rest", label: "Time to rest afterwards", hint: "Nothing that needs you sharp the next day." },
+];
+
+export function blankPrep(): PlanPrep {
+  return { done: [], own: [] };
+}
+
+// ---- the plan against what happened (the person says which trip report)
+
+/** Trip reports a plan could have been for: the person's own sessions, not
+ *  ones kept as a sitter. The nearest to the plan's start first; `near` keeps
+ *  those that started within two days of it. */
+export function candidates<E extends Pick<Experience, "id" | "kind" | "started_at" | "sitting">>(
+  plan: Pick<Plan, "starts_at">,
+  entries: E[],
+  near = true,
+): E[] {
+  const t = Date.parse(plan.starts_at);
+  const gap = (e: E) => Math.abs(Date.parse(e.started_at) - t);
+  return entries
+    .filter((e) => e.kind === "session" && !e.sitting)
+    .filter((e) => !near || gap(e) <= 48 * HOUR)
+    .sort((a, b) => gap(a) - gap(b));
+}
+
+export interface CompareRow {
+  name: string;
+  /** "3 doses, 230 mg in all", or "" when not on that side. */
+  planned: string;
+  taken: string;
+  /** Planned and not taken, or taken and not planned. */
+  only: "planned" | "taken" | null;
+}
+
+export interface Comparison {
+  rows: CompareRow[];
+  /** "9:00 PM to 11:00 PM", planned and as taken; "" with no doses. */
+  plannedSpan: string;
+  takenSpan: string;
+}
+
+/** Amounts added up in one unit, or null when they don't share one. */
+function total(items: { amount: number | null; unit: string }[]): { amount: number; unit: string } | null {
+  const withAmount = items.filter((d) => d.amount != null && Number.isFinite(d.amount));
+  if (!withAmount.length || withAmount.length < items.length) return null;
+  const unit = withAmount[0].unit.trim();
+  let sum = 0;
+  for (const d of withAmount) {
+    const u = d.unit.trim();
+    const v = u.toLowerCase() === unit.toLowerCase() ? d.amount! : isMassUnit(u) && isMassUnit(unit) ? inUnit(d.amount!, u, unit) : null;
+    if (v == null) return null;
+    sum += v;
+  }
+  return { amount: +sum.toFixed(3), unit };
+}
+
+function describe(items: { amount: number | null; unit: string }[]): string {
+  if (!items.length) return "";
+  const n = items.length === 1 ? "1 dose" : `${items.length} doses`;
+  const t = total(items);
+  if (!t) return n;
+  return items.length === 1 ? `${t.amount} ${t.unit}`.trim() : `${n}, ${t.amount} ${t.unit} in all`.trim();
+}
+
+/**
+ * The plan set beside what was logged in the trip report the person picked:
+ * per substance, what was planned and what was taken, and the span of time each
+ * covered. Facts only, in the order things were planned: no score, no verdict
+ * on whether limits were kept (the person reads their own limits beside it).
+ * `same` says whether two names mean the same substance; the screen passes one
+ * that knows street names.
+ */
+export function compare(
+  plan: Pick<Plan, "starts_at" | "doses">,
+  taken: Pick<Dose, "substance_name" | "amount" | "unit" | "taken_at">[],
+  same: (a: string, b: string) => boolean = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase(),
+): Comparison {
+  const planned = plan.doses.filter((d) => d.substance_name.trim());
+  const names: string[] = [];
+  for (const n of [...planned.map((d) => d.substance_name), ...taken.map((d) => d.substance_name)]) {
+    if (!names.some((m) => same(m, n))) names.push(n.trim());
+  }
+  const rows = names.map((name) => {
+    const p = planned.filter((d) => same(d.substance_name, name));
+    const t = taken.filter((d) => same(d.substance_name, name));
+    return {
+      name,
+      planned: describe(p),
+      taken: describe(t),
+      only: !t.length ? ("planned" as const) : !p.length ? ("taken" as const) : null,
+    };
+  });
+  const span = (ts: number[]) => {
+    const ok = ts.filter(Number.isFinite);
+    if (!ok.length) return "";
+    const a = Math.min(...ok);
+    const b = Math.max(...ok);
+    return a === b ? clockTime(a) : `${clockTime(a)} to ${clockTime(b)}`;
+  };
+  return {
+    rows,
+    plannedSpan: span(planned.map((d) => plannedAt(plan, d))),
+    takenSpan: span(taken.map((d) => Date.parse(d.taken_at))),
+  };
 }
