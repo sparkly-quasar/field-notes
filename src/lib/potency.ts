@@ -2,8 +2,10 @@
 /**
  * How much psilocybin dried mushrooms have been measured to hold, by species
  * and by P. cubensis cultivar (owner's request, 2026-12-12). Reference only:
- * shown as a chart beside the dose reference and as a note under a dose's
- * strain. Never used to work out a dose's amount (a strain is a note).
+ * shown as a chart beside the dose reference, and as a note under a dose's
+ * strain that works out what its dried grams would hold (owner's request,
+ * 2026-12-12). Never used to work out a dose's amount for Stats or the dose
+ * reference (a strain is a note).
  *
  * Every figure is copied from a table in the source named on its row, in mg
  * per gram of dry weight (10 mg/g = 1%). Sources were read in full on
@@ -147,7 +149,8 @@ export function potencyFor(strain: string): PotencyRow[] {
   return POTENCY_ROWS.filter((r) => [r.name, ...(r.aliases ?? [])].some((n) => key(n) === k));
 }
 
-const fmt = (v: number) => String(v < 10 ? +v.toFixed(1) : Math.round(v));
+/** mg per g to one decimal, as the tables give them. */
+const fmt = (v: number) => String(+v.toFixed(1));
 
 /**
  * One line for under a dose's strain: what it has been measured at, in mg per
@@ -166,4 +169,66 @@ export function potencyNote(strain: string): string {
   const low = Math.min(...rows.map((r) => r.psilocybin.low));
   const high = Math.max(...rows.map((r) => r.psilocybin.high));
   return `${name} has been measured at ${fmt(low)} to ${fmt(high)} mg psilocybin per gram dried, across ${rows.length} studies.`;
+}
+
+/** Psilocybin's molar mass over psilocin's (284.25 / 204.27): a mg of psilocin
+ *  is the same number of molecules as about 1.39 mg of psilocybin, which the
+ *  body turns into psilocin. */
+export const PSILOCIN_AS_PSILOCYBIN = 1.39;
+
+/** mg for a dose: two significant figures under 1, one decimal under 10, whole above. */
+const mg = (v: number) => String(v < 1 ? +v.toPrecision(2) : v < 10 ? +v.toFixed(1) : Math.round(v));
+
+/** "X" or "A to B", "up to B" when nothing was found in some. */
+const span = (lo: number, hi: number) => (mg(lo) === mg(hi) ? mg(lo) : lo === 0 ? `up to ${mg(hi)}` : `${mg(lo)} to ${mg(hi)}`);
+
+/** "about X mg psilocybin (A to B mg)" from a mean and range, "about X mg
+ *  psilocybin" from a mean ± SD, "A to B mg psilocybin" from a range. */
+function amountOf(m: Measured, g: number, sd: boolean, what: string): string {
+  const range = span(m.low * g, m.high * g);
+  if (m.mean == null) return `${range} mg ${what}`;
+  const about = `about ${mg(m.mean * g)} mg ${what}`;
+  return sd || !range.includes(" ") ? about : `${about} (${range} mg)`;
+}
+
+/**
+ * What `gramsDried` of this strain would hold, from its measurements: "So
+ * 0.17 g dried would hold about 1.7 mg psilocybin (1 to 2.2 mg) and about 0.49 mg
+ * psilocin (0.43 to 0.63 mg): about 2.4 mg counted as psilocybin." "" when the
+ * strain hasn't been measured or there's no weight.
+ *
+ * An SD row gives its mean only: mean ± SD of pooled powder from one grow is
+ * far narrower than batches differ, so a range from it would look surer than
+ * it is. Several sources give the lowest to highest across them. The total
+ * counted as psilocybin needs both averages from one source.
+ */
+export function potencyEstimate(strain: string, gramsDried: number | null): string {
+  const rows = potencyFor(strain);
+  const g = gramsDried;
+  if (!rows.length || g == null || !Number.isFinite(g) || g <= 0) return "";
+  const grams = `${+g.toPrecision(3)} g dried`;
+  if (rows.length === 1) {
+    const r = rows[0];
+    const sd = r.spread === "sd";
+    let text = `So ${grams} would hold ${amountOf(r.psilocybin, g, sd, "psilocybin")}`;
+    const c = r.psilocin;
+    if (c && c.high > 0) {
+      text += ` and ${amountOf(c, g, sd, "psilocin")}`;
+      if (r.psilocybin.mean != null && c.mean != null) {
+        text += `: about ${mg((r.psilocybin.mean + c.mean * PSILOCIN_AS_PSILOCYBIN) * g)} mg counted as psilocybin`;
+      }
+    } else if (c) {
+      text += ", with no psilocin detected";
+    }
+    return `${text}.`;
+  }
+  const lowest = (ms: Measured[]) => Math.min(...ms.map((m) => m.low)) * g;
+  const highest = (ms: Measured[]) => Math.max(...ms.map((m) => m.high)) * g;
+  const ps = rows.map((r) => r.psilocybin);
+  let text = `So ${grams} would hold ${span(lowest(ps), highest(ps))} mg psilocybin`;
+  const withPsilocin = rows.filter((r) => r.psilocin && r.psilocin.high > 0).map((r) => r.psilocin!);
+  if (withPsilocin.length) {
+    text += ` and ${span(lowest(withPsilocin), highest(withPsilocin))} mg psilocin`;
+  }
+  return `${text}, across the ${rows.length} studies.`;
 }

@@ -2,7 +2,7 @@
 // `npm test`: published mushroom potency (potency.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { POTENCY_ROWS, SOURCES, potencyFor, potencyNote } from "./potency.ts";
+import { POTENCY_ROWS, SOURCES, potencyEstimate, potencyFor, potencyNote } from "./potency.ts";
 import { strainSuggestions } from "./dosedetail.ts";
 
 test("every row is a sensible measurement with a source", () => {
@@ -42,13 +42,13 @@ test("a dose's strain finds its measurements however it's written", () => {
 test("the note under a strain says what was measured and where", () => {
   assert.equal(
     potencyNote("Penis Envy"),
-    "Penis Envy has been measured at about 15 mg psilocybin per gram dried (Sharchaton et al. 2026, one lab grow).",
+    "Penis Envy has been measured at about 15.5 mg psilocybin per gram dried (Sharchaton et al. 2026, one lab grow).",
   );
   assert.equal(
     potencyNote("natalensis"),
-    "Psilocybe natalensis has been measured at 6.2 to 13 mg psilocybin per gram dried (Windsor et al. 2025, 5 samples).",
+    "Psilocybe natalensis has been measured at 6.2 to 13.4 mg psilocybin per gram dried (Windsor et al. 2025, 5 samples).",
   );
-  assert.equal(potencyNote("wavy caps"), "Psilocybe cyanescens has been measured at 2.3 to 14 mg psilocybin per gram dried, across 2 studies.");
+  assert.equal(potencyNote("wavy caps"), "Psilocybe cyanescens has been measured at 2.3 to 13.8 mg psilocybin per gram dried, across 2 studies.");
   assert.equal(potencyNote("Golden Teacher"), "");
 });
 
@@ -58,4 +58,32 @@ test("measured cultivars are suggested after the well-known ones", () => {
   assert.ok(s.includes("Mak IND") && s.includes("Creeper"));
   assert.equal(s.filter((x) => x === "Penis Envy").length, 1, "each once");
   assert.ok(!strainSuggestions("Magic truffles").includes("Penis Envy"));
+});
+
+test("a dose's dried grams of a measured strain say what they'd hold", () => {
+  // Windsor 2025: 10.3 (6.2–13.4) mg/g psilocybin, 3.0 (2.6–3.8) psilocin.
+  assert.equal(
+    potencyEstimate("natalensis", 0.165),
+    "So 0.165 g dried would hold about 1.7 mg psilocybin (1 to 2.2 mg) and about 0.49 mg psilocin (0.43 to 0.63 mg): about 2.4 mg counted as psilocybin.",
+  );
+  // An SD row gives its mean only: 15.49 and 1.77 mg/g.
+  assert.equal(
+    potencyEstimate("Penis Envy", 2),
+    "So 2 g dried would hold about 31 mg psilocybin and about 3.5 mg psilocin: about 36 mg counted as psilocybin.",
+  );
+  assert.equal(potencyEstimate("Jack Frost", 1), "So 1 g dried would hold about 5 mg psilocybin, with no psilocin detected.");
+  // Two sources: lowest to highest across both.
+  assert.equal(
+    potencyEstimate("cubensis", 1),
+    "So 1 g dried would hold 0.65 to 20 mg psilocybin and 0.21 to 5.3 mg psilocin, across the 2 studies.",
+  );
+  assert.equal(potencyEstimate("Ecuadorian", 3.5), "So 3.5 g dried would hold 16 to 27 mg psilocybin and up to 1.4 mg psilocin.");
+});
+
+test("no estimate without a measured strain and a weight", () => {
+  assert.equal(potencyEstimate("Golden Teacher", 1), "");
+  assert.equal(potencyEstimate("", 1), "");
+  assert.equal(potencyEstimate("natalensis", null), "");
+  assert.equal(potencyEstimate("natalensis", 0), "");
+  assert.equal(potencyEstimate("natalensis", Number.NaN), "");
 });
