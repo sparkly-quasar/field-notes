@@ -141,3 +141,35 @@ test("sleepBySubstance: hidden until 3 nights each way", async () => {
   const times = [new Date(2026, 9, 1, 20, 0).getTime(), new Date(2026, 9, 2, 20, 0).getTime()];
   assert.deepEqual(sleepBySubstance(nights, [{ key: "x", times }], bed), []);
 });
+
+test("doses group by strain, most experiences first, not said last", async () => {
+  const { byStrain } = await import("./stats.ts");
+  const p = (exp, at, amount, strain, unit = "g") => ({ experience_id: exp, taken_at: at, amount, unit, strain });
+  const points = [
+    p(1, "2026-09-01T20:00:00Z", 2, "golden teacher"),
+    p(2, "2026-09-08T20:00:00Z", 3, "Golden Teacher"),
+    p(2, "2026-09-08T21:00:00Z", 1, "Natalensis"),
+    p(3, "2026-09-15T20:00:00Z", 1.5, "Golden Teacher"),
+    p(4, "2026-09-20T20:00:00Z", 10, "Golden Teacher", "mg psilocybin"),
+    p(5, "2026-09-22T20:00:00Z", 2, ""),
+    p(6, "2026-09-23T20:00:00Z", null, "Natalensis"),
+  ];
+  const ratings = new Map([[1, 4], [2, 2], [3, null], [5, 5]]);
+  const rows = byStrain(points, "g", ratings);
+  assert.deepEqual(rows.map((r) => r.strain), ["Golden Teacher", "Natalensis", null]);
+  const [gt, nat, none] = rows;
+  assert.equal(gt.experiences, 4);
+  assert.equal(gt.doses, 4);
+  assert.equal(gt.amount, 2, "median of 2, 3, 1.5 g; the mg of psilocybin isn't mixed in");
+  assert.equal(gt.amounts, 3);
+  assert.equal(gt.rating, 3, "experiences 1 and 2 rated, 3 and 4 not");
+  assert.equal(gt.rated, 2);
+  assert.equal(gt.last, Date.parse("2026-09-20T20:00:00Z"));
+  assert.equal(nat.experiences, 2);
+  assert.equal(nat.amount, 1);
+  assert.equal(nat.rating, 2, "experience 2 had both strains: it counts toward each");
+  assert.equal(none.doses, 1);
+  // Nothing says a strain: no breakdown at all.
+  assert.deepEqual(byStrain([p(1, "2026-09-01T20:00:00Z", 2, "")], "g", ratings), []);
+  assert.deepEqual(byStrain([{ experience_id: 1, taken_at: "x", amount: 1, unit: "g" }], "g", ratings), []);
+});

@@ -176,8 +176,9 @@ interaction checker and export need the installed app.
   Tap a day, bar, hour or dot to see the experiences behind it.
   **Dose-aware**: each dose shown as what it was logged as against the
   reference's ranges, microdoses recognised and counted apart from full doses,
-  mushroom forms (fresh, capsules, edibles), cactus and truffles read at a
-  typical potency when there's no estimate, notes on what an amount tends to do, routine and as-needed doses,
+  mushroom forms (fresh, capsules, edibles), mushrooms and truffles broken down
+  by strain (experiences, usual amount and average rating for each), cactus and
+  truffles read at a typical potency when there's no estimate, notes on what an amount tends to do, routine and as-needed doses,
   doses near bedtime and an optional morning sleep check-in, and a short note
   when a pattern linked to dependence or withdrawal shows up. With the sleep
   check-in on, each substance shows how you slept on nights you took it against

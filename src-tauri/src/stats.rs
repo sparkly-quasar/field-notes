@@ -162,6 +162,9 @@ pub struct DosePoint {
     /// scale)... Always shown as "logged as a … dose": what was written, not
     /// what was received.
     pub tier_label: Option<String>,
+    /// The strain of a mushroom or truffle dose, as written; empty when not said.
+    /// Stats groups by it (`byStrain` in stats.ts); it never changes the amount.
+    pub strain: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -939,6 +942,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                             approx: m.approx,
                             tier,
                             tier_label,
+                            strain: r.detail.strain.trim().to_string(),
                         }
                     })
                     .collect();
@@ -1031,9 +1035,9 @@ mod tests {
     fn dose_with(c: &Connection, exp: i64, name: &str, amount: Option<f64>, unit: &str, at: &str, d: db::DoseDetail) {
         c.execute(
             "INSERT INTO doses (experience_id, substance_name, amount, unit, route, taken_at,
-                                form, per_unit, per_unit_unit, unit_label, estimate, estimate_unit)
-             VALUES (?1, ?2, ?3, ?4, 'oral', ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![exp, name, amount, unit, at, d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit],
+                                form, per_unit, per_unit_unit, unit_label, estimate, estimate_unit, strain)
+             VALUES (?1, ?2, ?3, ?4, 'oral', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![exp, name, amount, unit, at, d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit, d.strain],
         )
         .unwrap();
     }
@@ -1073,6 +1077,20 @@ mod tests {
             shown(&c),
             vec![("g".to_string(), vec![(Some(0.3), Some("3 g fresh".into()), true), (Some(0.5), None, false)])]
         );
+    }
+
+    #[test]
+    fn each_dose_point_says_its_strain() {
+        let c = journal();
+        let e = session(&c, "session", "2026-09-01T20:00:00Z");
+        let strain = |s: &str, f: &str| db::DoseDetail { strain: s.into(), form: f.into(), ..Default::default() };
+        dose_with(&c, e, "Psilocybin Mushrooms", Some(3.0), "g", "2026-09-01T20:00:00Z", strain(" Natalensis ", "fresh"));
+        dose_with(&c, e, "Psilocybin Mushrooms", Some(1.0), "g", "2026-09-01T21:00:00Z", strain("", ""));
+        let s = usage_stats(&c, None).unwrap();
+        let pts = &s.substances[0].series[0].points;
+        assert_eq!(pts.iter().map(|p| p.strain.as_str()).collect::<Vec<_>>(), vec!["Natalensis", ""]);
+        // The strain is a label, never a different amount: fresh is still read as dried.
+        assert_eq!(pts[0].amount, Some(0.3));
     }
 
     #[test]
