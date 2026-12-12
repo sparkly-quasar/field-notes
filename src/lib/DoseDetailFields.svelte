@@ -9,7 +9,9 @@
   - a counted unit (capsule, pill, tab, piece): how much is in each, from the
     kinds saved for this substance, a one-off amount, or "not sure".
   - mushrooms and truffles: which strain, typed or picked from the strains
-    already logged for this substance and some well-known ones.
+    already logged for this substance and some well-known ones. A mushroom
+    strain that's been measured says so, and what this dose's dried grams of
+    it would hold in psilocybin and psilocin (potency.ts).
 
   `detail` is what gets saved. With `suggest`, a new dose starts on the capsule
   kind used last for this substance; an edit (`suggest={false}`) never changes
@@ -22,7 +24,7 @@
 
 <script lang="ts">
   import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { potencyNote } from "$lib/potency";
+  import { potencyEstimate, potencyNote } from "$lib/potency";
   import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
@@ -184,8 +186,10 @@
     return () => clearTimeout(t);
   });
   const strains = $derived(strainSuggestions(substance, myStrains));
-  /** What this strain has been measured at, when it has been (potency.ts). */
-  const measured = $derived(potencyNote(detail.strain ?? ""));
+  /** What this strain has been measured at, when it has been (potency.ts).
+   *  Mushrooms only: truffle strains share names with mushroom species
+   *  ("Mexicana") but not their potency. */
+  const measured = $derived(isMushroom(substance) ? potencyNote(detail.strain ?? "") : "");
 
   // ---- what it works out to ----
   const amountNum = $derived(amount === "" || amount == null ? null : Number(amount));
@@ -200,6 +204,13 @@
     return m?.assumed && r ? { m, lo: r[0], hi: r[1] } : null;
   });
   const n = (v: number) => +v.toFixed(v < 10 ? 1 : 0);
+  /** What this dose's dried grams of a measured strain would hold: fresh at a
+   *  tenth, a count at its weight each, an edible at its estimate in grams. */
+  const estimate = $derived.by(() => {
+    if (!measured) return "";
+    const m = measure(substance, amountNum != null && Number.isFinite(amountNum) ? amountNum : null, unit, detail);
+    return m ? potencyEstimate(detail.strain ?? "", inUnit(m.amount, m.unit, "g")) : "";
+  });
 
   // ---- cactus: about how much mescaline ----
   /** The batch's strength, as a percentage of its dried weight: only a way to
@@ -279,7 +290,14 @@
     </datalist>
   </div>
   {#if measured}
-    <p class="dd-note">{measured} Batches vary a lot, so yours could be well above or below this.</p>
+    <p class="dd-note">
+      {measured}
+      {#if estimate}
+        <strong>{estimate}</strong>
+        {#if form === "fresh"}{" "}Fresh weight is read as a tenth of it dried, so this is rougher.{:else if form === "edible"}{" "}That's from your estimate of the dried mushroom in it.{/if}
+      {/if}
+      Batches vary a lot, so yours could be well above or below this.
+    </p>
   {/if}
 {/if}
 

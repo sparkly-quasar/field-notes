@@ -2017,8 +2017,15 @@ leaf (0.09 to 0.37% salvinorin A, average 0.25%, 20 plants).
 How much psilocybin dried mushrooms have been measured to hold, by species and
 by P. cubensis cultivar: `POTENCY_ROWS` in `src/lib/potency.ts`, drawn by
 `MushroomPotency.svelte` with the dose reference for psilocybin mushrooms
-(Check → Look up on the phone, the reference entry on the computer), and one
-line under a dose's strain when it has been measured. **Reference only**: it
+(Check → Look up on the phone, the reference entry on the computer), and a
+note under a mushroom dose's strain when it has been measured. The note works
+out what the dose's dried grams would hold (`potencyEstimate`; fresh at a tenth,
+capsules at their weight each, an edible at its estimate in grams): psilocybin
+and psilocin, and their total counted as psilocybin (psilocin × 1.39, by molar
+mass) when one source gives both averages. A mean ± SD row gives its mean only,
+since pooled powder from one grow is far narrower than batches differ; several
+sources give lowest to highest across them. Truffles get neither (their strain
+names, such as "Mexicana", aren't the mushroom species). **Reference only**: it
 never changes how a dose is read (a strain is a note; mushroom doses stay in
 grams against the gram ranges). Units are mg per gram dry weight (10 mg/g is
 1%). One row per source, so a species measured twice shows twice.
