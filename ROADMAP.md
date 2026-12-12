@@ -200,6 +200,76 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Proposed: Plan (owner's idea, 2026-12-12)
+
+Lay out an experience before it happens: what, how much, when, why, and where.
+Every warning and dose-tier label comes up in advance, while there's still time
+to change the plan. The aim is more intentional use: a plan is a decision made
+sober, and comparing it with what actually happened afterwards is where the
+learning is.
+
+**Decided:** the name is **Plan** ("Plan an experience" in full). Plain, like
+Today, Check and Stats, and safe under discreet mode. ("Test pilot" was
+considered and dropped: it reads as experimenting and pushing limits.)
+
+**Proposed, not yet decided:**
+
+- **Label, don't prescribe.** The person picks every amount; Plan says where it
+  falls against the reference's tiers ("a strong dose by the reference"), as
+  `ComboTool` does. It never suggests an amount. This keeps the Companion
+  principles' hard boundary (no dosing prescriptions, never encourage
+  redosing) true for the whole app.
+- **Redoses are limits, not a schedule.** Offer "no redose after T+_" and a
+  ceiling, rather than slots to fill. The arcs show what a redose would stack
+  onto.
+- **No "all clear".** A finished plan with no warnings shows no green state, and
+  the line that an absent warning doesn't mean a combination is safe stays on
+  the screen.
+- **Planned doses are never taken doses.** Kept in their own table (or behind a
+  flag every query respects, like sitting), so nothing planned reaches Today,
+  Stats, the combination checks on real doses, or the Companion's sense of
+  what's active.
+- **A plan is a record of intent.** Discarding one is one step and leaves
+  nothing behind. Plans stay out of Obsidian export and PDFs unless chosen.
+
+**Built from what exists:**
+
+- `check_combo` with timed doses (`commands.rs`) already drops pairs that never
+  overlap and softens ones that only meet past a peak: a planned timeline goes
+  straight in, with the same answers on the desktop and the phone.
+- The arcs chart and tier labels from `ComboTool` / `ActiveArcs`.
+- The "may still be active" doses from the last two days join the check, so last
+  night's drinks or this morning's stimulant count against the plan.
+- Intention and setting are the experience's own fields, prefilled when the plan
+  starts.
+
+**Order of work:**
+
+1. **The Plan screen.** Substances, amounts, planned times (relative to a start
+   time), intention, setting, solo or with a sitter. Timed combination check,
+   arcs, tier labels. Save, edit, discard.
+2. **Start from a plan.** "Start" opens a live trip report with the intention and
+   setting filled in; planned doses show as ghosts on the arcs, and each becomes
+   a real dose with one tap when taken (amount and time editable then).
+3. **Plan against what happened.** A factual note in the write-up ("planned one
+   redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
+   never a score, in keeping with Stats' no-streaks rule. A pattern in Stats
+   maybe later.
+4. **Optional prep list.** Tested what you have, a sitter or Never Use Alone,
+   water, a way home, regular medications checked. A reminder, never a gate.
+
+**Open questions:**
+
+- Does a plan belong to an experience (`kind = 'plan'` that becomes a
+  `session`), or stand on its own and create one on Start?
+- Tolerance from recent use (psychedelic cross-tolerance, say) would be useful,
+  but the reference holds tolerance only as prose. Worth a structured field, or
+  leave it to the reference text?
+- Should the Companion's intake (see Companion design principles) read the
+  plan instead of asking again?
+
+---
+
 ## Shipped so far (v0.3.1 — DoseWiki, encryption, Obsidian & tool-enabled Companion)
 
 > v0.3.1 follow-ups on top of the v0.3.0 batch: in-app **model management**
