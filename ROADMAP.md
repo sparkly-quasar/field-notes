@@ -208,17 +208,35 @@ to change the plan. The aim is more intentional use: a plan is a decision made
 sober, and comparing it with what actually happened afterwards is where the
 learning is.
 
-**Decided:** the name is **Plan** ("Plan an experience" in full). Plain, like
-Today, Check and Stats, and safe under discreet mode. ("Test pilot" was
-considered and dropped: it reads as experimenting and pushing limits.)
+**Decided:**
+
+- **The name is Plan** ("Plan an experience" in full). Plain, like Today, Check
+  and Stats, and safe under discreet mode. ("Test pilot" was considered and
+  dropped: it reads as experimenting and pushing limits.)
+- **Plans are their own section, separate from trip reports** (2026-12-12).
+  A plan is not an experience and is never listed in the journal with them.
+  Starting one creates a trip report (see the order of work); the plan stays
+  in Plans, linked to it, so the two can be compared afterwards.
+- **Each substance shows its dose ranges as soon as it's added** (2026-12-12),
+  so the choice of amount is an informed one from the start. Per route, from
+  `pw_lookup` (`PwRoa`): threshold, light, common, strong and heavy in the
+  reference's units, with onset, peak, total duration and after-effects
+  alongside, and the reference's own interactions list for it. Any
+  `dose_note` (figures not from DoseWiki) and timings the person entered
+  themselves (`mine`) are marked as such. A substance the reference doesn't
+  know says so plainly instead of showing nothing.
 
 **Proposed, not yet decided:**
 
-- **Label, don't prescribe.** The person picks every amount; Plan says where it
-  falls against the reference's tiers ("a strong dose by the reference"), as
-  `ComboTool` does. It never suggests an amount. This keeps the Companion
-  principles' hard boundary (no dosing prescriptions, never encourage
-  redosing) true for the whole app.
+- **Inform, don't prescribe.** The ranges are always there, but the amount field
+  starts empty: Plan never pre-fills a tier or suggests a number. Once an amount
+  is entered, Plan says where it falls ("a strong dose by the reference"), as
+  `ComboTool` does. This keeps the Companion principles' hard boundary (no
+  dosing prescriptions, never encourage redosing) true for the whole app.
+- **Ranges assume you know what you have.** Next to the ranges, a short line
+  that they assume a substance of known identity and strength, with natural
+  products shown at a typical potency as Stats already does. This is the
+  natural link to the prep list's "tested what you have".
 - **Redoses are limits, not a schedule.** Offer "no redose after T+_" and a
   ceiling, rather than slots to fill. The arcs show what a redose would stack
   onto.
@@ -245,9 +263,10 @@ considered and dropped: it reads as experimenting and pushing limits.)
 
 **Order of work:**
 
-1. **The Plan screen.** Substances, amounts, planned times (relative to a start
-   time), intention, setting, solo or with a sitter. Timed combination check,
-   arcs, tier labels. Save, edit, discard.
+1. **The Plans section and Plan screen.** A list of plans of its own, and a screen
+   for one: substances (each showing its ranges when added), amounts, planned
+   times (relative to a start time), intention, setting, solo or with a sitter.
+   Timed combination check, arcs, tier labels. Save, edit, discard.
 2. **Start from a plan.** "Start" opens a live trip report with the intention and
    setting filled in; planned doses show as ghosts on the arcs, and each becomes
    a real dose with one tap when taken (amount and time editable then).
@@ -260,8 +279,6 @@ considered and dropped: it reads as experimenting and pushing limits.)
 
 **Open questions:**
 
-- Does a plan belong to an experience (`kind = 'plan'` that becomes a
-  `session`), or stand on its own and create one on Start?
 - Tolerance from recent use (psychedelic cross-tolerance, say) would be useful,
   but the reference holds tolerance only as prose. Worth a structured field, or
   leave it to the reference text?
