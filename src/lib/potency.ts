@@ -98,7 +98,7 @@ export const POTENCY_ROWS: PotencyRow[] = [
   { name: "Psilocybe zapotecorum", group: "species", aliases: ["zapotecorum"], psilocybin: { low: 9.022, high: 9.655 }, psilocin: { low: 0.293, high: 0.369 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
   { name: "Psilocybe cyanescens", group: "species", aliases: ["cyanescens", "wavy caps"], psilocybin: { low: 8.2, high: 13.2, mean: 10.6 }, psilocin: { low: 0.4, high: 2.9, mean: 1.2 }, spread: "range", n: "12 samples", source: "W25" },
   { name: "Psilocybe cyanescens", group: "species", aliases: ["cyanescens", "wavy caps"], psilocybin: { low: 2.34, high: 13.808 }, psilocin: { low: 0.409, high: 10.018 }, spread: "range", n: "13 mushrooms from 4 collections", source: "G22" },
-  { name: "Psilocybe natalensis", group: "species", aliases: ["natalensis"], psilocybin: { low: 6.2, high: 13.4, mean: 10.3 }, psilocin: { low: 2.6, high: 3.8, mean: 3.0 }, spread: "range", n: "5 samples", source: "W25" },
+  { name: "Psilocybe natalensis", group: "species", aliases: ["natalensis", "Natal Super Strength", "NSS", "Psilocybe ochraceocentrata", "ochraceocentrata"], psilocybin: { low: 6.2, high: 13.4, mean: 10.3 }, psilocin: { low: 2.6, high: 3.8, mean: 3.0 }, spread: "range", n: "5 samples", source: "W25" },
   { name: "Psilocybe subaeruginosa", group: "species", aliases: ["subaeruginosa", "subs"], psilocybin: { low: 6.7, high: 15.8, mean: 10.1 }, psilocin: { low: 1.0, high: 4.5, mean: 2.6 }, spread: "range", n: "14 samples", source: "W25" },
   { name: "Psilocybe subaeruginosa", group: "species", aliases: ["subaeruginosa", "subs"], psilocybin: { low: 0.102, high: 0.195 }, psilocin: { low: 0.081, high: 0.326 }, spread: "range", n: "2 mushrooms from 1 collection", source: "G22" },
   { name: "Psilocybe stuntzii", group: "species", aliases: ["stuntzii"], psilocybin: { low: 4.5, high: 11.1, mean: 8.4 }, psilocin: { low: 0.6, high: 1.2, mean: 0.9 }, spread: "range", n: "15 samples", source: "W25" },
@@ -231,4 +231,62 @@ export function potencyEstimate(strain: string, gramsDried: number | null): stri
     text += ` and ${span(lowest(withPsilocin), highest(withPsilocin))} mg psilocin`;
   }
   return `${text}, across the ${rows.length} studies.`;
+}
+
+/**
+ * Most cultivated "natalensis", the Natal Super Strength (NSS) isolate
+ * included, is probably a different species (owner's request, 2026-12-12):
+ * P. ochraceocentrata, described in 2026 as a cryptic species (alike to look
+ * at), when four of five public "natalensis" DNA sequences matched it and not
+ * the P. natalensis type. Windsor 2025's DNA-checked "natalensis" was
+ * identified before then, against those sequences, and its spores were
+ * smaller than the 1995 description's, so its figures are shown for both
+ * names. Read from the paper's abstract and summaries: its full text refused
+ * automated reads.
+ */
+export const OCHRACEOCENTRATA = {
+  cite: "Discovery of the closest free-living relative of the domesticated ‘magic mushroom’ Psilocybe cubensis in Africa. Proc. R. Soc. B 2026;293:20252270.",
+  doi: "10.1098/rspb.2025.2270",
+};
+const NATAL_NAMES = ["natalensis", "ochraceocentrata", "nss", "natal super strength"];
+
+/** What a strain's name may not say about what it is, or "". */
+export function identityNote(strain: string): string {
+  if (!NATAL_NAMES.includes(key(strain))) return "";
+  return "Most “natalensis” grown and sold, Natal Super Strength (NSS) included, is probably Psilocybe ochraceocentrata, a species named in 2026: four of five public “natalensis” DNA sequences match it, not the 1995 P. natalensis. The two look alike, so only a DNA test tells them apart reliably. These figures come from cultivated “natalensis” identified before 2026, so they likely describe ochraceocentrata.";
+}
+
+/** Field Notes' psilocybin microdose: up to 3 mg (`psilocybinTier` in dosedetail.ts). */
+const MICRO_MG = 3;
+/** The microdose cutoff for mushrooms with no measured strain, in g dried (`MICRODOSE`). */
+const MICRO_G = 0.3;
+
+/**
+ * A measured strain's microdose cutoff in grams dried, when it's lower than
+ * the usual 0.3 g (owner's request, 2026-12-12: natalensis is clearly active
+ * at 0.3 g). The grams that hold 3 mg of psilocybin, counting psilocin as
+ * psilocybin, at the strongest average measured for it, rounded down to
+ * 0.01 g. Only rows with an average count, and the cutoff only ever goes
+ * down: one lab's weak batch is no reason to call more a microdose. null for
+ * anything else. `STRAIN_MICRODOSE` in stats.rs mirrors it; a test checks.
+ */
+export function strainMicroCutoff(strain: string): number | null {
+  const eq = potencyFor(strain)
+    .filter((r) => r.psilocybin.mean != null)
+    .map((r) => r.psilocybin.mean! + (r.psilocin?.mean ?? 0) * PSILOCIN_AS_PSILOCYBIN);
+  if (!eq.length) return null;
+  const cut = Math.floor((MICRO_MG * 100) / Math.max(...eq)) / 100;
+  return cut < MICRO_G ? cut : null;
+}
+
+/** Every strain name with its own cutoff, as `strainMicroCutoff` matches it: for stats.rs. */
+export function strainMicroTable(): [string, number][] {
+  const out = new Map<string, number>();
+  for (const r of POTENCY_ROWS) {
+    for (const n of [r.name, ...(r.aliases ?? [])]) {
+      const c = strainMicroCutoff(n);
+      if (c != null) out.set(key(n), c);
+    }
+  }
+  return [...out].sort((a, b) => a[0].localeCompare(b[0]));
 }

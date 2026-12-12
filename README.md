@@ -45,7 +45,9 @@ interaction checker and export need the installed app.
   and shot quick picks) and smoked cannabis in hits. A mushroom or truffle dose can say which strain
   it was, with the strains you've logged before offered first, and what that
   strain has been measured at in published lab studies, with about how much
-  psilocybin and psilocin that dose's dried grams would hold. The reference for
+  psilocybin and psilocin that dose's dried grams would hold. A strain measured
+  stronger than usual gets a lower microdose cutoff than 0.3 g, and
+  "natalensis" notes that most of it is probably P. ochraceocentrata. The reference for
   psilocybin mushrooms charts measured psilocybin by species and cultivar, with
   sources. Edit, delete, or backdate anything. Logging
   something that already happened is a first-class option — tick "this already

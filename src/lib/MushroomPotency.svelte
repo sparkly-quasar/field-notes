@@ -9,7 +9,7 @@
   Reference only: nothing here changes how a dose is read.
 -->
 <script lang="ts">
-  import { POTENCY_ROWS, SOURCES, type PotencyRow, type SourceKey } from "$lib/potency";
+  import { OCHRACEOCENTRATA, POTENCY_ROWS, SOURCES, identityNote, type PotencyRow, type SourceKey } from "$lib/potency";
 
   const MAX = 20;
   const TICKS = [0, 5, 10, 15, 20];
@@ -98,6 +98,7 @@
             <div class="mp-detail" role="status">
               <strong>{r.name}</strong>: psilocybin {amount(r)} mg/g, psilocin {psilocin(r)}{r.psilocin && r.psilocin.high > 0 ? " mg/g" : ""}. {r.n.charAt(0).toUpperCase() + r.n.slice(1)}.
               <span class="mp-how">{SOURCES[r.source].short}: {SOURCES[r.source].how}</span>
+              {#if identityNote(r.name)}<span class="mp-how">{identityNote(r.name)}</span>{/if}
             </div>
           {/if}
         {/each}
@@ -115,6 +116,7 @@
     <summary>Sources</summary>
     <ul>
       {#each used as k}<li>{SOURCES[k].cite} doi:{SOURCES[k].doi}</li>{/each}
+      <li>On “natalensis” and P. ochraceocentrata: {OCHRACEOCENTRATA.cite} doi:{OCHRACEOCENTRATA.doi}</li>
     </ul>
     <p>Not included yet, for want of a source read in full: Panaeolus cyanescens and Golden Teacher on its own.</p>
   </details>

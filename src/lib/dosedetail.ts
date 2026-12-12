@@ -19,7 +19,7 @@
  * Imports only types and potency.ts, so `npm test` runs it directly.
  */
 import type { DoseDetail } from "./api";
-import { POTENCY_ROWS } from "./potency.ts";
+import { POTENCY_ROWS, strainMicroCutoff } from "./potency.ts";
 
 /** Units that count things, which can say how much each one holds ("00 caps, 0.45 g"). */
 export const COUNTED_UNITS = ["capsule", "pill", "tab", "piece"];
@@ -140,7 +140,7 @@ export function hasStrain(substance: string): boolean {
  * dose is read. Truffles are sold by their own names.
  */
 export const COMMON_STRAINS = {
-  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Psilocybe natalensis", "Panaeolus cyanescens"],
+  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Psilocybe natalensis", "Psilocybe ochraceocentrata", "Panaeolus cyanescens"],
   truffles: ["Tampanensis", "Mexicana", "Atlantis", "Hollandia", "Utopia", "Pajaritos", "Galindoi"],
 };
 
@@ -415,17 +415,22 @@ const NEVER_MICRO = ["lsa", "morning glory", "hawaiian baby woodrose", "hbwr",
 
 /**
  * The microdose cutoff for a substance, or null if it isn't microdosed: from
- * the table, else a psychedelic's threshold in the reference's unit.
+ * the table, else a psychedelic's threshold in the reference's unit. A
+ * mushroom strain measured stronger than usual has a lower one
+ * (`strainMicroCutoff` in potency.ts), as in Stats.
  */
 export function microCutoff(
   substance: string,
   psychedelic: boolean,
   threshold: number | null,
   thresholdUnit: string,
+  strain = "",
 ): { amount: number; unit: string } | null {
   const s = substance.trim().toLowerCase();
   if (NEVER_MICRO.includes(s) || s.includes("nbome")) return null;
   const k = isMushroom(s) ? "psilocybin mushrooms" : s;
+  const own = isMushroom(s) ? strainMicroCutoff(strain) : null;
+  if (own != null) return { amount: own, unit: "g" };
   const row = MICRODOSE.find((r) => r[0] === k);
   if (row) return { amount: row[1], unit: row[2] };
   return psychedelic && threshold != null ? { amount: threshold, unit: thresholdUnit } : null;
