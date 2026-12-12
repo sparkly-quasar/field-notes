@@ -16,6 +16,7 @@
     RANGES, type RangeKey, sinceFor, ts, microdoseCounts, frequency, perDay, byHour, daysSince, median,
     niceScale, fmtNum, startOfDay, startOfWeek, dayKey, SPACING_NOTE, spacingNotes,
     bedMinutes, hourBeforeBed, fmtBedtime, sleepCompare, sleepBySubstance, FAMILY_ORDER, FAMILY_LABEL, FAMILY_ONE,
+    byStrain,
   } from "$lib/stats";
 
   let {
@@ -232,6 +233,17 @@
   });
   const subRatings = $derived(
     sub ? sessions.filter((s) => s.rating != null).map((s) => s.rating as number) : [],
+  );
+  /** The picked mushroom or truffle's doses by strain, amounts in the picked
+   *  series' unit. Empty unless some dose says a strain. */
+  const strainRows = $derived(
+    sub && current
+      ? byStrain(
+          sub.series.flatMap((u) => u.points.map((p) => ({ ...p, unit: u.unit }))),
+          current.series.unit,
+          new Map((data?.sessions ?? []).map((s) => [s.experience_id, s.rating])),
+        )
+      : [],
   );
 
   /** For a routine or as-needed substance: days taken in the last four weeks and
@@ -536,6 +548,8 @@
     p.logged_unit && p.logged_amount != null ? ` (logged as ${fmtNum(p.logged_amount)} ${p.logged_unit})` : "";
   /** "about " for an estimate: fresh mushrooms as dried, an edible's guess. */
   const about = (p: StatsDosePoint) => (p.approx ? "about " : "");
+  /** " · Golden Teacher". A strain names its substance, so discreet mode hides it. */
+  const strainOf = (p: StatsDosePoint) => (p.strain && !hiding() ? ` · ${p.strain}` : "");
   /** " · logged as a strong dose": what was written, never what was received
    *  (potency is unknown). With no ranges to compare with, against the person's
    *  own usual amount instead, once there are enough doses to have one. */
@@ -721,7 +735,7 @@
                   {#each [...current.series.points].reverse() as p}
                     <tr>
                       <td>{fmtWhen(p.taken_at)}</td>
-                      <td>{p.amount == null ? "not recorded" : `${about(p)}${fmtNum(p.amount)} ${current.series.unit}${asLogged(p)}${tierText(p)}`}</td>
+                      <td>{p.amount == null ? "not recorded" : `${about(p)}${fmtNum(p.amount)} ${current.series.unit}${asLogged(p)}${tierText(p)}`}{strainOf(p)}</td>
                       <td>{p.route || "—"}</td>
                     </tr>
                   {/each}
@@ -759,7 +773,7 @@
             <p class="axisnote">{current.series.unit}{bands ? ` · shaded: dose reference ranges (${bands.route})` : ""}</p>
             {#if selected}
               <div class="detail">
-                <span><strong>{about(selected)}{selected.amount == null ? "?" : fmtNum(selected.amount)} {current.series.unit}</strong>{asLogged(selected)}{tierText(selected)}
+                <span><strong>{about(selected)}{selected.amount == null ? "?" : fmtNum(selected.amount)} {current.series.unit}</strong>{asLogged(selected)}{tierText(selected)}{strainOf(selected)}
                   {selected.route ? ` · ${selected.route}` : ""} · {fmtWhen(selected.taken_at)}</span>
                 {#if onOpen}<button class="link" onclick={() => onOpen?.(selected!.experience_id)}>Open entry</button>{/if}
               </div>
@@ -806,6 +820,31 @@
               {/each}
             </ul>
           {/if}
+        </section>
+      {/if}
+
+      <!-- by strain: mushrooms and truffles whose doses say one. Hidden in
+           discreet mode, since a strain gives the substance away. -->
+      {#if sub && strainRows.length && !hiding()}
+        <section class="card">
+          <h3>By strain · {label(sub.key)}</h3>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>Strain</th><th>Experiences</th><th>Usual amount</th><th>Rating</th></tr></thead>
+              <tbody>
+                {#each strainRows as r}
+                  <tr>
+                    <td>{r.strain ?? "not said"}{#if r.last != null}<span class="cap sub">last {fmtDay(r.last)}</span>{/if}</td>
+                    <td>{r.experiences}{#if r.doses !== r.experiences}<span class="cap sub">{plural(r.doses, "dose")}</span>{/if}</td>
+                    <td>{r.amount == null ? "—" : `${fmtNum(r.amount)} ${current?.series.unit ?? ""}`}</td>
+                    <td>{#if r.rating == null}—{:else}{fmtNum(r.rating)}/10<span class="cap sub">{r.rated} rated</span>{/if}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <p class="note">Usual amount is the median dose{current?.series.unit === "g" ? ", fresh counted as dried" : ""}. An experience with two strains counts toward both.
+            Strains, batches, amounts, set and setting all differ, so read this as what you've noticed, not what a strain does.</p>
         </section>
       {/if}
 
@@ -1102,6 +1141,8 @@
   .tile { background: var(--st-surface); border: 1px solid var(--st-line); border-radius: 12px; padding: 0.7rem 0.8rem; }
   .big { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .cap { color: var(--st-muted); font-size: 0.8rem; }
+  /* A second line in a table cell: "last Oct 28" under a strain. */
+  .cap.sub { display: block; }
   .microrow { margin-bottom: 0.8rem; gap: 0.3rem; }
   .microrow .windows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
   .microrow .windows > div { display: flex; flex-direction: column; }

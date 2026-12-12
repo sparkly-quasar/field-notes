@@ -139,7 +139,7 @@ export function hasStrain(substance: string): boolean {
  * dose is read. Truffles are sold by their own names.
  */
 export const COMMON_STRAINS = {
-  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Panaeolus cyanescens"],
+  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Natalensis", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Panaeolus cyanescens"],
   truffles: ["Tampanensis", "Mexicana", "Atlantis", "Hollandia", "Utopia", "Pajaritos", "Galindoi"],
 };
 

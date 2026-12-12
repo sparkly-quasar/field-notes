@@ -612,6 +612,8 @@ export interface StatsDosePoint {
   tier?: string | null;
   /** How to say it: "microdose", "low dose", "common", "high"... */
   tier_label?: string | null;
+  /** A mushroom or truffle dose's strain; empty when not said. Missing from older servers. */
+  strain?: string;
 }
 export interface StatsUnitSeries {
   unit: string;
