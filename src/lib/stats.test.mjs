@@ -152,11 +152,12 @@ test("doses group by strain, most experiences first, not said last", async () =>
     p(3, "2026-09-15T20:00:00Z", 1.5, "Golden Teacher"),
     p(4, "2026-09-20T20:00:00Z", 10, "Golden Teacher", "mg psilocybin"),
     p(5, "2026-09-22T20:00:00Z", 2, ""),
-    p(6, "2026-09-23T20:00:00Z", null, "Natalensis"),
+    p(6, "2026-09-23T20:00:00Z", null, "Psilocybe natalensis"),
   ];
   const ratings = new Map([[1, 4], [2, 2], [3, null], [5, 5]]);
   const rows = byStrain(points, "g", ratings);
-  assert.deepEqual(rows.map((r) => r.strain), ["Golden Teacher", "Natalensis", null]);
+  // "Psilocybe natalensis" is "Natalensis", shown as most recently written.
+  assert.deepEqual(rows.map((r) => r.strain), ["Golden Teacher", "Psilocybe natalensis", null]);
   const [gt, nat, none] = rows;
   assert.equal(gt.experiences, 4);
   assert.equal(gt.doses, 4);

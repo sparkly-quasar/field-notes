@@ -142,6 +142,9 @@ function key(s: string): string {
     .trim();
 }
 
+/** A strain as written, for grouping and matching ("Psilocybe natalensis" and "natalensis" are one). */
+export const strainKey = key;
+
 /** The measured rows for a dose's strain ("penis envy", "Liberty caps"), or none. */
 export function potencyFor(strain: string): PotencyRow[] {
   const k = key(strain);

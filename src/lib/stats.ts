@@ -5,6 +5,7 @@
 // both use this, so there is one bucketing rule on the frontend too.
 
 import { clockTime } from "./clock.ts";
+import { strainKey } from "./potency.ts";
 
 export type RangeKey = "30d" | "90d" | "1y" | "all";
 
@@ -175,7 +176,8 @@ export function byStrain(
   const groups = new Map<string, { name: string; nameT: number; exps: Set<number>; doses: number; amts: number[]; last: number | null }>();
   for (const p of points) {
     const name = (p.strain ?? "").trim();
-    const k = name.toLowerCase();
+    // One strain however it's written: "Psilocybe natalensis" is "Natalensis".
+    const k = strainKey(name);
     const t = ts(p.taken_at);
     const g = groups.get(k) ?? { name, nameT: -Infinity, exps: new Set<number>(), doses: 0, amts: [], last: null };
     if (t != null && t >= g.nameT) {
