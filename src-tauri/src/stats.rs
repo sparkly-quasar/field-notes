@@ -162,6 +162,9 @@ pub struct DosePoint {
     /// scale)... Always shown as "logged as a … dose": what was written, not
     /// what was received.
     pub tier_label: Option<String>,
+    /// The strain of a mushroom or truffle dose, as written; empty when not said.
+    /// Stats groups by it (`byStrain` in stats.ts); it never changes the amount.
+    pub strain: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -318,7 +321,8 @@ fn half_life_for(conn: &Connection, name: &str, route: &str) -> Option<HalfLife>
 
 // ---------- tiers ----------
 
-/// Microdose cutoffs (owner-approved 2026-10-05, ROADMAP "Microdose cutoffs"):
+/// Microdose cutoffs (owner-approved 2026-10-05, ROADMAP "Microdose cutoffs";
+/// psilocybin 2 mg and mushrooms 0.2 g since 2026-12-12):
 /// at or under these, a psychedelic dose is a microdose. Psilocybin mushrooms
 /// are compared as dried, so fresh ones count by their estimate. `MICRODOSE`
 /// in `src/lib/dosedetail.ts` mirrors this; a test checks they agree. Any
@@ -329,13 +333,78 @@ pub const MICRODOSE: &[(&str, f64, &str)] = &[
     ("1cp-lsd", 20.0, "µg"),
     ("ald-52", 20.0, "µg"),
     ("al-lad", 30.0, "µg"),
-    ("psilocybin mushrooms", 0.3, "g"),
-    ("psilocybin", 3.0, "mg"),
-    ("4-aco-dmt", 3.0, "mg"),
+    ("psilocybin mushrooms", 0.2, "g"),
+    ("psilocybin", 2.0, "mg"),
+    ("4-aco-dmt", 2.0, "mg"),
     ("4-ho-met", 2.0, "mg"),
     ("mescaline", 50.0, "mg"),
     ("2c-b", 3.0, "mg"),
 ];
+
+/// Mushroom strains measured stronger than usual, with their own microdose
+/// cutoff in grams dried (owner's request, 2026-12-12): the grams that hold
+/// 2 mg of psilocybin, counting psilocin, at the strongest average measured.
+/// Worked out by `strainMicroCutoff` in `src/lib/potency.ts`, keyed as
+/// `strain_key` writes a strain; a test there checks this copy.
+pub const STRAIN_MICRODOSE: &[(&str, f64)] = &[
+    ("albino pe", 0.16),
+    ("albino penis envy", 0.16),
+    ("ape", 0.16),
+    ("azurescens", 0.12),
+    ("azzies", 0.12),
+    ("b plus", 0.17),
+    ("b+", 0.17),
+    ("blue meanie", 0.16),
+    ("creeper", 0.14),
+    ("cyanescens", 0.16),
+    ("jack frost x golden teacher", 0.17),
+    ("jedi mind fck", 0.15),
+    ("mak ind", 0.09),
+    ("natal super strength", 0.13),
+    ("natalensis", 0.13),
+    ("nss", 0.13),
+    ("ochraceocentrata", 0.13),
+    ("pe", 0.11),
+    ("penis envy", 0.11),
+    ("sat", 0.14),
+    ("subaeruginosa", 0.14),
+    ("subs", 0.14),
+    ("texas yellow", 0.17),
+    ("wavy caps", 0.16),
+    ("zapotecorum", 0.12),
+];
+
+/// A strain as written, for matching (`key` in potency.ts): lower case, no
+/// "(...)", "x" for "×", one space, no "Psilocybe" or "P." in front.
+fn strain_key(s: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in s.to_lowercase().chars() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth > 0 => {
+                depth -= 1;
+                out.push(' ');
+            }
+            _ if depth > 0 => {}
+            '×' => out.push_str(" x "),
+            c => out.push(c),
+        }
+    }
+    let k = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    for p in ["psilocybe ", "p. "] {
+        if let Some(rest) = k.strip_prefix(p) {
+            return rest.to_string();
+        }
+    }
+    k
+}
+
+/// A mushroom dose's own microdose cutoff in grams dried, from its strain.
+fn strain_micro(strain: &str) -> Option<f64> {
+    let k = strain_key(strain);
+    STRAIN_MICRODOSE.iter().find(|(n, _)| *n == k).map(|(_, c)| *c)
+}
 
 /// Never called a microdose, whatever the amount: NBOMes have a tiny safety
 /// margin and are often sold as LSD, the DOx compounds are very long-lasting,
@@ -353,13 +422,13 @@ fn never_micro(key: &str) -> bool {
 
 /// The psilocybin scale (owner-approved 2026-10-05), for mg of psilocybin: an
 /// edible's estimate, or psilocybin itself, which the reference doesn't cover.
-/// Microdose up to 3 mg; low 3 to 10; moderate 10 to 20; high 20 to 30; very
+/// Microdose up to 2 mg (3 mg until 2026-12-12); low 2 to 10; moderate 10 to 20; high 20 to 30; very
 /// high over 30. 25 mg is the usual trial dose.
 fn psilocybin_scale() -> Bands {
     Bands {
         route: "Field Notes' psilocybin scale".into(),
         threshold: None,
-        light: Range { min: Some(3.0), max: Some(10.0) },
+        light: Range { min: Some(2.0), max: Some(10.0) },
         common: Range { min: Some(10.0), max: Some(20.0) },
         strong: Range { min: Some(20.0), max: Some(30.0) },
         heavy: Some(30.0),
@@ -754,7 +823,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
     let mut stmt = conn.prepare(
         "SELECT d.id, d.experience_id, e.title, e.started_at, e.rating,
                 s.name, d.substance_name, d.amount, d.unit, d.route, d.taken_at,
-                d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit
+                d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit, d.strain
          FROM doses d
          JOIN experiences e ON e.id = d.experience_id
          LEFT JOIN substances s ON s.id = d.substance_id
@@ -786,6 +855,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                     unit_label: r.get(14)?,
                     estimate: r.get(15)?,
                     estimate_unit: r.get(16)?,
+                    strain: r.get(17)?,
                 },
             })
         })?
@@ -896,7 +966,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                 let bands = if scale { Some(psilocybin_scale()) } else { bands_for(conn, ranges_of, ranges_unit, top_route) };
                 // Each dose is read against the ranges for its own route.
                 let mut by_route: HashMap<String, Option<Bands>> = HashMap::new();
-                let mut tier = |route: &str, amount: Option<f64>| {
+                let mut tier = |route: &str, amount: Option<f64>, strain: &str| {
                     if !kind.is_empty() {
                         return (None, None);
                     }
@@ -908,11 +978,14 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                             .or_insert_with(|| bands_for(conn, ranges_of, ranges_unit, route).or_else(|| bands.clone()))
                             .clone()
                     };
-                    // The psilocybin scale has its own microdose: 3 mg, in its own unit.
+                    // The psilocybin scale has its own microdose: 2 mg, in its own unit.
                     let micro = if scale {
-                        Some((3.0, unit.clone()))
+                        Some((2.0, unit.clone()))
                     } else if cactus {
                         micro_cutoff("mescaline", &families, b.as_ref(), ranges_unit).map(|(c, _)| (c, unit.clone()))
+                    } else if let Some(cut) = is_mushroom(&key).then(|| strain_micro(strain)).flatten() {
+                        // A strain measured stronger than usual (potency.ts).
+                        Some((cut, "g".to_string()))
                     } else {
                         micro_cutoff(&key, &families, b.as_ref(), &unit)
                     };
@@ -926,7 +999,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                         // says what was written.
                         let converted = m.logged_unit.is_none() && !unit_eq(&m.unit, &unit);
                         let amount = m.amount.and_then(|a| in_unit(a, &m.unit, &unit));
-                        let (tier, tier_label) = tier(&r.route, amount);
+                        let (tier, tier_label) = tier(&r.route, amount, &r.detail.strain);
                         DosePoint {
                             dose_id: r.dose_id,
                             experience_id: r.experience_id,
@@ -938,6 +1011,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                             approx: m.approx,
                             tier,
                             tier_label,
+                            strain: r.detail.strain.trim().to_string(),
                         }
                     })
                     .collect();
@@ -1030,9 +1104,9 @@ mod tests {
     fn dose_with(c: &Connection, exp: i64, name: &str, amount: Option<f64>, unit: &str, at: &str, d: db::DoseDetail) {
         c.execute(
             "INSERT INTO doses (experience_id, substance_name, amount, unit, route, taken_at,
-                                form, per_unit, per_unit_unit, unit_label, estimate, estimate_unit)
-             VALUES (?1, ?2, ?3, ?4, 'oral', ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![exp, name, amount, unit, at, d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit],
+                                form, per_unit, per_unit_unit, unit_label, estimate, estimate_unit, strain)
+             VALUES (?1, ?2, ?3, ?4, 'oral', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![exp, name, amount, unit, at, d.form, d.per_unit, d.per_unit_unit, d.unit_label, d.estimate, d.estimate_unit, d.strain],
         )
         .unwrap();
     }
@@ -1072,6 +1146,20 @@ mod tests {
             shown(&c),
             vec![("g".to_string(), vec![(Some(0.3), Some("3 g fresh".into()), true), (Some(0.5), None, false)])]
         );
+    }
+
+    #[test]
+    fn each_dose_point_says_its_strain() {
+        let c = journal();
+        let e = session(&c, "session", "2026-09-01T20:00:00Z");
+        let strain = |s: &str, f: &str| db::DoseDetail { strain: s.into(), form: f.into(), ..Default::default() };
+        dose_with(&c, e, "Psilocybin Mushrooms", Some(3.0), "g", "2026-09-01T20:00:00Z", strain(" Natalensis ", "fresh"));
+        dose_with(&c, e, "Psilocybin Mushrooms", Some(1.0), "g", "2026-09-01T21:00:00Z", strain("", ""));
+        let s = usage_stats(&c, None).unwrap();
+        let pts = &s.substances[0].series[0].points;
+        assert_eq!(pts.iter().map(|p| p.strain.as_str()).collect::<Vec<_>>(), vec!["Natalensis", ""]);
+        // The strain is a label, never a different amount: fresh is still read as dried.
+        assert_eq!(pts[0].amount, Some(0.3));
     }
 
     #[test]
@@ -1123,7 +1211,7 @@ mod tests {
             ])]
         );
         let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
-        assert_eq!(got, ["microdose", "moderate", "moderate"]);
+        assert_eq!(got, ["low", "moderate", "moderate"], "3 mg is over the 2 mg microdose");
     }
 
     #[test]
@@ -1276,16 +1364,36 @@ mod tests {
     }
 
     #[test]
-    fn mushroom_powder_in_mg_is_a_microdose_up_to_0_3_g() {
+    fn mushroom_powder_in_mg_is_a_microdose_up_to_0_2_g() {
         let c = journal();
         reference(&c, "Psilocybin Mushrooms", "Psychedelic", "g", 0.25, 0.25, 1.0, 2.5, 5.0);
-        for (i, amt) in [150.0, 300.0, 500.0].into_iter().enumerate() {
+        for (i, amt) in [150.0, 200.0, 300.0].into_iter().enumerate() {
             let at = format!("2026-09-{:02}T20:00:00Z", i + 1);
             let e = session(&c, "session", &at);
             dose_with(&c, e, "Psilocybin Mushrooms", Some(amt), "mg", &at, form("powdered"));
         }
         let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
         assert_eq!(got, ["microdose", "microdose", "low dose"]);
+    }
+
+    #[test]
+    fn a_strain_measured_stronger_has_a_lower_microdose() {
+        let c = journal();
+        reference(&c, "Psilocybin Mushrooms", "Psychedelic", "g", 0.25, 0.25, 1.0, 2.5, 5.0);
+        let strain = |s: &str| db::DoseDetail { strain: s.into(), ..Default::default() };
+        for (i, (amt, s)) in [(0.12, "Psilocybe natalensis"), (0.165, "natalensis"), (0.15, "Golden Teacher"), (0.15, "NSS"), (0.1, "penis envy")]
+            .into_iter()
+            .enumerate()
+        {
+            let at = format!("2026-09-{:02}T20:00:00Z", i + 1);
+            let e = session(&c, "session", &at);
+            dose_with(&c, e, "Psilocybin Mushrooms", Some(amt), "g", &at, strain(s));
+        }
+        let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
+        assert_eq!(got, ["microdose", "low dose", "microdose", "low dose", "microdose"]);
+        assert_eq!(strain_key(" P. Natalensis (NSS) "), "natalensis");
+        assert_eq!(strain_key("Jack Frost × Golden Teacher"), "jack frost x golden teacher");
+        assert_eq!(strain_micro("Thai"), None, "measured weaker: the usual 0.2 g");
     }
 
     #[test]

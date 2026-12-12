@@ -13,10 +13,13 @@
  *   never converted between the two. Without one, its weight says nothing.
  * - Kratom extract and 7-OH are far stronger per gram than leaf, so they're
  *   never read against leaf's ranges.
+ * - A mushroom or truffle dose can say its strain ("Golden Teacher"). It's a
+ *   note about the batch, shown with the amount, never used to work one out.
  *
- * Imports nothing but types, so `npm test` runs it directly.
+ * Imports only types and potency.ts, so `npm test` runs it directly.
  */
 import type { DoseDetail } from "./api";
+import { POTENCY_ROWS, strainMicroCutoff } from "./potency.ts";
 
 /** Units that count things, which can say how much each one holds ("00 caps, 0.45 g"). */
 export const COUNTED_UNITS = ["capsule", "pill", "tab", "piece"];
@@ -124,6 +127,37 @@ export function isPeyote(substance: string): boolean {
 /** Psilocybin truffles (sclerotia), which aren't mushrooms: `is_truffle` in stats.rs. */
 export function isTruffle(substance: string): boolean {
   return /truffle|sclerotia|philosopher/.test(substance.trim().toLowerCase());
+}
+
+/** Doses that can say which strain they were: psilocybin mushrooms and truffles. */
+export function hasStrain(substance: string): boolean {
+  return isMushroom(substance) || isTruffle(substance);
+}
+
+/**
+ * Well-known strains, offered as suggestions after the person's own (owner's
+ * request, 2026-12-10). Anything else can be typed; nothing here changes how a
+ * dose is read. Truffles are sold by their own names.
+ */
+export const COMMON_STRAINS = {
+  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Psilocybe natalensis", "Psilocybe ochraceocentrata", "Panaeolus cyanescens"],
+  truffles: ["Tampanensis", "Mexicana", "Atlantis", "Hollandia", "Utopia", "Pajaritos", "Galindoi"],
+};
+
+/** Strains to suggest for a substance: the person's own first, then
+ *  well-known ones, then the other cultivars with published measurements
+ *  (potency.ts), each once. */
+export function strainSuggestions(substance: string, mine: string[] = []): string[] {
+  if (!hasStrain(substance)) return [];
+  const common = isTruffle(substance)
+    ? COMMON_STRAINS.truffles
+    : [...COMMON_STRAINS.mushrooms, ...POTENCY_ROWS.filter((r) => r.group === "cultivar").map((r) => r.name)];
+  const out: string[] = [];
+  for (const s of [...mine, ...common]) {
+    const t = s.trim();
+    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out;
 }
 
 /** A cactus dose's estimate unit, and the reference entry its ranges come from. */
@@ -284,13 +318,20 @@ export function measure(
 }
 
 /** A dose's amount as the journal shows it: what was written, then what it
- *  works out to when that differs. "3 g fresh (about 0.3 g dried)". */
+ *  works out to when that differs, then its strain when it has one.
+ *  "3 g fresh (about 0.3 g dried), Golden Teacher". */
 export function describeAmount(
   substance: string,
   amount: number | null,
   unit: string,
   d: DoseDetail = {},
 ): string {
+  const text = amountText(substance, amount, unit, d);
+  const strain = (d.strain ?? "").trim();
+  return strain ? `${text}, ${strain}` : text;
+}
+
+function amountText(substance: string, amount: number | null, unit: string, d: DoseDetail): string {
   const form = (d.form ?? "").trim().toLowerCase();
   const found = [...FORMS.mushrooms, ...FORMS.kratom].find((f) => f.value === form)?.label;
   const formLabel = found && found.charAt(0).toLowerCase() + found.slice(1);
@@ -332,11 +373,13 @@ export function detailOf(d: DoseDetail): DoseDetail {
     unit_label: d.unit_label ?? "",
     estimate: d.estimate ?? null,
     estimate_unit: d.estimate_unit ?? "",
+    strain: d.strain ?? "",
   };
 }
 
 /**
- * Microdose cutoffs (owner-approved 2026-10-05): at or under these, a
+ * Microdose cutoffs (owner-approved 2026-10-05; psilocybin and mushrooms
+ * lowered to 2 mg and 0.2 g on 2026-12-12): at or under these, a
  * psychedelic dose is a microdose. `MICRODOSE` in stats.rs is the same list; a
  * Rust test checks. Mushrooms are compared as dried (fresh by its estimate).
  */
@@ -346,9 +389,9 @@ export const MICRODOSE: [string, number, string][] = [
   ["1cp-lsd", 20, "µg"],
   ["ald-52", 20, "µg"],
   ["al-lad", 30, "µg"],
-  ["psilocybin mushrooms", 0.3, "g"],
-  ["psilocybin", 3, "mg"],
-  ["4-aco-dmt", 3, "mg"],
+  ["psilocybin mushrooms", 0.2, "g"],
+  ["psilocybin", 2, "mg"],
+  ["4-aco-dmt", 2, "mg"],
   ["4-ho-met", 2, "mg"],
   ["mescaline", 50, "mg"],
   ["2c-b", 3, "mg"],
@@ -356,11 +399,12 @@ export const MICRODOSE: [string, number, string][] = [
 
 /**
  * Field Notes' psilocybin scale (owner-approved 2026-10-05), for mg of
- * psilocybin: `psilocybin_scale` in stats.rs. Microdose up to 3 mg, low to 10,
+ * psilocybin: `psilocybin_scale` in stats.rs. Microdose up to 2 mg (3 mg until
+ * 2026-12-12, when the owner judged 2.4 mg more than a microdose), low to 10,
  * moderate to 20, high to 30, very high over 30.
  */
 export function psilocybinTier(mg: number): string {
-  if (mg <= 3) return "microdose";
+  if (mg <= 2) return "microdose";
   if (mg < 10) return "low";
   if (mg < 20) return "moderate";
   if (mg < 30) return "high";
@@ -373,17 +417,22 @@ const NEVER_MICRO = ["lsa", "morning glory", "hawaiian baby woodrose", "hbwr",
 
 /**
  * The microdose cutoff for a substance, or null if it isn't microdosed: from
- * the table, else a psychedelic's threshold in the reference's unit.
+ * the table, else a psychedelic's threshold in the reference's unit. A
+ * mushroom strain measured stronger than usual has a lower one
+ * (`strainMicroCutoff` in potency.ts), as in Stats.
  */
 export function microCutoff(
   substance: string,
   psychedelic: boolean,
   threshold: number | null,
   thresholdUnit: string,
+  strain = "",
 ): { amount: number; unit: string } | null {
   const s = substance.trim().toLowerCase();
   if (NEVER_MICRO.includes(s) || s.includes("nbome")) return null;
   const k = isMushroom(s) ? "psilocybin mushrooms" : s;
+  const own = isMushroom(s) ? strainMicroCutoff(strain) : null;
+  if (own != null) return { amount: own, unit: "g" };
   const row = MICRODOSE.find((r) => r[0] === k);
   if (row) return { amount: row[1], unit: row[2] };
   return psychedelic && threshold != null ? { amount: threshold, unit: thresholdUnit } : null;

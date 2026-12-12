@@ -269,6 +269,7 @@ pub fn run() {
             commands::remove_duplicate_entries,
             commands::delete_dose,
             commands::list_unit_kinds,
+            commands::list_strains,
             commands::save_unit_kind,
             commands::delete_unit_kind,
             commands::set_bedtime,

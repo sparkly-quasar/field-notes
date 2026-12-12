@@ -42,7 +42,14 @@ interaction checker and export need the installed app.
   both spellings as one. Any entry can be saved or shared as a tidy **PDF**
   (from the phone's share sheet too), choosing whether it includes intention and
   setting, moments, the write-up and the rating. Alcohol logs in standard drinks (beer, wine
-  and shot quick picks) and smoked cannabis in hits. Edit, delete, or backdate anything. Logging
+  and shot quick picks) and smoked cannabis in hits. A mushroom or truffle dose can say which strain
+  it was, with the strains you've logged before offered first, and what that
+  strain has been measured at in published lab studies, with about how much
+  psilocybin and psilocin that dose's dried grams would hold. A strain measured
+  stronger than usual gets a lower microdose cutoff than the usual 0.2 g, and
+  "natalensis" notes that most of it is probably P. ochraceocentrata. The reference for
+  psilocybin mushrooms charts measured psilocybin by species and cultivar, with
+  sources. Edit, delete, or backdate anything. Logging
   something that already happened is a first-class option — tick "this already
   happened" on a new experience and it's saved as a finished trip, with doses
   defaulting to when it occurred rather than now. Every timestamp in an experience
@@ -175,8 +182,9 @@ interaction checker and export need the installed app.
   Tap a day, bar, hour or dot to see the experiences behind it.
   **Dose-aware**: each dose shown as what it was logged as against the
   reference's ranges, microdoses recognised and counted apart from full doses,
-  mushroom forms (fresh, capsules, edibles), cactus and truffles read at a
-  typical potency when there's no estimate, notes on what an amount tends to do, routine and as-needed doses,
+  mushroom forms (fresh, capsules, edibles), mushrooms and truffles broken down
+  by strain (experiences, usual amount and average rating for each), cactus and
+  truffles read at a typical potency when there's no estimate, notes on what an amount tends to do, routine and as-needed doses,
   doses near bedtime and an optional morning sleep check-in, and a short note
   when a pattern linked to dependence or withdrawal shows up. With the sleep
   check-in on, each substance shows how you slept on nights you took it against

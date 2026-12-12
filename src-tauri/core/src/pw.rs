@@ -876,7 +876,7 @@ const EXTRA_SUBSTANCES: &[ExtraSubstance] = &[ExtraSubstance {
     like: Some("Psilocybin Mushrooms"),
     psychoactive: &[],
     chemical: &[],
-    note: "No dose figures of its own: truffles (sclerotia) aren't mushrooms, and hold less psilocybin by weight. Fresh truffles measured 0.06–0.17% psilocybin (Pellegrini et al. 2013), dried about 0.3–0.7%. Field Notes reads a weight as mg of psilocybin, at a typical 0.1% fresh (how they're sold, so a weight not said is fresh) or 0.5% dried, on its psilocybin scale: microdose up to 3 mg, low to 10, moderate to 20, high to 30. Timings and interactions are Psilocybin Mushrooms'.",
+    note: "No dose figures of its own: truffles (sclerotia) aren't mushrooms, and hold less psilocybin by weight. Fresh truffles measured 0.06–0.17% psilocybin (Pellegrini et al. 2013), dried about 0.3–0.7%. Field Notes reads a weight as mg of psilocybin, at a typical 0.1% fresh (how they're sold, so a weight not said is fresh) or 0.5% dried, on its psilocybin scale: microdose up to 2 mg, low to 10, moderate to 20, high to 30. Timings and interactions are Psilocybin Mushrooms'.",
     routes: &[RouteSpec { name: "oral", stages: MUSHROOM_ORAL, ..BLANK }],
 }, ExtraSubstance {
     name: "San Pedro",

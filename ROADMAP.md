@@ -1968,13 +1968,41 @@ Oral or sublingual unless noted. DoseWiki threshold and light band for compariso
 | 1P-LSD, 1cP-LSD | 20 µg | 15 · 15 to 50 µg | Treated as roughly equal to LSD by weight |
 | ALD-52 | 20 µg | 30 · 25 to 75 µg | As for LSD |
 | AL-LAD | 30 µg | 20 · 20 to 75 µg | Weaker than LSD by weight |
-| Psilocybin mushrooms, dried or powdered | 0.3 g | 0.25 · 0.25 to 1 g | Common practice 0.1 to 0.3 g; 0.5 g (Cavanna et al. 2022) is closer to a low dose |
-| Psilocybin mushrooms, fresh | 3 g | (dried band × 10, approximate) | Fresh is about 90% water |
-| 4-AcO-DMT | 3 mg | 5 · 5 to 15 mg | Roughly as potent as psilocybin by weight; pure-psilocybin microdoses are about 1 to 3 mg |
+| Psilocybin mushrooms, dried or powdered | 0.2 g (0.3 g until 2026-12-12) | 0.25 · 0.25 to 1 g | 2 mg psilocybin at about 1%; low-dose trials used 0.1 to 0.2 g dried; 0.5 g (Cavanna et al. 2022) is closer to a low dose |
+| Psilocybin mushrooms, fresh | 2 g (3 g until 2026-12-12) | (dried band × 10, approximate) | Fresh is about 90% water |
+| 4-AcO-DMT | 2 mg (3 mg until 2026-12-12) | 5 · 5 to 15 mg | Roughly as potent as psilocybin by weight, so it follows psilocybin's 2 mg line |
 | 4-HO-MET | 2 mg | 2 · 10 mg (data look inconsistent) | At threshold |
 | Mescaline | 50 mg (owner's figure; was 30 mg until 2026-12-01) | 100 · 100 to 200 mg | Salt form (HCl, sulfate, freebase) changes this, so say "logged as". Cactus (San Pedro, peyote) uses this cutoff and Mescaline's ranges for its mescaline estimate, never for its weight |
 | 2C-B | 3 mg | 2 · 2 to 15 mg | Low end; 5 to 10 mg is a "museum dose" for many |
 | Any other psychedelic with bands | its threshold | | Fallback |
+
+**Psilocybin lowered to 2 mg, mushrooms to 0.2 g (owner's decision,
+2026-12-12).** The owner judged 2.4 mg (165 mg of dried natalensis) and 0.3 g
+of mushrooms more than a microdose. The evidence agrees that 3 mg sits at or
+above where effects are felt: in a single-ascending-dose study of pure
+psilocybin (Levy-Cooperman et al., medRxiv 2026, doi
+10.64898/2026.07.16.26358273; n = 6 per dose, sponsor-funded, registered after
+the fact, not peer-reviewed), subjective effects were distinguishable from
+placebo from 2.5 mg and the first perceptual effects appeared at 3.5 mg.
+PSYCHED-PAL (palliative, open-label) called 3 mg a microdose with no
+psychedelic experiences, noting Griffiths et al.'s concern that it could
+produce them. 2 mg rather than 2.5 leaves room for mushroom estimates' spread
+(roughly ±40%). So the psilocybin scale reads microdose up to 2 mg and low 2 to
+10, `MICRODOSE` has psilocybin 2 mg and mushrooms 0.2 g (2 mg at about 1%),
+and past doses in Stats read by the new line. 4-AcO-DMT moved to 2 mg with it
+(owner's decision, same day).
+
+**By mushroom strain (owner's request, 2026-12-12).** A mushroom dose whose
+strain has a published average gets its own cutoff: the grams dried that hold
+2 mg of psilocybin (Field Notes' psilocybin microdose), counting psilocin as
+psilocybin (× 1.39), at the strongest average measured for it (plain cubensis:
+the middle cultivar), rounded down to 0.01 g. It only ever lowers the 0.2 g,
+which assumes about 1% (10 mg/g): one lab's weak batch is no reason to call
+more a microdose. So natalensis (and NSS, ochraceocentrata) is up to 0.13 g,
+Penis Envy 0.11 g, Mak IND 0.09 g, azurescens and zapotecorum 0.12 g; plain
+cubensis (0.25 g at its middle cultivar) stays at 0.2 g. `strainMicroCutoff` in `potency.ts` works
+it out; `STRAIN_MICRODOSE` in `stats.rs` is its copy for Stats, checked by
+`npm test`. The dose form says the strain's cutoff under its strain.
 
 **Never labelled microdoses**, whatever the amount: DMT and ayahuasca (not dosed
 that way; ayahuasca strength varies too much and it has no bands), ibogaine
@@ -2000,7 +2028,7 @@ strength is called a microdose, though a strong batch could make it more.
 | Psilocybin truffles, fresh (not said = fresh) | 0.1% psilocybin | 0.06 to 0.17% | Pellegrini et al. 2013, Drug Test. Anal. (LC-MS/MS; psilocybin only, no psilocin) |
 | Psilocybin truffles, dried | 0.5% psilocybin | 0.31 to 0.68% | One analysis cited on Wikipedia, depending on the growth medium; unverified |
 
-Truffles go on the psilocybin scale (microdose up to 3 mg). They were an alias
+Truffles go on the psilocybin scale (microdose up to 2 mg; 3 mg until 2026-12-12). They were an alias
 of Psilocybin Mushrooms in DoseWiki, so 15 g of fresh truffles read as 15 g of
 dried mushroom; they're their own entry now (`DROP_ALIASES`, `EXTRA_SUBSTANCES`).
 Doses saved under "Psilocybin Mushrooms" before then stay there.
@@ -2011,6 +2039,63 @@ cubensis about 0.9 to 1.4% psilocybin and psilocin across five strains, LC-MS/MS
 2024; up to a quarter between single mushrooms of one strain, J. Fungi 2026),
 kratom leaf (0.75 to 2.7% mitragynine by dry weight, a Thai field study), salvia
 leaf (0.09 to 0.37% salvinorin A, average 0.25%, 20 plants).
+
+#### Mushroom potency reference (owner's request, 2026-12-12)
+
+How much psilocybin dried mushrooms have been measured to hold, by species and
+by P. cubensis cultivar: `POTENCY_ROWS` in `src/lib/potency.ts`, drawn by
+`MushroomPotency.svelte` with the dose reference for psilocybin mushrooms
+(Check → Look up on the phone, the reference entry on the computer), and a
+note under a mushroom dose's strain when it has been measured. The note works
+out what the dose's dried grams would hold (`potencyEstimate`; fresh at a tenth,
+capsules at their weight each, an edible at its estimate in grams): psilocybin
+and psilocin, and their total counted as psilocybin (psilocin × 1.39, by molar
+mass) when one source gives both averages. A mean ± SD row gives its mean only,
+since pooled powder from one grow is far narrower than batches differ; several
+sources give lowest to highest across them. Truffles get neither (their strain
+names, such as "Mexicana", aren't the mushroom species). A strain measured
+stronger than usual also lowers its microdose cutoff ("By mushroom strain"
+under Microdose cutoffs), the one place potency changes how a dose is read.
+
+"Natalensis", "NSS", "Natal Super Strength" and "ochraceocentrata" all read
+Windsor's natalensis row, with a note (`identityNote`), from Bradshaw et al.
+2026 (Proc. R. Soc. B 293:20252270; read in full from the owner's copy).
+P. ochraceocentrata is a cryptic species, the closest wild relative of P.
+cubensis; the P. natalensis holotype sits elsewhere (beside P. chuxiongensis
+and P. maluti) and matched no public sequence. The NSS sequence didn't match
+the natalensis type, and four of five public "natalensis" sequences clustered
+with ochraceocentrata. The paper tells ochraceocentrata from cubensis by DNA
+and capitate cheilocystidia, gives nothing that tells it from natalensis by
+eye, and measured no psilocybin (the gene cluster is present). Windsor's
+samples were DNA-identified before the type was sequenced, against those
+public sequences, and had "yellow center" caps (ochraceocentrata: ochre
+centre, pale yellow margin), so they likely are ochraceocentrata. Their
+spores (9 to 10 × 5.5 to 6 µm) are smaller than both types', so spores settle
+nothing.
+
+A dose that says only "cubensis" reads as `CUBENSIS_TYPICAL`: the middle of
+Sharchaton's 14 cultivars (7.3 mg/g psilocybin, half of them 5.1 to 11.5),
+not lowest to highest across both studies (0.65 to 19.6, owner: "isn't
+helpful at all"). Wild collections stay in the chart.
+
+**Reference only otherwise**: it
+never changes how a dose is read (a strain is a note; mushroom doses stay in
+grams against the gram ranges). Units are mg per gram dry weight (10 mg/g is
+1%). One row per source, so a species measured twice shows twice.
+
+| Source | What it gives | Caveats |
+|---|---|---|
+| Sharchaton et al. 2026, J. Fungi 12:486 (Table 1, Table 2) | 14 cubensis cultivars, mean ± SD; single-mushroom CV 13 to 23% | One lab, one grow each, HPLC; freeze-dried |
+| Windsor et al. 2025, J. AOAC Int. qsaf007 (Table 3) | Six cultivated species incl. P. natalensis, range and mean | One commercial lab, HPTLC (less specific than MS); freezing before drying cut psilocybin drastically |
+| Gotvaldová et al. 2022, IJMS 23:14068 (Table 1) | Mostly wild collections of many species, range | Dried ≤40 °C and stored before analysis, sometimes long; UHPLC-MS/MS |
+| Goff et al. 2024, Anal. Chim. Acta 1288:342161 | Five cubensis cultivars, mean ± SD | Read from Kurzbaum et al. 2025's table, not the paper |
+| Bigwood & Beug 1982, J. Ethnopharmacol. 5:287 | Ecuadorian and Amazon cubensis across flushes | Read from Kurzbaum et al. 2025's table, not the paper |
+
+All read in full on 2026-12-12. Left out for want of a source read in full:
+Panaeolus cyanescens, Golden Teacher on its own (only measured crossed with
+Jack Frost), Gartz's 1995 P. natalensis figures (0.46 to 0.60% in a search
+summary). Erowid's reproduction of Stamets's table and Oxford Academic refuse
+automated reads, so they weren't used. Truffles keep their own `POTENCY`.
 
 #### Microdoses in Stats (owner's request, 2026-12-01, shipped v0.37.0)
 
@@ -2046,7 +2131,8 @@ mean a plain weight.
 **Pure psilocybin (mg).** The reference has no psilocybin entry (only
 mushrooms and psilocin), so mg of psilocybin from an edible estimate, or from
 a trial or clinic, needs Field Notes' own scale. Approved by the owner
-2026-10-05, from the clinical literature: microdose up to 3 mg; low 3 to 10 mg; moderate
+2026-10-05, from the clinical literature: microdose up to 3 mg (2 mg since
+2026-12-12, see "Microdose cutoffs"); low 3 (now 2) to 10 mg; moderate
 10 to 20 mg; high 20 to 30 mg (25 mg is the usual trial dose, and Goodwin et
 al. 2022 compared 1, 10 and 25 mg); very high over 30 mg. No mg-to-grams
 conversion: psilocybin content of dried mushrooms varies too much (roughly

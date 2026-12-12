@@ -135,12 +135,13 @@
   import RefSuggest from "$lib/RefSuggest.svelte";
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave, tagState } from "$lib/tagging";
-  import { describeAmount, detailOf } from "$lib/dosedetail";
+  import { describeAmount, detailOf, isMushroom } from "$lib/dosedetail";
   import { ALL_PARTS, experiencePdf, pdfFilename, type PdfParts } from "$lib/pdf";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import { lastDose as latestDose, span as gapText } from "$lib/livefacts";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import ComboTool from "$lib/ComboTool.svelte";
+  import MushroomPotency from "$lib/MushroomPotency.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import { discreet, hiding, setDiscreet, shown as nameShown } from "$lib/discreet.svelte";
   import DiscreetToggle from "$lib/DiscreetToggle.svelte";
@@ -617,6 +618,7 @@
       unit_label: d.unit_label,
       estimate: d.estimate,
       estimate_unit: d.estimate_unit,
+      strain: d.strain,
     };
     fromTag = t;
   }
@@ -2745,6 +2747,7 @@
               </div>
             {/each}
             {#if pw.dose_note}<p class="muted small">{pw.dose_note}</p>{/if}
+            {#if isMushroom(pw.name)}<MushroomPotency />{/if}
             {#if pw.interactions.length}
               <h2 class="sec">Interactions</h2>
               {#each pw.interactions as i}
