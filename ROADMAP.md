@@ -215,8 +215,8 @@ learning is.
   dropped: it reads as experimenting and pushing limits.)
 - **Plans are their own section, separate from trip reports** (2026-12-12).
   A plan is not an experience and is never listed in the journal with them.
-  Starting one creates a trip report (see the order of work); the plan stays
-  in Plans, linked to it, so the two can be compared afterwards.
+  A plan doesn't become a trip report (see step 2 below): the two stay
+  separate, and a trip report is started the usual way.
 - **Each substance shows its dose ranges as soon as it's added** (2026-12-12),
   so the choice of amount is an informed one from the start. Per route, from
   `pw_lookup` (`PwRoa`): threshold, light, common, strong and heavy in the
@@ -305,13 +305,19 @@ learning is.
    - **Not in this step:** plans aren't copied by "Sync journal to server", and a
      phone or laptop that can't reach its computer says plans need it (no
      outbox: a plan only matters before it happens).
-2. **Start from a plan.** "Start" opens a live trip report with the intention and
-   setting filled in; planned doses show as ghosts on the arcs, and each becomes
-   a real dose with one tap when taken (amount and time editable then).
+2. ~~**Start from a plan.**~~ **Not for now (owner's decision, 2026-12-12).**
+   Plans stay a planning tool on their own; a trip report is started the usual
+   way. What was proposed, kept for if it's picked up again: "Start" opens a
+   live trip report with the intention and setting filled in; planned doses
+   show as ghosts on the arcs, and each becomes a real dose with one tap when
+   taken (amount and time editable then).
 3. **Plan against what happened.** A factual note in the write-up ("planned one
    redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
    never a score, in keeping with Stats' no-streaks rule. A pattern in Stats
-   maybe later.
+   maybe later. **Open:** this was built on step 2's link between a plan and
+   its trip report. Without it, the two would have to be matched some other way
+   (the person picking the trip report a plan was for, or one starting near
+   the plan's time), or this waits until step 2 does.
 4. **Optional prep list.** Tested what you have, a sitter or Never Use Alone,
    water, a way home, regular medications checked. A reminder, never a gate.
 
