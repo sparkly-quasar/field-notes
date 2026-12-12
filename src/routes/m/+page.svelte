@@ -141,6 +141,7 @@
   import { lastDose as latestDose, span as gapText } from "$lib/livefacts";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import ComboTool from "$lib/ComboTool.svelte";
+  import Plans from "$lib/Plans.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import { discreet, hiding, setDiscreet, shown as nameShown } from "$lib/discreet.svelte";
   import DiscreetToggle from "$lib/DiscreetToggle.svelte";
@@ -331,7 +332,7 @@
   let showUsage = $state(false);
 
   // check: combo + reference
-  let checkMode = $state<"combo" | "lookup">("combo");
+  let checkMode = $state<"combo" | "lookup" | "plan">("combo");
   let comboText = $state("");
   // Named combinations the checker recognizes ("the Borax combo"). Loaded once;
   // if the load fails (very old server), the checker still expands the name, we
@@ -2697,6 +2698,7 @@
         <div class="seg" role="tablist">
           <button role="tab" aria-selected={checkMode === "combo"} class:on={checkMode === "combo"} onclick={() => (checkMode = "combo")}>Combination</button>
           <button role="tab" aria-selected={checkMode === "lookup"} class:on={checkMode === "lookup"} onclick={() => (checkMode = "lookup")}>Look up</button>
+          <button role="tab" aria-selected={checkMode === "plan"} class:on={checkMode === "plan"} onclick={() => (checkMode = "plan")}>Plan</button>
         </div>
 
         {#if checkMode === "combo"}
@@ -2720,6 +2722,10 @@
             {/if}
             {@render offlineCheckNote()}
           {/if}
+        {:else if checkMode === "plan"}
+          <!-- Plans (Plans.svelte): their own section, reached from Check on the
+               phone so the bottom bar keeps four places. -->
+          <Plans variant="phone" />
         {:else}
           <label for="ref">Substance</label>
           <input id="ref" placeholder="e.g. ketamine" bind:value={refQuery} autocapitalize="none" enterkeyhint="search" onkeydown={(ev) => ev.key === "Enter" && lookUp()} />

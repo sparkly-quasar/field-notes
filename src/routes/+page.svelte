@@ -180,6 +180,7 @@
   import RiskNotes from "$lib/RiskNotes.svelte";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import ComboTool from "$lib/ComboTool.svelte";
+  import Plans from "$lib/Plans.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import UsageStats from "$lib/UsageStats.svelte";
@@ -195,7 +196,7 @@
   import ClassPicker, { classLabel } from "$lib/ClassPicker.svelte";
   import MyTimings, { referenceHasTimings } from "$lib/MyTimings.svelte";
 
-  type Tab = "journal" | "companion" | "substances" | "bysub" | "stats" | "data";
+  type Tab = "journal" | "plans" | "companion" | "substances" | "bysub" | "stats" | "data";
 
   const HIDE_DISCLAIMER_KEY = "fieldnotes.hideDisclaimer";
 
@@ -651,7 +652,7 @@
   // The journal list: a date column, and a heading at each new month.
   const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const monthOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const TAB_TITLE: Record<string, string> = { journal: "Journal", stats: "Stats", bysub: "Stats", substances: "Check", companion: "Talk", data: "Settings" };
+  const TAB_TITLE: Record<string, string> = { journal: "Journal", plans: "Plan", stats: "Stats", bysub: "Stats", substances: "Check", companion: "Talk", data: "Settings" };
   const fmtTime = (iso: string) => clockTime(iso);
 
   /** T-zero for the open experience: the *first dose*, not the session start.
@@ -2839,13 +2840,14 @@
           {remote.online ? `Journal on ${serverName}` : `${serverName} unreachable`}{remote.pending ? ` · ${remote.pending} waiting` : ""}{remote.failed.length ? ` · ${remote.failed.length} not saved` : ""}
         </button>
       {/if}
-      <!-- The same places as the phone: Journal, Stats, Check, Talk. Settings and
+      <!-- The same places as the phone: Journal, Stats, Check, Plan (on the phone, inside Check), Talk. Settings and
            Get help sit apart at the bottom; "Report a bug" lives in Settings. -->
       <nav aria-label="Sections">
         <div class="nav-main">
           <button class:active={tab === "journal"} aria-current={tab === "journal" ? "page" : undefined} onclick={() => goTab("journal")}><Icon name="journal" />Journal</button>
           <button class:active={tab === "stats" || tab === "bysub"} aria-current={tab === "stats" ? "page" : undefined} onclick={() => goTab("stats")}><Icon name="stats" />Stats</button>
           <button class:active={tab === "substances"} aria-current={tab === "substances" ? "page" : undefined} onclick={() => goTab("substances")}><Icon name="check" />Check</button>
+          <button class:active={tab === "plans"} aria-current={tab === "plans" ? "page" : undefined} onclick={() => goTab("plans")}><Icon name="plan" />Plan</button>
           {#if !companionOff}
             <button class:active={tab === "companion"} aria-current={tab === "companion" ? "page" : undefined} onclick={() => goTab("companion")}><Icon name="talk" />Talk</button>
           {/if}
@@ -3595,6 +3597,13 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
     {/if}
 
     <!-- ============ SUBSTANCES ============ -->
+    <!-- ============ PLAN ============ -->
+    {#if tab === "plans"}
+      <section class="card">
+        <Plans />
+      </section>
+    {/if}
+
     {#if tab === "substances"}
       <section class="card">
         <h2>Check a combination</h2>

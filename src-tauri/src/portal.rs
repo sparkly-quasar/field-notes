@@ -516,6 +516,10 @@ pub const EXPOSED: &[&str] = &[
     "list_unit_kinds",
     "save_unit_kind",
     "delete_unit_kind",
+    // Plans (plans.rs): the person's own, in their journal, like their entries.
+    "list_plans",
+    "save_plan",
+    "delete_plan",
     "set_bedtime",
     "sleep_checkin",
     "log_sleep",
@@ -754,6 +758,9 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
             done(commands::save_unit_kind_in(db, arg(&args, "substance")?, arg(&args, "kind")?))
         }
         "delete_unit_kind" => done(commands::delete_unit_kind_in(db, arg(&args, "id")?)),
+        "list_plans" => done(commands::list_plans_in(db)),
+        "save_plan" => done(commands::save_plan_in(db, arg(&args, "plan")?)),
+        "delete_plan" => done(commands::delete_plan_in(db, arg(&args, "id")?)),
         "set_bedtime" => done(commands::set_bedtime_in(db, arg(&args, "value")?)),
         "sleep_checkin" => done(commands::sleep_checkin_in(db, arg(&args, "night")?)),
         "log_sleep" => done(commands::log_sleep_in(db, arg(&args, "night")?, arg(&args, "rating")?)),

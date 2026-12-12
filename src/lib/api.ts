@@ -51,6 +51,9 @@ const ROUTED = new Set([
   "list_unit_kinds",
   "save_unit_kind",
   "delete_unit_kind",
+  "list_plans",
+  "save_plan",
+  "delete_plan",
   "set_bedtime",
   "sleep_checkin",
   "log_sleep",
@@ -292,6 +295,39 @@ export const listUnitKinds = (substance: string) => invoke<UnitKind[]>("list_uni
 export const saveUnitKind = (substance: string, kind: Omit<UnitKind, "id" | "substance">) =>
   invoke<UnitKind>("save_unit_kind", { substance, kind });
 export const deleteUnitKind = (id: number) => invoke<void>("delete_unit_kind", { id });
+
+// ---- plans (src-tauri/src/plans.rs) ----
+// An experience laid out before it happens. Its own section: planned doses
+// live inside the plan, never in the journal's doses, so nothing planned
+// counts as taken.
+export interface PlannedDose {
+  substance_name: string;
+  amount: number | null;
+  unit: string;
+  route: string;
+  /** Minutes from the plan's start: -60 (a pretreatment) to a day after. */
+  offset_min: number;
+  note: string;
+}
+/** Who'll be there: not said, alone, with a sitter, or with others. */
+export type PlanCompany = "" | "solo" | "sitter" | "others";
+export interface Plan {
+  id: number;
+  title: string;
+  starts_at: string;
+  intention: string;
+  setting: string;
+  company: PlanCompany;
+  /** Limits the person is setting, in their own words. */
+  limits: string;
+  doses: PlannedDose[];
+  created_at: string;
+  updated_at: string;
+}
+export type PlanIn = Omit<Plan, "id" | "created_at" | "updated_at"> & { id?: number | null };
+export const listPlans = () => invoke<Plan[]>("list_plans");
+export const savePlan = (plan: PlanIn) => invoke<Plan>("save_plan", { plan });
+export const deletePlan = (id: number) => invoke<void>("delete_plan", { id });
 /** The morning question (step 6): asked only when turned on and unanswered. */
 export interface SleepCheckin {
   enabled: boolean;
