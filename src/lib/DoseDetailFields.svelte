@@ -12,7 +12,7 @@
     already logged for this substance and some well-known ones. A mushroom
     strain that's been measured says so, and what this dose's dried grams of
     it would hold in psilocybin and psilocin, and its microdose when that's
-    under the usual 0.3 g (potency.ts). "Natalensis" also says it's probably
+    under the usual 0.2 g (potency.ts). "Natalensis" also says it's probably
     P. ochraceocentrata.
 
   `detail` is what gets saved. With `suggest`, a new dose starts on the capsule
@@ -26,7 +26,7 @@
 
 <script lang="ts">
   import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { identityNote, potencyEstimate, potencyNote, strainMicroCutoff } from "$lib/potency";
+  import { MICRO_G, MICRO_MG, identityNote, potencyEstimate, potencyNote, strainMicroCutoff } from "$lib/potency";
   import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
@@ -306,7 +306,7 @@
         {#if form === "fresh"}{" "}Fresh weight is read as a tenth of it dried, so this is rougher.{:else if form === "edible"}{" "}That's from your estimate of the dried mushroom in it.{/if}
       {/if}
       Batches vary a lot, so yours could be well above or below this.
-      {#if microCut != null}{" "}For this strain, a microdose is up to {microCut} g dried (about 3 mg psilocybin, counting psilocin), not the usual 0.3 g.{/if}
+      {#if microCut != null}{" "}For this strain, a microdose is up to {microCut} g dried (about {MICRO_MG} mg psilocybin, counting psilocin), not the usual {MICRO_G} g.{/if}
     </p>
   {/if}
 {/if}

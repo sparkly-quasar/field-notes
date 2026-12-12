@@ -105,16 +105,16 @@ test("natalensis, NSS and ochraceocentrata say they're probably one species", ()
 });
 
 test("a strain measured stronger than usual has a lower microdose", () => {
-  // 3 mg / (10.3 + 3.0 × 1.39) mg per g = 0.207 g, rounded down.
-  assert.equal(strainMicroCutoff("natalensis"), 0.2);
-  assert.equal(strainMicroCutoff("NSS"), 0.2);
-  assert.equal(strainMicroCutoff("Penis Envy"), 0.16);
-  assert.equal(strainMicroCutoff("Mak IND"), 0.14);
-  assert.equal(strainMicroCutoff("Thai"), null, "weaker than usual: never above 0.3 g");
-  assert.equal(strainMicroCutoff("cubensis"), null, "ranges only, no average");
+  // 2 mg / (10.3 + 3.0 × 1.39) mg per g = 0.138 g, rounded down.
+  assert.equal(strainMicroCutoff("natalensis"), 0.13);
+  assert.equal(strainMicroCutoff("NSS"), 0.13);
+  assert.equal(strainMicroCutoff("Penis Envy"), 0.11);
+  assert.equal(strainMicroCutoff("Mak IND"), 0.09);
+  assert.equal(strainMicroCutoff("Thai"), null, "weaker than usual: never above 0.2 g");
+  assert.equal(strainMicroCutoff("cubensis"), null, "the middle cultivar's 0.25 g is above 0.2 g");
   assert.equal(strainMicroCutoff("Golden Teacher"), null);
-  assert.deepEqual(microCutoff("Psilocybin Mushrooms", true, 0.25, "g", "natalensis"), { amount: 0.2, unit: "g" });
-  assert.deepEqual(microCutoff("Psilocybin Mushrooms", true, 0.25, "g", "Golden Teacher"), { amount: 0.3, unit: "g" });
+  assert.deepEqual(microCutoff("Psilocybin Mushrooms", true, 0.25, "g", "natalensis"), { amount: 0.13, unit: "g" });
+  assert.deepEqual(microCutoff("Psilocybin Mushrooms", true, 0.25, "g", "Golden Teacher"), { amount: 0.2, unit: "g" });
   assert.deepEqual(microCutoff("Truffles", true, null, "", "natalensis"), null, "mushroom strains only");
 });
 
