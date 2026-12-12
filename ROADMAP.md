@@ -1976,6 +1976,18 @@ Oral or sublingual unless noted. DoseWiki threshold and light band for compariso
 | 2C-B | 3 mg | 2 · 2 to 15 mg | Low end; 5 to 10 mg is a "museum dose" for many |
 | Any other psychedelic with bands | its threshold | | Fallback |
 
+**By mushroom strain (owner's request, 2026-12-12).** A mushroom dose whose
+strain has a published average gets its own cutoff: the grams dried that hold
+3 mg of psilocybin (Field Notes' psilocybin microdose), counting psilocin as
+psilocybin (× 1.39), at the strongest average measured for it, rounded down to
+0.01 g. It only ever lowers the 0.3 g, which assumes about 1% (10 mg/g): one
+lab's weak batch is no reason to call more a microdose. Ranges with no average
+(plain "cubensis", wild collections) keep 0.3 g. So natalensis (and NSS,
+ochraceocentrata) is up to 0.2 g, Penis Envy 0.16 g, Mak IND 0.14 g,
+azurescens and zapotecorum 0.18 g. `strainMicroCutoff` in `potency.ts` works
+it out; `STRAIN_MICRODOSE` in `stats.rs` is its copy for Stats, checked by
+`npm test`. The dose form says the strain's cutoff under its strain.
+
 **Never labelled microdoses**, whatever the amount: DMT and ayahuasca (not dosed
 that way; ayahuasca strength varies too much and it has no bands), ibogaine
 (cardiac risk at any dose, logged in mg/kg), NBOMes (tiny safety margin, often
@@ -2025,7 +2037,22 @@ and psilocin, and their total counted as psilocybin (psilocin × 1.39, by molar
 mass) when one source gives both averages. A mean ± SD row gives its mean only,
 since pooled powder from one grow is far narrower than batches differ; several
 sources give lowest to highest across them. Truffles get neither (their strain
-names, such as "Mexicana", aren't the mushroom species). **Reference only**: it
+names, such as "Mexicana", aren't the mushroom species). A strain measured
+stronger than usual also lowers its microdose cutoff ("By mushroom strain"
+under Microdose cutoffs), the one place potency changes how a dose is read.
+
+"Natalensis", "NSS", "Natal Super Strength" and "ochraceocentrata" all read
+Windsor's natalensis row, with a note (`identityNote`): most cultivated
+"natalensis" is probably P. ochraceocentrata (Proc. R. Soc. B 2026;293:
+20252270), named as a cryptic species after four of five public "natalensis"
+sequences matched it and not the 1995 type. Windsor's samples were
+DNA-identified before 2026, against those sequences, their caps were "yellow
+center with white edges" (the species is named for its ochre centre), and their
+spores (9 to 10 × 5.5 to 6 µm) were smaller than the 1995 description's (10 to
+15 × 7 to 9.4 µm), so they likely are ochraceocentrata. Only the abstract and
+summaries were read: the paper's full text refused automated reads, so its
+morphology section (what, if anything, tells the two apart by eye) is still
+to read. **Reference only otherwise**: it
 never changes how a dose is read (a strain is a note; mushroom doses stay in
 grams against the gram ranges). Units are mg per gram dry weight (10 mg/g is
 1%). One row per source, so a species measured twice shows twice.

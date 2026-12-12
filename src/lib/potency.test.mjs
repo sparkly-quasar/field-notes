@@ -2,7 +2,9 @@
 // `npm test`: published mushroom potency (potency.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { POTENCY_ROWS, SOURCES, potencyEstimate, potencyFor, potencyNote } from "./potency.ts";
+import { readFileSync } from "node:fs";
+import { POTENCY_ROWS, SOURCES, identityNote, potencyEstimate, potencyFor, potencyNote, strainMicroCutoff, strainMicroTable } from "./potency.ts";
+import { microCutoff } from "./dosedetail.ts";
 import { strainSuggestions } from "./dosedetail.ts";
 
 test("every row is a sensible measurement with a source", () => {
@@ -86,4 +88,36 @@ test("no estimate without a measured strain and a weight", () => {
   assert.equal(potencyEstimate("natalensis", null), "");
   assert.equal(potencyEstimate("natalensis", 0), "");
   assert.equal(potencyEstimate("natalensis", Number.NaN), "");
+});
+
+test("natalensis, NSS and ochraceocentrata say they're probably one species", () => {
+  for (const s of ["natalensis", "Psilocybe natalensis", "NSS", "Natal Super Strength", "P. ochraceocentrata"]) {
+    assert.match(identityNote(s), /ochraceocentrata/, s);
+    assert.equal(potencyFor(s)[0]?.name, "Psilocybe natalensis", `${s}: Windsor's cultivated figures`);
+  }
+  assert.equal(identityNote("Penis Envy"), "");
+  assert.equal(identityNote(""), "");
+});
+
+test("a strain measured stronger than usual has a lower microdose", () => {
+  // 3 mg / (10.3 + 3.0 × 1.39) mg per g = 0.207 g, rounded down.
+  assert.equal(strainMicroCutoff("natalensis"), 0.2);
+  assert.equal(strainMicroCutoff("NSS"), 0.2);
+  assert.equal(strainMicroCutoff("Penis Envy"), 0.16);
+  assert.equal(strainMicroCutoff("Mak IND"), 0.14);
+  assert.equal(strainMicroCutoff("Thai"), null, "weaker than usual: never above 0.3 g");
+  assert.equal(strainMicroCutoff("cubensis"), null, "ranges only, no average");
+  assert.equal(strainMicroCutoff("Golden Teacher"), null);
+  assert.deepEqual(microCutoff("Psilocybin Mushrooms", true, 0.25, "g", "natalensis"), { amount: 0.2, unit: "g" });
+  assert.deepEqual(microCutoff("Psilocybin Mushrooms", true, 0.25, "g", "Golden Teacher"), { amount: 0.3, unit: "g" });
+  assert.deepEqual(microCutoff("Truffles", true, null, "", "natalensis"), null, "mushroom strains only");
+});
+
+test("Stats uses the same strain microdoses (STRAIN_MICRODOSE in stats.rs)", () => {
+  const rs = readFileSync(new URL("../../src-tauri/src/stats.rs", import.meta.url), "utf8");
+  const start = rs.indexOf("pub const STRAIN_MICRODOSE");
+  assert.ok(start >= 0, "STRAIN_MICRODOSE in stats.rs");
+  const block = rs.slice(start, rs.indexOf("];", start));
+  const got = [...block.matchAll(/\("([^"]+)", ([\d.]+)\)/g)].map((m) => [m[1], Number(m[2])]);
+  assert.deepEqual(got, strainMicroTable(), "rebuild the table from strainMicroTable() in potency.ts");
 });

@@ -340,6 +340,71 @@ pub const MICRODOSE: &[(&str, f64, &str)] = &[
     ("2c-b", 3.0, "mg"),
 ];
 
+/// Mushroom strains measured stronger than usual, with their own microdose
+/// cutoff in grams dried (owner's request, 2026-12-12): the grams that hold
+/// 3 mg of psilocybin, counting psilocin, at the strongest average measured.
+/// Worked out by `strainMicroCutoff` in `src/lib/potency.ts`, keyed as
+/// `strain_key` writes a strain; a test there checks this copy.
+pub const STRAIN_MICRODOSE: &[(&str, f64)] = &[
+    ("albino pe", 0.24),
+    ("albino penis envy", 0.24),
+    ("ape", 0.24),
+    ("azurescens", 0.18),
+    ("azzies", 0.18),
+    ("b plus", 0.26),
+    ("b+", 0.26),
+    ("blue meanie", 0.24),
+    ("creeper", 0.22),
+    ("cyanescens", 0.24),
+    ("jack frost x golden teacher", 0.26),
+    ("jedi mind fck", 0.23),
+    ("mak ind", 0.14),
+    ("natal super strength", 0.2),
+    ("natalensis", 0.2),
+    ("nss", 0.2),
+    ("ochraceocentrata", 0.2),
+    ("pe", 0.16),
+    ("penis envy", 0.16),
+    ("sat", 0.21),
+    ("subaeruginosa", 0.21),
+    ("subs", 0.21),
+    ("texas yellow", 0.26),
+    ("wavy caps", 0.24),
+    ("zapotecorum", 0.18),
+];
+
+/// A strain as written, for matching (`key` in potency.ts): lower case, no
+/// "(...)", "x" for "×", one space, no "Psilocybe" or "P." in front.
+fn strain_key(s: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in s.to_lowercase().chars() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth > 0 => {
+                depth -= 1;
+                out.push(' ');
+            }
+            _ if depth > 0 => {}
+            '×' => out.push_str(" x "),
+            c => out.push(c),
+        }
+    }
+    let k = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    for p in ["psilocybe ", "p. "] {
+        if let Some(rest) = k.strip_prefix(p) {
+            return rest.to_string();
+        }
+    }
+    k
+}
+
+/// A mushroom dose's own microdose cutoff in grams dried, from its strain.
+fn strain_micro(strain: &str) -> Option<f64> {
+    let k = strain_key(strain);
+    STRAIN_MICRODOSE.iter().find(|(n, _)| *n == k).map(|(_, c)| *c)
+}
+
 /// Never called a microdose, whatever the amount: NBOMes have a tiny safety
 /// margin and are often sold as LSD, the DOx compounds are very long-lasting,
 /// and LSA is too variable. DMT, ayahuasca and ibogaine can be microdosed
@@ -900,7 +965,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                 let bands = if scale { Some(psilocybin_scale()) } else { bands_for(conn, ranges_of, ranges_unit, top_route) };
                 // Each dose is read against the ranges for its own route.
                 let mut by_route: HashMap<String, Option<Bands>> = HashMap::new();
-                let mut tier = |route: &str, amount: Option<f64>| {
+                let mut tier = |route: &str, amount: Option<f64>, strain: &str| {
                     if !kind.is_empty() {
                         return (None, None);
                     }
@@ -917,6 +982,9 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                         Some((3.0, unit.clone()))
                     } else if cactus {
                         micro_cutoff("mescaline", &families, b.as_ref(), ranges_unit).map(|(c, _)| (c, unit.clone()))
+                    } else if let Some(cut) = is_mushroom(&key).then(|| strain_micro(strain)).flatten() {
+                        // A strain measured stronger than usual (potency.ts).
+                        Some((cut, "g".to_string()))
                     } else {
                         micro_cutoff(&key, &families, b.as_ref(), &unit)
                     };
@@ -930,7 +998,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                         // says what was written.
                         let converted = m.logged_unit.is_none() && !unit_eq(&m.unit, &unit);
                         let amount = m.amount.and_then(|a| in_unit(a, &m.unit, &unit));
-                        let (tier, tier_label) = tier(&r.route, amount);
+                        let (tier, tier_label) = tier(&r.route, amount, &r.detail.strain);
                         DosePoint {
                             dose_id: r.dose_id,
                             experience_id: r.experience_id,
@@ -1305,6 +1373,26 @@ mod tests {
         }
         let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
         assert_eq!(got, ["microdose", "microdose", "low dose"]);
+    }
+
+    #[test]
+    fn a_strain_measured_stronger_has_a_lower_microdose() {
+        let c = journal();
+        reference(&c, "Psilocybin Mushrooms", "Psychedelic", "g", 0.25, 0.25, 1.0, 2.5, 5.0);
+        let strain = |s: &str| db::DoseDetail { strain: s.into(), ..Default::default() };
+        for (i, (amt, s)) in [(0.2, "Psilocybe natalensis"), (0.25, "natalensis"), (0.25, "Golden Teacher"), (0.25, "NSS"), (0.15, "penis envy")]
+            .into_iter()
+            .enumerate()
+        {
+            let at = format!("2026-09-{:02}T20:00:00Z", i + 1);
+            let e = session(&c, "session", &at);
+            dose_with(&c, e, "Psilocybin Mushrooms", Some(amt), "g", &at, strain(s));
+        }
+        let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
+        assert_eq!(got, ["microdose", "low dose", "microdose", "low dose", "microdose"]);
+        assert_eq!(strain_key(" P. Natalensis (NSS) "), "natalensis");
+        assert_eq!(strain_key("Jack Frost × Golden Teacher"), "jack frost x golden teacher");
+        assert_eq!(strain_micro("Thai"), None, "measured weaker: the usual 0.3 g");
     }
 
     #[test]

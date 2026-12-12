@@ -2594,7 +2594,7 @@
       // No ranges for this name or route (a mushroom logged by its strain, say):
       // Field Notes' own cutoffs still say what a microdose is, as in Stats
       // (stats.rs `tier_of`), but nothing more.
-      const cut = m ? microCutoff(cactus ? CACTUS_RANGES_FROM : name, false, null, "") : null;
+      const cut = m ? microCutoff(cactus ? CACTUS_RANGES_FROM : name, false, null, "", dDetail.strain ?? "") : null;
       const vc = cut && m ? inUnit(m.amount, m.unit, cut.unit) : null;
       if (!cut || vc == null || vc > cut.amount) return null;
       const differs = m!.approx || !sameUnit(m!.unit, dUnit);
@@ -2611,7 +2611,7 @@
     const as = differs ? `${m!.approx ? "about " : ""}${+v.toFixed(3)} ${u || m!.unit}${of}${typical}` : "";
     // Psychedelics have a microdose (stats.rs `tier_of`): at or under the
     // cutoff it's a microdose, and above it but not yet common, a low dose.
-    const cut = microCutoff(cactus ? CACTUS_RANGES_FROM : name, ref!.psychoactive.some((p) => p.toLowerCase() === "psychedelic"), roa.threshold ?? null, u);
+    const cut = microCutoff(cactus ? CACTUS_RANGES_FROM : name, ref!.psychoactive.some((p) => p.toLowerCase() === "psychedelic"), roa.threshold ?? null, u, dDetail.strain ?? "");
     const vc = cut ? inUnit(v, u || m?.unit || dUnit, cut.unit) : null;
     if (cut && vc != null && vc <= cut.amount) return { label: "microdose", level: "ok", as };
     const c = classifyDose(v, roa);

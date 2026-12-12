@@ -11,7 +11,9 @@
   - mushrooms and truffles: which strain, typed or picked from the strains
     already logged for this substance and some well-known ones. A mushroom
     strain that's been measured says so, and what this dose's dried grams of
-    it would hold in psilocybin and psilocin (potency.ts).
+    it would hold in psilocybin and psilocin, and its microdose when that's
+    under the usual 0.3 g (potency.ts). "Natalensis" also says it's probably
+    P. ochraceocentrata.
 
   `detail` is what gets saved. With `suggest`, a new dose starts on the capsule
   kind used last for this substance; an edit (`suggest={false}`) never changes
@@ -24,7 +26,7 @@
 
 <script lang="ts">
   import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { potencyEstimate, potencyNote } from "$lib/potency";
+  import { identityNote, potencyEstimate, potencyNote, strainMicroCutoff } from "$lib/potency";
   import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
@@ -190,6 +192,10 @@
    *  Mushrooms only: truffle strains share names with mushroom species
    *  ("Mexicana") but not their potency. */
   const measured = $derived(isMushroom(substance) ? potencyNote(detail.strain ?? "") : "");
+  /** What the name may not say ("natalensis" is mostly ochraceocentrata). */
+  const identity = $derived(isMushroom(substance) ? identityNote(detail.strain ?? "") : "");
+  /** A lower microdose cutoff for a strain measured stronger than usual. */
+  const microCut = $derived(isMushroom(substance) ? strainMicroCutoff(detail.strain ?? "") : null);
 
   // ---- what it works out to ----
   const amountNum = $derived(amount === "" || amount == null ? null : Number(amount));
@@ -289,6 +295,9 @@
       {#each strains as s}<option value={s}></option>{/each}
     </datalist>
   </div>
+  {#if identity}
+    <p class="dd-note">{identity}</p>
+  {/if}
   {#if measured}
     <p class="dd-note">
       {measured}
@@ -297,6 +306,7 @@
         {#if form === "fresh"}{" "}Fresh weight is read as a tenth of it dried, so this is rougher.{:else if form === "edible"}{" "}That's from your estimate of the dried mushroom in it.{/if}
       {/if}
       Batches vary a lot, so yours could be well above or below this.
+      {#if microCut != null}{" "}For this strain, a microdose is up to {microCut} g dried (about 3 mg psilocybin, counting psilocin), not the usual 0.3 g.{/if}
     </p>
   {/if}
 {/if}
