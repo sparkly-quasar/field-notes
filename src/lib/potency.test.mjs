@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POTENCY_ROWS, SOURCES, identityNote, potencyEstimate, potencyFor, potencyNote, strainMicroCutoff, strainMicroTable } from "./potency.ts";
+import { CUBENSIS_TYPICAL, POTENCY_ROWS, SOURCES, identityNote, potencyEstimate, potencyFor, potencyNote, strainMicroCutoff, strainMicroTable } from "./potency.ts";
 import { microCutoff } from "./dosedetail.ts";
 import { strainSuggestions } from "./dosedetail.ts";
 
@@ -76,8 +76,13 @@ test("a dose's dried grams of a measured strain say what they'd hold", () => {
   assert.equal(potencyEstimate("Jack Frost", 1), "So 1 g dried would hold about 5 mg psilocybin, with no psilocin detected.");
   // Two sources: lowest to highest across both.
   assert.equal(
+    potencyEstimate("cyanescens", 0.5),
+    "So 0.5 g dried would hold 1.2 to 6.9 mg psilocybin and 0.2 to 5 mg psilocin, across the 2 studies.",
+  );
+  // Plain cubensis: the middle of Sharchaton's 14 cultivars, not 0.65 to 20.
+  assert.equal(
     potencyEstimate("cubensis", 1),
-    "So 1 g dried would hold 0.65 to 20 mg psilocybin and 0.21 to 5.3 mg psilocin, across the 2 studies.",
+    "So 1 g dried would hold about 7.3 mg psilocybin (5.1 to 12 mg) and about 0.45 mg psilocin (0.21 to 0.67 mg): about 8 mg counted as psilocybin.",
   );
   assert.equal(potencyEstimate("Ecuadorian", 3.5), "So 3.5 g dried would hold 16 to 27 mg psilocybin and up to 1.4 mg psilocin.");
 });
@@ -120,4 +125,14 @@ test("Stats uses the same strain microdoses (STRAIN_MICRODOSE in stats.rs)", () 
   const block = rs.slice(start, rs.indexOf("];", start));
   const got = [...block.matchAll(/\("([^"]+)", ([\d.]+)\)/g)].map((m) => [m[1], Number(m[2])]);
   assert.deepEqual(got, strainMicroTable(), "rebuild the table from strainMicroTable() in potency.ts");
+});
+
+test("plain cubensis reads as the middle of the cultivars measured side by side", () => {
+  const t = CUBENSIS_TYPICAL;
+  assert.equal(t.cultivars, 14);
+  assert.deepEqual(t.psilocybin, { low: 5.12, high: 11.53, mean: 7.33 }, "quartiles of Sharchaton's Table 1 means");
+  assert.equal(
+    potencyNote("cubes"),
+    "Cultivated P. cubensis has been measured at about 7.3 mg psilocybin per gram dried, half of 14 cultivars between 5.1 and 11.5, the weakest 2 and the strongest 19.6 (Sharchaton et al. 2026). Naming the cultivar gives a closer figure.",
+  );
 });
