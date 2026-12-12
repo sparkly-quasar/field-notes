@@ -136,3 +136,20 @@ test("plain cubensis reads as the middle of the cultivars measured side by side"
     "Cultivated P. cubensis has been measured at about 7.3 mg psilocybin per gram dried, half of 14 cultivars between 5.1 and 11.5, the weakest 2 and the strongest 19.6 (Sharchaton et al. 2026). Naming the cultivar gives a closer figure.",
   );
 });
+
+test("a powdered mushroom dose gets the powder note, a small whole one the cap and stem note", async () => {
+  const { handlingNote, SMALL_DRIED_G } = await import("./potency.ts");
+  assert.match(handlingNote("powdered", 0.15).text, /more like the last.*lose strength/s);
+  assert.match(handlingNote("powdered", null).text, /freshly ground batch can be stronger/);
+  for (const form of ["", "dried"]) {
+    assert.match(handlingNote(form, 0.15).text, /mostly cap or mostly stem/, form);
+    assert.equal(handlingNote(form, SMALL_DRIED_G), null, `${form} at ${SMALL_DRIED_G} g isn't small`);
+    assert.equal(handlingNote(form, null), null, "no amount, no note");
+    assert.equal(handlingNote(form, 0), null);
+  }
+  assert.equal(handlingNote("fresh", 0.15), null);
+  assert.equal(handlingNote("edible", 0.15), null);
+  // Each remembers its own "Got it": dismissing one doesn't hide the other.
+  assert.notEqual(handlingNote("powdered", 0.1).key, handlingNote("dried", 0.1).key);
+  for (const n of [handlingNote("powdered", 0.1), handlingNote("dried", 0.1)]) assert.doesNotMatch(n.text, /—/);
+});

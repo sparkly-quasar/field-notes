@@ -347,3 +347,61 @@ export function strainMicroTable(): [string, number][] {
   }
   return [...out].sort((a, b) => a[0].localeCompare(b[0]));
 }
+
+/**
+ * How mushrooms are cut, mixed and kept: the reference's "A more even dose"
+ * and "Storage", and the dose form's one-line notes.
+ *
+ * Gotvaldová 2021 (one lab-grown batch of P. cubensis, UHPLC-MS/MS):
+ * - Stems held about half the psilocybin of caps (0.47 vs 0.88 wt.%, six
+ *   dried mushrooms; not statistically significant, as single mushrooms varied
+ *   so much).
+ * - Fresh mushrooms cut and frozen at -80 °C lost 94% of their psilocybin
+ *   against pieces dried in the dark at room temperature; -20 °C and freezing
+ *   before freeze-drying (88%) lost most of it too.
+ * - Dried, ground powder in zip bags lost about half its psilocybin within a
+ *   month whatever the storage (1.51 wt.% to 0.85 in the dark at 20 °C, 0.72
+ *   in the light), 0.82 at two months, little change after. Dark at room
+ *   temperature lost least; the fridge and freezers didn't help.
+ * - It has no whole dried mushrooms stored alongside, so it doesn't show whole
+ *   keeps better. The authors put the loss down to grinding breaking the cells
+ *   and recommend an inert gas. The abstract's "lowest decay... in dried biomass
+ *   stored in the dark at room temperature" is easily read as "keep powder
+ *   dark"; it was the best of the powder arms, not powder against whole.
+ * - No desiccant was tested; "dry" rests on psilocybin breaking down in water.
+ */
+export const STORAGE_STUDY = {
+  short: "Gotvaldová et al. 2021",
+  cite: "Gotvaldová K, Hájková K, Borovička J, Jurok R, Cihlářová P, Kuchař M. Stability of psilocybin and its four analogs in the biomass of the psychotropic mushroom Psilocybe cubensis. Drug Test. Anal. 2021;13:439–446.",
+  doi: "10.1002/dta.2950",
+};
+
+/** A whole dried dose under this many grams can be mostly cap or mostly stem. */
+export const SMALL_DRIED_G = 0.5;
+
+export interface HandlingNote {
+  /** Where "Got it" is remembered. */
+  key: string;
+  text: string;
+}
+
+/**
+ * The dose form's note on how a mushroom dose was prepared, or null: powder
+ * (more even, but it weakens), or a small whole dried dose (cap or stem).
+ * `form` "" reads as dried; `gramsDried` is the dose in grams, or null.
+ */
+export function handlingNote(form: string, gramsDried: number | null): HandlingNote | null {
+  if (form === "powdered") {
+    return {
+      key: "fn.powderNoteSeen",
+      text: "A well-mixed powder makes each dose more like the last. Ground mushrooms also lose strength quickly (about half their psilocybin within a month in one lab test), so a freshly ground batch can be stronger than old powder at the same weight.",
+    };
+  }
+  if ((form === "" || form === "dried") && gramsDried != null && gramsDried > 0 && gramsDried < SMALL_DRIED_G) {
+    return {
+      key: "fn.smallDoseNoteSeen",
+      text: "At this size one piece can be mostly cap or mostly stem, and stems have been measured at about half the psilocybin of caps. Grinding and mixing the batch makes doses more even.",
+    };
+  }
+  return null;
+}
