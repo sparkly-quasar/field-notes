@@ -64,7 +64,7 @@
           {#each groups as g}
             <tr class="mp-grouprow"><th colspan="4">{g.title}</th></tr>
             {#each g.rows as r}
-              <tr><td>{r.name}</td><td>{amount(r)}</td><td>{psilocin(r)}</td><td>{r.n}<span class="mp-src">{SOURCES[r.source].short}</span></td></tr>
+              <tr><td>{r.name}{#if r.aka}<span class="mp-src">{r.aka}</span>{/if}</td><td>{amount(r)}</td><td>{psilocin(r)}</td><td>{r.n}<span class="mp-src">{SOURCES[r.source].short}</span></td></tr>
             {/each}
           {/each}
         </tbody>
@@ -88,7 +88,7 @@
         {#each g.rows as r}
           <button type="button" class="mp-row" class:sel={picked === r} aria-label={label(r)} aria-expanded={picked === r}
             title={label(r)} onclick={() => toggle(r)}>
-            <span class="mp-name">{short(r.name)}<span class="mp-src">{SOURCES[r.source].short}</span></span>
+            <span class="mp-name">{short(r.name)}{#if r.aka}<span class="mp-src">{r.aka}</span>{/if}<span class="mp-src">{SOURCES[r.source].short}</span></span>
             <span class="mp-track">
               {#each TICKS as t}<span class="mp-grid" style:left={pct(t)}></span>{/each}
               <span class="mp-bar" style:left={pct(r.psilocybin.low)} style:width={`calc(${pct(r.psilocybin.high)} - ${pct(r.psilocybin.low)})`}></span>

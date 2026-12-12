@@ -136,7 +136,7 @@ test("a mushroom or truffle dose can say its strain, shown after the amount", as
   assert.equal(detailOf({}).strain, "");
   // Their own first, in a known strain's usual spelling, then well-known ones, each once.
   const got = strainSuggestions(M, ["Ecuador", "golden teacher", "Ghost", "natalensis"]);
-  assert.deepEqual(got.slice(0, 4), ["Ecuador", "Golden Teacher", "Ghost", "Psilocybe natalensis"]);
+  assert.deepEqual(got.slice(0, 4), ["Ecuador", "Golden Teacher", "Ghost", "Natalensis"]);
   assert.ok(!got.includes("golden teacher"));
   assert.equal(got.filter((s) => /natalensis/i.test(s)).length, 1);
   assert.ok(strainSuggestions("Magic truffles").includes("Tampanensis"));

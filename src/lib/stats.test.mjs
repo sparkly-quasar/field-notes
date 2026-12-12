@@ -157,7 +157,8 @@ test("doses group by strain, most experiences first, not said last", async () =>
   const ratings = new Map([[1, 4], [2, 2], [3, null], [5, 5]]);
   const rows = byStrain(points, "g", ratings);
   // A known strain shows its usual spelling however it was typed.
-  assert.deepEqual(rows.map((r) => r.strain), ["Golden Teacher", "Psilocybe natalensis", null]);
+  assert.deepEqual(rows.map((r) => r.strain), ["Golden Teacher", "Natalensis", null]);
+  assert.deepEqual(rows.map((r) => r.aka), ["", "probably P. ochraceocentrata", ""]);
   const [gt, nat, none] = rows;
   assert.equal(gt.experiences, 4);
   assert.equal(gt.doses, 4);
@@ -173,6 +174,13 @@ test("doses group by strain, most experiences first, not said last", async () =>
   // An unknown strain shows the spelling written most, then most recently.
   const own = byStrain([p(1, "2026-09-01T20:00:00Z", 1, "ghost"), p(2, "2026-09-02T20:00:00Z", 1, "Ghost"), p(3, "2026-09-03T20:00:00Z", 1, "Ghost"), p(4, "2026-09-04T20:00:00Z", 1, "GHOST")], "g", ratings);
   assert.deepEqual(own.map((r) => [r.strain, r.experiences]), [["Ghost", 4]]);
+  // Another name for a measured strain is the same strain, shown as written most.
+  const natal = byStrain([p(1, "2026-09-01T20:00:00Z", 0.1, "NSS"), p(2, "2026-09-02T20:00:00Z", 0.1, "NSS"), p(3, "2026-09-03T20:00:00Z", 0.1, "natalensis"), p(4, "2026-09-04T20:00:00Z", 0.1, "P. ochraceocentrata")], "g", ratings);
+  assert.deepEqual(natal.map((r) => [r.strain, r.experiences, r.aka]), [["NSS", 4, "probably P. ochraceocentrata"]]);
+  const oc = byStrain([p(1, "2026-09-01T20:00:00Z", 0.1, "natalensis"), p(2, "2026-09-02T20:00:00Z", 0.1, "ochraceocentrata")], "g", ratings);
+  assert.deepEqual(oc.map((r) => [r.strain, r.aka]), [["Psilocybe ochraceocentrata", ""]], "a tie goes to the newest; its own name needs no note");
+  const pe = byStrain([p(1, "2026-09-01T20:00:00Z", 1, "PE"), p(2, "2026-09-02T20:00:00Z", 1, "penis envy")], "g", ratings);
+  assert.deepEqual(pe.map((r) => [r.strain, r.experiences]), [["Penis Envy", 2]]);
   // Nothing says a strain: no breakdown at all.
   assert.deepEqual(byStrain([p(1, "2026-09-01T20:00:00Z", 2, "")], "g", ratings), []);
   assert.deepEqual(byStrain([{ experience_id: 1, taken_at: "x", amount: 1, unit: "g" }], "g", ratings), []);
