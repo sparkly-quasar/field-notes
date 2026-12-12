@@ -49,7 +49,7 @@ interaction checker and export need the installed app.
   stronger than usual gets a lower microdose cutoff than the usual 0.2 g, and
   "natalensis" notes that most of it is probably P. ochraceocentrata. The reference for
   psilocybin mushrooms charts measured psilocybin by species and cultivar, with
-  sources. Edit, delete, or backdate anything. Logging
+  sources, and says how grinding, mixing and storage change a dose. Edit, delete, or backdate anything. Logging
   something that already happened is a first-class option — tick "this already
   happened" on a new experience and it's saved as a finished trip, with doses
   defaulting to when it occurred rather than now. Every timestamp in an experience
