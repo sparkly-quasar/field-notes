@@ -2097,6 +2097,33 @@ Jack Frost), Gartz's 1995 P. natalensis figures (0.46 to 0.60% in a search
 summary). Erowid's reproduction of Stamets's table and Oxford Academic refuse
 automated reads, so they weren't used. Truffles keep their own `POTENCY`.
 
+#### A more even dose, and storage (owner's request, 2026-12-12)
+
+Under the potency chart, two short sections (`MushroomPotency.svelte`), and a
+one-line note in a mushroom dose form (`handlingNote` in `potency.ts`), each
+with its own "Got it" kept in localStorage (`fn.powderNoteSeen`,
+`fn.smallDoseNoteSeen`), like the edibles warning:
+
+- **Powdered:** a well-mixed powder makes doses more alike, but ground
+  mushrooms weaken fast, so a freshly ground batch can be stronger than old
+  powder at the same weight.
+- **Dried (or not said) under 0.5 g:** one piece can be mostly cap or stem;
+  grinding and mixing evens doses out.
+
+Source: Gotvaldová et al. 2021, Drug Test. Anal. 13:439 (`STORAGE_STUDY`,
+read in full from the owner's copy). One lab-grown cubensis batch. Stems held
+about half the psilocybin of caps (0.47 vs 0.88 wt.%, n=6, not significant);
+fresh pieces frozen at -80 °C lost 94%; dried powder in zip bags lost about
+half its psilocybin within a month under every condition (1.51 to 0.85 wt.%
+dark at 20 °C, the least; 0.72 in the light), then changed little to 15
+months; fridge and freezers didn't help. No whole dried mushrooms were stored
+alongside, so it doesn't show whole keeps better; the authors put the loss
+down to grinding breaking the cells and suggest an inert gas. The abstract's
+"lowest decay... in dried biomass stored in the dark at room temperature" is
+the best of the powder arms, not powder against whole. So the app says: dry (a desiccant helps; untested, but psilocybin breaks down in
+water), dark, airtight, room temperature; don't freeze fresh; keep whole and
+grind close to use. Not in Stats.
+
 #### Microdoses in Stats (owner's request, 2026-12-01, shipped v0.37.0)
 
 With microdoses in view, Stats gives them apart from full doses: the experiences

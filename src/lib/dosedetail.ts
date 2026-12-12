@@ -19,7 +19,7 @@
  * Imports only types and potency.ts, so `npm test` runs it directly.
  */
 import type { DoseDetail } from "./api";
-import { POTENCY_ROWS, strainMicroCutoff } from "./potency.ts";
+import { POTENCY_ROWS, strainKey, strainMicroCutoff } from "./potency.ts";
 
 /** Units that count things, which can say how much each one holds ("00 caps, 0.45 g"). */
 export const COUNTED_UNITS = ["capsule", "pill", "tab", "piece"];
@@ -153,11 +153,26 @@ export function strainSuggestions(substance: string, mine: string[] = []): strin
     ? COMMON_STRAINS.truffles
     : [...COMMON_STRAINS.mushrooms, ...POTENCY_ROWS.filter((r) => r.group === "cultivar").map((r) => r.name)];
   const out: string[] = [];
-  for (const s of [...mine, ...common]) {
+  // Their own first, in its usual spelling when it's a known strain.
+  for (const s of [...mine.map((m) => knownStrain(m) ?? m), ...common]) {
     const t = s.trim();
-    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+    if (t && !out.some((o) => strainKey(o) === strainKey(t))) out.push(t);
   }
   return out;
+}
+
+/** Every strain name Field Notes knows the spelling of. */
+const KNOWN_STRAINS = [...COMMON_STRAINS.mushrooms, ...COMMON_STRAINS.truffles, ...POTENCY_ROWS.map((r) => r.name)];
+
+/**
+ * The usual spelling of a well-known or measured strain, however it was
+ * typed ("golden teacher" → "Golden Teacher", "natalensis" → "Psilocybe
+ * natalensis"), or null. Only for showing strains together (Stats,
+ * suggestions): a dose keeps what was written.
+ */
+export function knownStrain(name: string): string | null {
+  const k = strainKey(name);
+  return k ? (KNOWN_STRAINS.find((n) => strainKey(n) === k) ?? null) : null;
 }
 
 /** A cactus dose's estimate unit, and the reference entry its ranges come from. */
