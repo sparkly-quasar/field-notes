@@ -5,11 +5,12 @@
   psilocybin mushrooms, on the computer and the phone. One row per source: a
   bar for what was measured (lowest to highest, or mean ± SD), a dot for the
   average. Tap or click a row for its source (hovering shows its figures);
-  "Show as table" lists every figure.
+  "Show as table" lists every figure. Below it, how cutting, mixing and storage
+  change a dose (`STORAGE_STUDY`).
   Reference only: nothing here changes how a dose is read.
 -->
 <script lang="ts">
-  import { OCHRACEOCENTRATA, POTENCY_ROWS, SOURCES, identityNote, type PotencyRow, type SourceKey } from "$lib/potency";
+  import { OCHRACEOCENTRATA, POTENCY_ROWS, SOURCES, STORAGE_STUDY, identityNote, type PotencyRow, type SourceKey } from "$lib/potency";
 
   const MAX = 20;
   const TICKS = [0, 5, 10, 15, 20];
@@ -110,13 +111,34 @@
   <p class="mp-note">
     Psilocybin turns into psilocin in the body, so a mushroom's psilocin adds to its strength (shown in each row's details).
     Labs differ in how they grow, dry, store and measure, so compare rows from the same source before comparing across sources.
-    Freezing fresh mushrooms before drying destroyed most of their psilocybin in one study.
+  </p>
+
+  <h4>A more even dose</h4>
+  <p class="mp-note">
+    Psilocybin isn't spread evenly through a batch. Stems have been measured at about half the psilocybin of caps ({STORAGE_STUDY.short}),
+    and single mushrooms from one grow differed by 13 to 23% ({SOURCES.S26.short}). At a microdose, one piece can be mostly cap or mostly stem.
+    Grinding a batch and mixing it well makes each dose more like the last, and a milligram scale matters as much as the strain.
+    Mixing makes doses even, not known: the batch's own strength is still a guess.
+  </p>
+
+  <h4>Storage</h4>
+  <p class="mp-note">
+    Keep dried mushrooms dry (a desiccant pack helps), dark and airtight, at room temperature. Don't freeze fresh ones:
+    in two studies, that destroyed most of their psilocybin.
+  </p>
+  <p class="mp-note">
+    Ground mushrooms lose strength quickly. In one lab test, P. cubensis powder lost about half its psilocybin within a month, and the loss
+    then slowed. Kept dark at room temperature it lost the least; in the light it lost more, and the fridge and freezer didn't help ({STORAGE_STUDY.short}).
+    Whole dried mushrooms weren't tested alongside, but the authors put the loss down to grinding breaking the cells open, so keeping them whole
+    and grinding what you'll use soon is the safer bet. If you grind a big batch anyway, expect it to weaken, and a freshly ground batch to be
+    stronger at the same weight.
   </p>
   <details class="mp-sources">
     <summary>Sources</summary>
     <ul>
       {#each used as k}<li>{SOURCES[k].cite} doi:{SOURCES[k].doi}</li>{/each}
       <li>On “natalensis” and P. ochraceocentrata: {OCHRACEOCENTRATA.cite} doi:{OCHRACEOCENTRATA.doi}</li>
+      <li>On caps, stems and storage: {STORAGE_STUDY.cite} doi:{STORAGE_STUDY.doi}</li>
     </ul>
     <p>Not included yet, for want of a source read in full: Panaeolus cyanescens and Golden Teacher on its own.</p>
   </details>

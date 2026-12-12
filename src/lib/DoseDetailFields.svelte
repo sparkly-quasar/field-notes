@@ -26,7 +26,7 @@
 
 <script lang="ts">
   import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
-  import { MICRO_G, MICRO_MG, identityNote, potencyEstimate, potencyNote, strainMicroCutoff } from "$lib/potency";
+  import { MICRO_G, MICRO_MG, handlingNote, identityNote, potencyEstimate, potencyNote, strainMicroCutoff } from "$lib/potency";
   import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
@@ -233,6 +233,26 @@
     if (p != null && Number.isFinite(p) && grams != null) setMescaline(Math.round(grams * p * 10));
   }
 
+  // ---- mushrooms: how this dose was prepared ----
+  /** Powder evens doses but weakens; a small whole dose can be mostly stem. */
+  const handling = $derived.by(() => {
+    if (!isMushroom(substance)) return null;
+    const m = form === "" || form === "dried"
+      ? measure(substance, amountNum != null && Number.isFinite(amountNum) ? amountNum : null, unit, detail)
+      : null;
+    return handlingNote(form, m ? inUnit(m.amount, m.unit, "g") : null);
+  });
+  /** Notes dismissed with "Got it", here and (remembered) in earlier forms. */
+  let dismissed = $state<string[]>([]);
+  const seen = (k: string) => {
+    try { return localStorage.getItem(k) === "1"; } catch { return false; }
+  };
+  const handlingShown = $derived(handling && !dismissed.includes(handling.key) && !seen(handling.key) ? handling : null);
+  function dismissHandling(k: string) {
+    dismissed = [...dismissed, k];
+    try { localStorage.setItem(k, "1"); } catch {}
+  }
+
   let edibleNoteSeen = $state(false);
   try { edibleNoteSeen = localStorage.getItem(EDIBLE_NOTE) === "1"; } catch {}
   function dismissEdibleNote() {
@@ -283,6 +303,12 @@
     <p class="dd-note">7-OH products are far stronger than kratom leaf and act like an opioid at any amount, so they aren't compared with leaf's ranges.</p>
   {:else if form === "extract"}
     <p class="dd-note">Extracts are stronger than leaf by weight, so they aren't compared with leaf's ranges.</p>
+  {/if}
+  {#if handlingShown}
+    <p class="dd-note">
+      {handlingShown.text}
+      <button type="button" class="dd-link" onclick={() => dismissHandling(handlingShown.key)}>Got it</button>
+    </p>
   {/if}
 {/if}
 
