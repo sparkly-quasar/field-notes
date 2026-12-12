@@ -6,6 +6,7 @@
 
 import { clockTime } from "./clock.ts";
 import { strainKey } from "./potency.ts";
+import { knownStrain } from "./dosedetail.ts";
 
 export type RangeKey = "30d" | "90d" | "1y" | "all";
 
@@ -173,27 +174,32 @@ export function byStrain(
   ratings: Map<number, number | null | undefined>,
 ): StrainRow[] {
   if (!points.some((p) => (p.strain ?? "").trim())) return [];
-  const groups = new Map<string, { name: string; nameT: number; exps: Set<number>; doses: number; amts: number[]; last: number | null }>();
+  const groups = new Map<string, { spellings: Map<string, { n: number; t: number }>; exps: Set<number>; doses: number; amts: number[]; last: number | null }>();
   for (const p of points) {
     const name = (p.strain ?? "").trim();
     // One strain however it's written: "Psilocybe natalensis" is "Natalensis".
     const k = strainKey(name);
     const t = ts(p.taken_at);
-    const g = groups.get(k) ?? { name, nameT: -Infinity, exps: new Set<number>(), doses: 0, amts: [], last: null };
-    if (t != null && t >= g.nameT) {
-      g.name = name;
-      g.nameT = t;
-    }
+    const g = groups.get(k) ?? { spellings: new Map<string, { n: number; t: number }>(), exps: new Set<number>(), doses: 0, amts: [] as number[], last: null as number | null };
+    const sp = g.spellings.get(name) ?? { n: 0, t: -Infinity };
+    g.spellings.set(name, { n: sp.n + 1, t: Math.max(sp.t, t ?? -Infinity) });
     g.exps.add(p.experience_id);
     g.doses++;
     if (p.amount != null && p.unit === unit) g.amts.push(p.amount);
     if (t != null && (g.last == null || t > g.last)) g.last = t;
     groups.set(k, g);
   }
+  /** A known strain's usual spelling, else the one written most (then most recently). */
+  const nameOf = (spellings: Map<string, { n: number; t: number }>) => {
+    const [first] = spellings.keys();
+    const known = knownStrain(first);
+    if (known) return known;
+    return [...spellings].sort((a, b) => b[1].n - a[1].n || b[1].t - a[1].t)[0][0];
+  };
   const rows: StrainRow[] = [...groups.entries()].map(([k, g]) => {
     const rs = [...g.exps].map((id) => ratings.get(id)).filter((r): r is number => r != null);
     return {
-      strain: k ? g.name : null,
+      strain: k ? nameOf(g.spellings) : null,
       experiences: g.exps.size,
       doses: g.doses,
       amount: median(g.amts),
