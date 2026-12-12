@@ -335,7 +335,7 @@ pub const MICRODOSE: &[(&str, f64, &str)] = &[
     ("al-lad", 30.0, "µg"),
     ("psilocybin mushrooms", 0.2, "g"),
     ("psilocybin", 2.0, "mg"),
-    ("4-aco-dmt", 3.0, "mg"),
+    ("4-aco-dmt", 2.0, "mg"),
     ("4-ho-met", 2.0, "mg"),
     ("mescaline", 50.0, "mg"),
     ("2c-b", 3.0, "mg"),

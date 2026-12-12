@@ -1970,7 +1970,7 @@ Oral or sublingual unless noted. DoseWiki threshold and light band for compariso
 | AL-LAD | 30 µg | 20 · 20 to 75 µg | Weaker than LSD by weight |
 | Psilocybin mushrooms, dried or powdered | 0.2 g (0.3 g until 2026-12-12) | 0.25 · 0.25 to 1 g | 2 mg psilocybin at about 1%; low-dose trials used 0.1 to 0.2 g dried; 0.5 g (Cavanna et al. 2022) is closer to a low dose |
 | Psilocybin mushrooms, fresh | 2 g (3 g until 2026-12-12) | (dried band × 10, approximate) | Fresh is about 90% water |
-| 4-AcO-DMT | 3 mg | 5 · 5 to 15 mg | Roughly as potent as psilocybin by weight; pure-psilocybin microdoses are about 1 to 3 mg |
+| 4-AcO-DMT | 2 mg (3 mg until 2026-12-12) | 5 · 5 to 15 mg | Roughly as potent as psilocybin by weight, so it follows psilocybin's 2 mg line |
 | 4-HO-MET | 2 mg | 2 · 10 mg (data look inconsistent) | At threshold |
 | Mescaline | 50 mg (owner's figure; was 30 mg until 2026-12-01) | 100 · 100 to 200 mg | Salt form (HCl, sulfate, freebase) changes this, so say "logged as". Cactus (San Pedro, peyote) uses this cutoff and Mescaline's ranges for its mescaline estimate, never for its weight |
 | 2C-B | 3 mg | 2 · 2 to 15 mg | Low end; 5 to 10 mg is a "museum dose" for many |
@@ -1989,8 +1989,8 @@ psychedelic experiences, noting Griffiths et al.'s concern that it could
 produce them. 2 mg rather than 2.5 leaves room for mushroom estimates' spread
 (roughly ±40%). So the psilocybin scale reads microdose up to 2 mg and low 2 to
 10, `MICRODOSE` has psilocybin 2 mg and mushrooms 0.2 g (2 mg at about 1%),
-and past doses in Stats read by the new line. 4-AcO-DMT stays at 3 mg until the
-owner decides.
+and past doses in Stats read by the new line. 4-AcO-DMT moved to 2 mg with it
+(owner's decision, same day).
 
 **By mushroom strain (owner's request, 2026-12-12).** A mushroom dose whose
 strain has a published average gets its own cutoff: the grams dried that hold
