@@ -321,7 +321,8 @@ fn half_life_for(conn: &Connection, name: &str, route: &str) -> Option<HalfLife>
 
 // ---------- tiers ----------
 
-/// Microdose cutoffs (owner-approved 2026-10-05, ROADMAP "Microdose cutoffs"):
+/// Microdose cutoffs (owner-approved 2026-10-05, ROADMAP "Microdose cutoffs";
+/// psilocybin 2 mg and mushrooms 0.2 g since 2026-12-12):
 /// at or under these, a psychedelic dose is a microdose. Psilocybin mushrooms
 /// are compared as dried, so fresh ones count by their estimate. `MICRODOSE`
 /// in `src/lib/dosedetail.ts` mirrors this; a test checks they agree. Any
@@ -332,8 +333,8 @@ pub const MICRODOSE: &[(&str, f64, &str)] = &[
     ("1cp-lsd", 20.0, "µg"),
     ("ald-52", 20.0, "µg"),
     ("al-lad", 30.0, "µg"),
-    ("psilocybin mushrooms", 0.3, "g"),
-    ("psilocybin", 3.0, "mg"),
+    ("psilocybin mushrooms", 0.2, "g"),
+    ("psilocybin", 2.0, "mg"),
     ("4-aco-dmt", 3.0, "mg"),
     ("4-ho-met", 2.0, "mg"),
     ("mescaline", 50.0, "mg"),
@@ -342,35 +343,35 @@ pub const MICRODOSE: &[(&str, f64, &str)] = &[
 
 /// Mushroom strains measured stronger than usual, with their own microdose
 /// cutoff in grams dried (owner's request, 2026-12-12): the grams that hold
-/// 3 mg of psilocybin, counting psilocin, at the strongest average measured.
+/// 2 mg of psilocybin, counting psilocin, at the strongest average measured.
 /// Worked out by `strainMicroCutoff` in `src/lib/potency.ts`, keyed as
 /// `strain_key` writes a strain; a test there checks this copy.
 pub const STRAIN_MICRODOSE: &[(&str, f64)] = &[
-    ("albino pe", 0.24),
-    ("albino penis envy", 0.24),
-    ("ape", 0.24),
-    ("azurescens", 0.18),
-    ("azzies", 0.18),
-    ("b plus", 0.26),
-    ("b+", 0.26),
-    ("blue meanie", 0.24),
-    ("creeper", 0.22),
-    ("cyanescens", 0.24),
-    ("jack frost x golden teacher", 0.26),
-    ("jedi mind fck", 0.23),
-    ("mak ind", 0.14),
-    ("natal super strength", 0.2),
-    ("natalensis", 0.2),
-    ("nss", 0.2),
-    ("ochraceocentrata", 0.2),
-    ("pe", 0.16),
-    ("penis envy", 0.16),
-    ("sat", 0.21),
-    ("subaeruginosa", 0.21),
-    ("subs", 0.21),
-    ("texas yellow", 0.26),
-    ("wavy caps", 0.24),
-    ("zapotecorum", 0.18),
+    ("albino pe", 0.16),
+    ("albino penis envy", 0.16),
+    ("ape", 0.16),
+    ("azurescens", 0.12),
+    ("azzies", 0.12),
+    ("b plus", 0.17),
+    ("b+", 0.17),
+    ("blue meanie", 0.16),
+    ("creeper", 0.14),
+    ("cyanescens", 0.16),
+    ("jack frost x golden teacher", 0.17),
+    ("jedi mind fck", 0.15),
+    ("mak ind", 0.09),
+    ("natal super strength", 0.13),
+    ("natalensis", 0.13),
+    ("nss", 0.13),
+    ("ochraceocentrata", 0.13),
+    ("pe", 0.11),
+    ("penis envy", 0.11),
+    ("sat", 0.14),
+    ("subaeruginosa", 0.14),
+    ("subs", 0.14),
+    ("texas yellow", 0.17),
+    ("wavy caps", 0.16),
+    ("zapotecorum", 0.12),
 ];
 
 /// A strain as written, for matching (`key` in potency.ts): lower case, no
@@ -421,13 +422,13 @@ fn never_micro(key: &str) -> bool {
 
 /// The psilocybin scale (owner-approved 2026-10-05), for mg of psilocybin: an
 /// edible's estimate, or psilocybin itself, which the reference doesn't cover.
-/// Microdose up to 3 mg; low 3 to 10; moderate 10 to 20; high 20 to 30; very
+/// Microdose up to 2 mg (3 mg until 2026-12-12); low 2 to 10; moderate 10 to 20; high 20 to 30; very
 /// high over 30. 25 mg is the usual trial dose.
 fn psilocybin_scale() -> Bands {
     Bands {
         route: "Field Notes' psilocybin scale".into(),
         threshold: None,
-        light: Range { min: Some(3.0), max: Some(10.0) },
+        light: Range { min: Some(2.0), max: Some(10.0) },
         common: Range { min: Some(10.0), max: Some(20.0) },
         strong: Range { min: Some(20.0), max: Some(30.0) },
         heavy: Some(30.0),
@@ -977,9 +978,9 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
                             .or_insert_with(|| bands_for(conn, ranges_of, ranges_unit, route).or_else(|| bands.clone()))
                             .clone()
                     };
-                    // The psilocybin scale has its own microdose: 3 mg, in its own unit.
+                    // The psilocybin scale has its own microdose: 2 mg, in its own unit.
                     let micro = if scale {
-                        Some((3.0, unit.clone()))
+                        Some((2.0, unit.clone()))
                     } else if cactus {
                         micro_cutoff("mescaline", &families, b.as_ref(), ranges_unit).map(|(c, _)| (c, unit.clone()))
                     } else if let Some(cut) = is_mushroom(&key).then(|| strain_micro(strain)).flatten() {
@@ -1210,7 +1211,7 @@ mod tests {
             ])]
         );
         let got: Vec<_> = tiers(&c).into_iter().map(|t| t.1.unwrap()).collect();
-        assert_eq!(got, ["microdose", "moderate", "moderate"]);
+        assert_eq!(got, ["low", "moderate", "moderate"], "3 mg is over the 2 mg microdose");
     }
 
     #[test]
@@ -1363,10 +1364,10 @@ mod tests {
     }
 
     #[test]
-    fn mushroom_powder_in_mg_is_a_microdose_up_to_0_3_g() {
+    fn mushroom_powder_in_mg_is_a_microdose_up_to_0_2_g() {
         let c = journal();
         reference(&c, "Psilocybin Mushrooms", "Psychedelic", "g", 0.25, 0.25, 1.0, 2.5, 5.0);
-        for (i, amt) in [150.0, 300.0, 500.0].into_iter().enumerate() {
+        for (i, amt) in [150.0, 200.0, 300.0].into_iter().enumerate() {
             let at = format!("2026-09-{:02}T20:00:00Z", i + 1);
             let e = session(&c, "session", &at);
             dose_with(&c, e, "Psilocybin Mushrooms", Some(amt), "mg", &at, form("powdered"));
@@ -1380,7 +1381,7 @@ mod tests {
         let c = journal();
         reference(&c, "Psilocybin Mushrooms", "Psychedelic", "g", 0.25, 0.25, 1.0, 2.5, 5.0);
         let strain = |s: &str| db::DoseDetail { strain: s.into(), ..Default::default() };
-        for (i, (amt, s)) in [(0.2, "Psilocybe natalensis"), (0.25, "natalensis"), (0.25, "Golden Teacher"), (0.25, "NSS"), (0.15, "penis envy")]
+        for (i, (amt, s)) in [(0.12, "Psilocybe natalensis"), (0.165, "natalensis"), (0.15, "Golden Teacher"), (0.15, "NSS"), (0.1, "penis envy")]
             .into_iter()
             .enumerate()
         {
@@ -1392,7 +1393,7 @@ mod tests {
         assert_eq!(got, ["microdose", "low dose", "microdose", "low dose", "microdose"]);
         assert_eq!(strain_key(" P. Natalensis (NSS) "), "natalensis");
         assert_eq!(strain_key("Jack Frost × Golden Teacher"), "jack frost x golden teacher");
-        assert_eq!(strain_micro("Thai"), None, "measured weaker: the usual 0.3 g");
+        assert_eq!(strain_micro("Thai"), None, "measured weaker: the usual 0.2 g");
     }
 
     #[test]

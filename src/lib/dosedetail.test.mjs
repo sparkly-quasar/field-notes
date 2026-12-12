@@ -24,7 +24,8 @@ test("truffles are mg of psilocybin at a typical potency, fresh unless said", as
   assert.deepEqual(assumedRange(fresh), [6, 17]);
   assert.equal(psilocybinTier(fresh.amount), "moderate");
   assert.equal(measure("Philosopher's stones", 2, "g", { form: "dried" }).amount, 10, "dried at 0.5%");
-  assert.equal(psilocybinTier(measure("truffles", 3, "g", { form: "fresh" }).amount), "microdose");
+  assert.equal(psilocybinTier(measure("truffles", 2, "g", { form: "fresh" }).amount), "microdose");
+  assert.equal(psilocybinTier(measure("truffles", 3, "g", { form: "fresh" }).amount), "low", "over 2 mg since 2026-12-12");
   assert.equal(describeAmount("Magic truffles", 15, "g", { form: "fresh" }), "15 g fresh (about 15 mg psilocybin, at a typical 0.1%)");
   assert.equal(measure("Magic truffles", 20, "g", { form: "edible" }), null, "an edible is its estimate");
 });
@@ -92,13 +93,13 @@ test("units of mass convert; nothing else does", () => {
 test("microdose cutoffs: the table, a psychedelic's threshold, or never", async () => {
   const { microCutoff } = await import("./dosedetail.ts");
   assert.deepEqual(microCutoff("LSD", true, 10, "µg"), { amount: 20, unit: "µg" });
-  assert.deepEqual(microCutoff("shrooms", true, 0.25, "g"), { amount: 0.3, unit: "g" });
+  assert.deepEqual(microCutoff("shrooms", true, 0.25, "g"), { amount: 0.2, unit: "g" });
   assert.deepEqual(microCutoff("2C-E", true, 2, "mg"), { amount: 2, unit: "mg" });
   assert.deepEqual(microCutoff("DMT", true, 10, "mg"), { amount: 10, unit: "mg" }, "a very small hit");
   assert.equal(microCutoff("25I-NBOMe", true, 50, "µg"), null);
   assert.equal(microCutoff("Caffeine", false, 10, "mg"), null);
   assert.deepEqual(microCutoff("Mescaline", true, 100, "mg"), { amount: 50, unit: "mg" }, "owner's figure, 2026-12-01");
-  assert.deepEqual(microCutoff("Golden Teacher mushrooms", false, null, ""), { amount: 0.3, unit: "g" }, "the table needs no reference");
+  assert.deepEqual(microCutoff("Golden Teacher mushrooms", false, null, ""), { amount: 0.2, unit: "g" }, "the table needs no reference");
 });
 
 test("cactus is its mescaline estimate or nothing, never its weight", async () => {

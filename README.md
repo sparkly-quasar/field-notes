@@ -46,7 +46,7 @@ interaction checker and export need the installed app.
   it was, with the strains you've logged before offered first, and what that
   strain has been measured at in published lab studies, with about how much
   psilocybin and psilocin that dose's dried grams would hold. A strain measured
-  stronger than usual gets a lower microdose cutoff than 0.3 g, and
+  stronger than usual gets a lower microdose cutoff than the usual 0.2 g, and
   "natalensis" notes that most of it is probably P. ochraceocentrata. The reference for
   psilocybin mushrooms charts measured psilocybin by species and cultivar, with
   sources. Edit, delete, or backdate anything. Logging

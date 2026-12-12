@@ -308,15 +308,15 @@ export function identityNote(strain: string): string {
   return "Most “natalensis” grown and sold, Natal Super Strength (NSS) included, is probably Psilocybe ochraceocentrata, named in 2026: four of five public “natalensis” DNA sequences match it, not the 1995 P. natalensis. It's the closest wild relative of P. cubensis, and not a close one of true natalensis. Nothing known tells them apart by eye; a DNA (ITS) test against the 2026 reference sequences does. These figures come from cultivated “natalensis” identified before 2026, so they likely describe ochraceocentrata.";
 }
 
-/** Field Notes' psilocybin microdose: up to 3 mg (`psilocybinTier` in dosedetail.ts). */
-const MICRO_MG = 3;
+/** Field Notes' psilocybin microdose: up to 2 mg (`psilocybinTier` in dosedetail.ts). */
+export const MICRO_MG = 2;
 /** The microdose cutoff for mushrooms with no measured strain, in g dried (`MICRODOSE`). */
-const MICRO_G = 0.3;
+export const MICRO_G = 0.2;
 
 /**
  * A measured strain's microdose cutoff in grams dried, when it's lower than
- * the usual 0.3 g (owner's request, 2026-12-12: natalensis is clearly active
- * at 0.3 g). The grams that hold 3 mg of psilocybin, counting psilocin as
+ * the usual 0.2 g (owner's request, 2026-12-12: natalensis is clearly active
+ * at 0.2 g). The grams that hold 2 mg of psilocybin, counting psilocin as
  * psilocybin, at the strongest average measured for it (plain cubensis: the
  * middle cultivar, `CUBENSIS_TYPICAL`), rounded down to 0.01 g. Only rows with an average count, and the cutoff only ever goes
  * down: one lab's weak batch is no reason to call more a microdose. null for

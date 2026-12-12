@@ -378,7 +378,8 @@ export function detailOf(d: DoseDetail): DoseDetail {
 }
 
 /**
- * Microdose cutoffs (owner-approved 2026-10-05): at or under these, a
+ * Microdose cutoffs (owner-approved 2026-10-05; psilocybin and mushrooms
+ * lowered to 2 mg and 0.2 g on 2026-12-12): at or under these, a
  * psychedelic dose is a microdose. `MICRODOSE` in stats.rs is the same list; a
  * Rust test checks. Mushrooms are compared as dried (fresh by its estimate).
  */
@@ -388,8 +389,8 @@ export const MICRODOSE: [string, number, string][] = [
   ["1cp-lsd", 20, "µg"],
   ["ald-52", 20, "µg"],
   ["al-lad", 30, "µg"],
-  ["psilocybin mushrooms", 0.3, "g"],
-  ["psilocybin", 3, "mg"],
+  ["psilocybin mushrooms", 0.2, "g"],
+  ["psilocybin", 2, "mg"],
   ["4-aco-dmt", 3, "mg"],
   ["4-ho-met", 2, "mg"],
   ["mescaline", 50, "mg"],
@@ -398,11 +399,12 @@ export const MICRODOSE: [string, number, string][] = [
 
 /**
  * Field Notes' psilocybin scale (owner-approved 2026-10-05), for mg of
- * psilocybin: `psilocybin_scale` in stats.rs. Microdose up to 3 mg, low to 10,
+ * psilocybin: `psilocybin_scale` in stats.rs. Microdose up to 2 mg (3 mg until
+ * 2026-12-12, when the owner judged 2.4 mg more than a microdose), low to 10,
  * moderate to 20, high to 30, very high over 30.
  */
 export function psilocybinTier(mg: number): string {
-  if (mg <= 3) return "microdose";
+  if (mg <= 2) return "microdose";
   if (mg < 10) return "low";
   if (mg < 20) return "moderate";
   if (mg < 30) return "high";
