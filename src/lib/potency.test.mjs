@@ -25,7 +25,7 @@ test("a few figures as their tables give them", () => {
   assert.equal(pe.length, 1);
   assert.equal(pe[0].psilocybin.mean, 15.49);
   assert.equal(pe[0].psilocin.mean, 1.77);
-  const nat = potencyFor("Psilocybe natalensis")[0];
+  const nat = potencyFor("Natalensis")[0];
   assert.deepEqual(nat.psilocybin, { low: 6.2, high: 13.4, mean: 10.3 }, "Windsor 2025 Table 3: 0.62–1.34%, mean 1.03%");
   assert.deepEqual(potencyFor("liberty caps")[0].psilocybin, { low: 1.28, high: 11.421 }, "Gotvaldová 2022 Table 1");
 });
@@ -48,7 +48,7 @@ test("the note under a strain says what was measured and where", () => {
   );
   assert.equal(
     potencyNote("natalensis"),
-    "Psilocybe natalensis has been measured at 6.2 to 13.4 mg psilocybin per gram dried (Windsor et al. 2025, 5 samples).",
+    "Natalensis has been measured at 6.2 to 13.4 mg psilocybin per gram dried (Windsor et al. 2025, 5 samples).",
   );
   assert.equal(potencyNote("wavy caps"), "Psilocybe cyanescens has been measured at 2.3 to 13.8 mg psilocybin per gram dried, across 2 studies.");
   assert.equal(potencyNote("Golden Teacher"), "");
@@ -56,7 +56,7 @@ test("the note under a strain says what was measured and where", () => {
 
 test("measured cultivars are suggested after the well-known ones", () => {
   const s = strainSuggestions("Psilocybin Mushrooms");
-  assert.ok(s.includes("Psilocybe natalensis") && !s.includes("Natalensis"));
+  assert.ok(s.includes("Natalensis") && !s.includes("Psilocybe natalensis"), "sold as Natalensis; the species is in doubt");
   assert.ok(s.includes("Mak IND") && s.includes("Creeper"));
   assert.equal(s.filter((x) => x === "Penis Envy").length, 1, "each once");
   assert.ok(!strainSuggestions("Magic truffles").includes("Penis Envy"));
@@ -98,7 +98,7 @@ test("no estimate without a measured strain and a weight", () => {
 test("natalensis, NSS and ochraceocentrata say they're probably one species", () => {
   for (const s of ["natalensis", "Psilocybe natalensis", "NSS", "Natal Super Strength", "P. ochraceocentrata"]) {
     assert.match(identityNote(s), /ochraceocentrata/, s);
-    assert.equal(potencyFor(s)[0]?.name, "Psilocybe natalensis", `${s}: Windsor's cultivated figures`);
+    assert.equal(potencyFor(s)[0]?.name, "Natalensis", `${s}: Windsor's cultivated figures`);
   }
   assert.equal(identityNote("Penis Envy"), "");
   assert.equal(identityNote(""), "");

@@ -47,7 +47,8 @@ interaction checker and export need the installed app.
   strain has been measured at in published lab studies, with about how much
   psilocybin and psilocin that dose's dried grams would hold. A strain measured
   stronger than usual gets a lower microdose cutoff than the usual 0.2 g, and
-  "natalensis" notes that most of it is probably P. ochraceocentrata. The reference for
+  "Natalensis" notes that most of it is probably P. ochraceocentrata. Stats counts a
+  strain's other names as one (NSS and natalensis, PE and Penis Envy). The reference for
   psilocybin mushrooms charts measured psilocybin by species and cultivar, with
   sources, and says how grinding, mixing and storage change a dose. Edit, delete, or backdate anything. Logging
   something that already happened is a first-class option — tick "this already
