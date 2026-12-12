@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 <!--
-  Plans: an experience laid out before it happens (ROADMAP.md, "Proposed:
-  Plan"). Its own section, never mixed in with trip reports, and nothing
+  Plans: an experience laid out before it happens (ROADMAP.md, "Shipped
+  in v0.40.0: Plan"). Its own section, never mixed in with trip reports, and nothing
   planned ever counts as taken (plans.rs keeps planned doses out of `doses`).
 
   The rule this screen keeps: inform, don't prescribe. Each substance shows the

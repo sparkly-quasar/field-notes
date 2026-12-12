@@ -80,6 +80,21 @@ interaction checker and export need the installed app.
   standalone checker to consult *before* taking anything. Acetaminophen and
   ibuprofen also warn as a day's total nears the daily maximum. Named stacks such
   as the "Borax combo" are recognised and checked as the substances behind them.
+- **Plan** (desktop and phone; on the phone, a tab in Check): lay out an
+  experience before it happens, in a section of its own. Name it, set when it
+  starts, your intention and setting, who'll be there, and each substance with
+  an amount, route and time from the start. Each substance shows the
+  reference's dose ranges, timings and listed interactions as soon as you name
+  it, and once you type an amount the plan says where it falls ("a strong dose
+  by the reference"); it never suggests one. The planned doses are checked
+  together at their planned times, along with anything you logged in the two
+  days before, and drawn on the arcs chart. Add limits in your own words, and
+  tick through an optional **Getting ready** list (tested what you have,
+  regular medications, someone who knows where you'll be, who to call, water,
+  a way home, rest), plus items of your own. Afterwards, pick the trip report
+  a plan was for, or say it didn't happen, and see the plan beside what you
+  logged, substance by substance. Nothing planned ever counts as taken, and
+  discarding a plan leaves nothing of it in the journal file.
 - **Dose reference** — dose ranges, durations, and graded interaction data for
   hundreds of substances, bundled with the app and available offline. Search the
   reference prose, or read any of the 575 substance entries **in full** —
