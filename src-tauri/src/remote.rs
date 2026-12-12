@@ -65,6 +65,10 @@ pub const ROUTED: &[&str] = &[
     "list_strains",
     "save_unit_kind",
     "delete_unit_kind",
+    "list_plans",
+    "save_plan",
+    "delete_plan",
+    "link_plan",
     "set_bedtime",
     "sleep_checkin",
     "log_sleep",
@@ -939,6 +943,9 @@ fn offline<R: Runtime>(app: &AppHandle<R>, cmd: &str, args: Value, why: &str) ->
             let recent: Option<Vec<String>> = serde_json::from_value(args["recent"].clone()).ok();
             serde_json::to_value(commands::crisis_scan_text(text, recent))
                 .map_err(|e| e.to_string())
+        }
+        "list_plans" | "save_plan" | "delete_plan" | "link_plan" => {
+            Err(format!("{why} Plans are kept on the server, so they're back when it is."))
         }
         "ollama_up" => Ok(json!(false)),
         "ollama_models" => Ok(json!([])),

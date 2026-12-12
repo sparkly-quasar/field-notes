@@ -30,6 +30,8 @@ pub fn open(path: &Path, key: Option<&str>) -> rusqlite::Result<Connection> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.execute_batch(SCHEMA)?;
+    conn.execute_batch(crate::plans::SCHEMA)?;
+    crate::plans::migrate(&conn)?;
     // Migration: `kind` postdates v0.5 journals. CREATE TABLE IF NOT EXISTS won't
     // touch an existing table, so add the column when it's missing.
     let has_kind: i64 = conn.query_row(

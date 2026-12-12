@@ -200,6 +200,160 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Proposed: Plan (owner's idea, 2026-12-12)
+
+Lay out an experience before it happens: what, how much, when, why, and where.
+Every warning and dose-tier label comes up in advance, while there's still time
+to change the plan. The aim is more intentional use: a plan is a decision made
+sober, and comparing it with what actually happened afterwards is where the
+learning is.
+
+**Decided:**
+
+- **The name is Plan** ("Plan an experience" in full). Plain, like Today, Check
+  and Stats, and safe under discreet mode. ("Test pilot" was considered and
+  dropped: it reads as experimenting and pushing limits.)
+- **Plans are their own section, separate from trip reports** (2026-12-12).
+  A plan is not an experience and is never listed in the journal with them.
+  A plan doesn't become a trip report (see step 2 below): the two stay
+  separate, and a trip report is started the usual way.
+- **Each substance shows its dose ranges as soon as it's added** (2026-12-12),
+  so the choice of amount is an informed one from the start. Per route, from
+  `pw_lookup` (`PwRoa`): threshold, light, common, strong and heavy in the
+  reference's units, with onset, peak, total duration and after-effects
+  alongside, and the reference's own interactions list for it. Any
+  `dose_note` (figures not from DoseWiki) and timings the person entered
+  themselves (`mine`) are marked as such. A substance the reference doesn't
+  know says so plainly instead of showing nothing.
+
+**Proposed, not yet decided:**
+
+- **Inform, don't prescribe.** The ranges are always there, but the amount field
+  starts empty: Plan never pre-fills a tier or suggests a number. Once an amount
+  is entered, Plan says where it falls ("a strong dose by the reference"), as
+  `ComboTool` does. This keeps the Companion principles' hard boundary (no
+  dosing prescriptions, never encourage redosing) true for the whole app.
+- **Ranges assume you know what you have.** Next to the ranges, a short line
+  that they assume a substance of known identity and strength, with natural
+  products shown at a typical potency as Stats already does. This is the
+  natural link to the prep list's "tested what you have".
+- **Redoses are limits, not a schedule.** Offer "no redose after T+_" and a
+  ceiling, rather than slots to fill. The arcs show what a redose would stack
+  onto.
+- **No "all clear".** A finished plan with no warnings shows no green state, and
+  the line that an absent warning doesn't mean a combination is safe stays on
+  the screen.
+- **Planned doses are never taken doses.** Kept in their own table (or behind a
+  flag every query respects, like sitting), so nothing planned reaches Today,
+  Stats, the combination checks on real doses, or the Companion's sense of
+  what's active.
+- **A plan is a record of intent.** Discarding one is one step and leaves
+  nothing behind. Plans stay out of Obsidian export and PDFs unless chosen.
+
+**Built from what exists:**
+
+- `check_combo` with timed doses (`commands.rs`) already drops pairs that never
+  overlap and softens ones that only meet past a peak: a planned timeline goes
+  straight in, with the same answers on the desktop and the phone.
+- The arcs chart and tier labels from `ComboTool` / `ActiveArcs`.
+- The "may still be active" doses from the last two days join the check, so last
+  night's drinks or this morning's stimulant count against the plan.
+- Intention and setting are the experience's own fields, prefilled when the plan
+  starts.
+
+**Order of work:**
+
+1. **The Plans section and Plan screen.** A list of plans of its own, and a screen
+   for one: substances (each showing its ranges when added), amounts, planned
+   times (relative to a start time), intention, setting, solo or with a sitter.
+   Timed combination check, arcs, tier labels. Save, edit, discard.
+   **Built on `claude/adoring-franklin-bqpor8` (2026-12-12), not yet released.**
+   What was built, and the calls made along the way:
+   - **Where it lives.** Desktop: **Plan** in the sidebar, after Check. Phone: a
+     third tab in Check (Combination · Look up · Plan), so the bottom bar keeps
+     its four places. One component, `src/lib/Plans.svelte`, on both.
+   - **Storage** (`src-tauri/src/plans.rs`): a `plans` table, with the planned
+     doses as JSON inside the row instead of a table of their own. Nothing that
+     reads `doses` can reach them, so "never taken" holds by construction, and a
+     test checks it. Commands `list_plans`, `save_plan`, `delete_plan`, exposed
+     to the phone and routed for a laptop connected to a server.
+   - **Discard leaves nothing in the file:** saves and deletes run with SQLite's
+     `secure_delete` on, and a discard checkpoints and truncates the write-ahead
+     log. A test looks for a discarded plan's text in the database file and
+     finds none. Backups made earlier still hold it; the confirm says so.
+   - **Ranges:** per route, threshold to heavy in the reference's units, timings,
+     `dose_note`, the person's own timings marked, the reference's interaction
+     list behind a tap, shown once per substance. An unknown substance says so.
+     Plant material reads as the rest of the app reads it: cactus against
+     Mescaline's ranges at a typical potency, truffles on the psilocybin scale.
+     The "assumes it's what you think it is" line is under every substance.
+   - **Amounts:** the box starts empty. Route and unit fill in from the reference
+     (not the amount). The read is a description ("A strong dose by the
+     reference."), strong and heavy in the caution colour; a test checks the
+     wording never says should, try, aim or take. Another route's ranges are
+     never borrowed.
+   - **Times:** a start date and time (the next whole hour by default), each dose
+     at T−1:00 to T+24:00, shown with its clock time.
+   - **The check:** planned doses at their planned times, plus anything logged in
+     the 48 hours before the start (the checker drops pairs that never overlap);
+     the screen names the journal doses it counted. With no notes it says
+     plainly that this isn't the same as safe; with one substance, that there's
+     nothing to combine.
+   - **Repeat doses are allowed** (a booster is a planned harm-reduction practice
+     for some), with the arcs showing the stack and a free-text **Limits** field.
+     Revisit if the owner wants redoses framed differently.
+   - **Not in this step:** plans aren't copied by "Sync journal to server", and a
+     phone or laptop that can't reach its computer says plans need it (no
+     outbox: a plan only matters before it happens).
+2. ~~**Start from a plan.**~~ **Not for now (owner's decision, 2026-12-12).**
+   Plans stay a planning tool on their own; a trip report is started the usual
+   way. What was proposed, kept for if it's picked up again: "Start" opens a
+   live trip report with the intention and setting filled in; planned doses
+   show as ghosts on the arcs, and each becomes a real dose with one tap when
+   taken (amount and time editable then).
+3. **Plan against what happened.** A factual note in the write-up ("planned one
+   redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
+   never a score, in keeping with Stats' no-streaks rule. A pattern in Stats
+   maybe later. **The person picks the trip report (owner's decision,
+   2026-12-12)**, never matched by time. **Built on the branch, not yet
+   released:**
+   - A saved plan whose start has passed gets **How it went**: the person's own
+     trip reports from within two days of the start, nearest first (all of them
+     behind "Show all trip reports"), never a note or one kept as a sitter.
+     **This was the one** links it; **It didn't happen** says so. Either can be
+     changed or unlinked. `link_plan` in `plans.rs`, separate from saving, so
+     editing a plan keeps its link. Deleting the trip report unlinks it.
+   - Once linked, the plan and what was logged sit side by side (`compare` in
+     plan.ts, `PlanCompare.svelte`): per substance, planned and taken (count and
+     total, added up only in a shared unit), "not on the plan" and "not taken",
+     the span of planned and taken times, the intention, and the limits as the
+     person wrote them. No verdict on whether limits were kept, no score; it
+     ends "Something to notice, not a score." Street names line up with the
+     substance they mean.
+   - The trip report shows it too, as **Planned ahead** below its intention and
+     setting, on the desktop and the phone (`PlanForEntry.svelte`).
+4. **Optional prep list.** Tested what you have, a sitter or Never Use Alone,
+   water, a way home, regular medications checked. A reminder, never a gate.
+   **Owner approved (2026-12-12); built on the branch, not yet released:**
+   **Getting ready** on every plan. Seven items of its own (`PREP` in plan.ts,
+   `PREP_KEYS` in plans.rs, kept in step by a test), each with a line of why:
+   tested what I have (a test says what, not how strong), regular medications
+   (add them to the plan so the check covers them), someone knows where I'll
+   be (Never Use Alone's number shows when the plan says "On my own"), who to
+   call (Get help, Fireside Project), water and food, a way home that isn't
+   driving, time to rest. Plus up to 20 of the person's own. Ticks save with
+   the plan. Nothing waits on them, and there's no count of how many are done.
+
+**Open questions:**
+
+- Tolerance from recent use (psychedelic cross-tolerance, say) would be useful,
+  but the reference holds tolerance only as prose. Worth a structured field, or
+  leave it to the reference text?
+- Should the Companion's intake (see Companion design principles) read the
+  plan instead of asking again?
+
+---
+
 ## Shipped so far (v0.3.1 — DoseWiki, encryption, Obsidian & tool-enabled Companion)
 
 > v0.3.1 follow-ups on top of the v0.3.0 batch: in-app **model management**

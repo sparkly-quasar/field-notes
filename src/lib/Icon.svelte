@@ -5,7 +5,7 @@
   altered. Decorative, so hidden from screen readers.
 -->
 <script lang="ts">
-  type Name = "today" | "journal" | "stats" | "check" | "talk" | "settings" | "help" | "paste" | "import" | "note" | "session";
+  type Name = "today" | "journal" | "stats" | "check" | "talk" | "settings" | "help" | "paste" | "import" | "note" | "session" | "plan";
   let { name, size = 20 }: { name: Name; size?: number } = $props();
 </script>
 
@@ -33,6 +33,8 @@
     <path d="M5 4h9l5 5v11H5z" /><path d="M14 4v5h5" />
   {:else if name === "session"}
     <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />
+  {:else if name === "plan"}
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4M8.5 15.2l2.2 2.2 4.3-4.4" />
   {/if}
 </svg>
 

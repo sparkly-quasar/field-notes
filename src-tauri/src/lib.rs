@@ -16,6 +16,7 @@ pub(crate) use field_notes_core::interactions;
 mod keychain;
 mod kinds;
 mod patterns;
+mod plans;
 pub mod knowledge;
 mod obsidian;
 mod owner_auth;
@@ -272,6 +273,10 @@ pub fn run() {
             commands::list_strains,
             commands::save_unit_kind,
             commands::delete_unit_kind,
+            commands::list_plans,
+            commands::save_plan,
+            commands::delete_plan,
+            commands::link_plan,
             commands::set_bedtime,
             commands::sleep_checkin,
             commands::log_sleep,
