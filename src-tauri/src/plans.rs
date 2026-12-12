@@ -15,6 +15,13 @@
 //!   rather than left in free pages, and the write-ahead log is checkpointed
 //!   after a discard. Plans aren't part of Obsidian export or PDFs.
 //!
+//! - **A plan never starts a trip report** (owner's decision, 2026-12-12). After
+//!   the fact, the person can say which trip report a plan was for, or that it
+//!   didn't happen ([`link`]); the screen then sets the two side by side. It's
+//!   their pick, never matched by time.
+//! - **The prep list is a reminder, never a gate.** Ticks are saved with the plan
+//!   and nothing waits on them.
+//!
 //! Nothing here judges an amount: the frontend shows each substance's reference
 //! ranges and says where the entered amount falls. No amount is ever suggested.
 
@@ -33,10 +40,58 @@ CREATE TABLE IF NOT EXISTS plans (
     company     TEXT NOT NULL DEFAULT '',
     limits      TEXT NOT NULL DEFAULT '',
     doses       TEXT NOT NULL DEFAULT '[]',
+    prep        TEXT NOT NULL DEFAULT '{}',
+    -- The trip report the person said this plan was for (their pick), or that
+    -- it didn't happen. Never both.
+    experience_id INTEGER REFERENCES experiences(id) ON DELETE SET NULL,
+    not_happened  INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 "#;
+
+/// Bring a plans table from before the prep list and the link up to date.
+/// `CREATE TABLE IF NOT EXISTS` won't touch an existing one.
+pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    for (col, def) in [
+        ("prep", "TEXT NOT NULL DEFAULT '{}'"),
+        ("experience_id", "INTEGER REFERENCES experiences(id) ON DELETE SET NULL"),
+        ("not_happened", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        let has: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('plans') WHERE name = ?1",
+            [col],
+            |r| r.get(0),
+        )?;
+        if has == 0 {
+            conn.execute_batch(&format!("ALTER TABLE plans ADD COLUMN {col} {def}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The prep list's own items, by key: `PREP` in plan.ts has their words, and a
+/// test checks the two lists agree.
+pub const PREP_KEYS: &[&str] = &["tested", "meds", "people", "help", "water", "home", "rest"];
+/// Most items of the person's own on one prep list, and how long one may be.
+pub const MAX_OWN_PREP: usize = 20;
+const MAX_PREP_TEXT: usize = 200;
+
+/// The prep list: which of its own items are ticked, and any the person added.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Prep {
+    #[serde(default)]
+    pub done: Vec<String>,
+    #[serde(default)]
+    pub own: Vec<OwnPrep>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct OwnPrep {
+    pub text: String,
+    #[serde(default)]
+    pub done: bool,
+}
 
 /// Who'll be there: `""` (not said), `"solo"`, `"sitter"` or `"others"`.
 pub const COMPANY: &[&str] = &["", "solo", "sitter", "others"];
@@ -81,6 +136,11 @@ pub struct Plan {
     /// ("no redose after T+2h").
     pub limits: String,
     pub doses: Vec<PlannedDose>,
+    pub prep: Prep,
+    /// The trip report the person said this was for, if they have.
+    pub experience_id: Option<i64>,
+    /// The person said it didn't happen.
+    pub not_happened: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -103,6 +163,8 @@ pub struct PlanIn {
     pub limits: String,
     #[serde(default)]
     pub doses: Vec<PlannedDose>,
+    #[serde(default)]
+    pub prep: Prep,
 }
 
 /// Check and tidy a plan before it's stored. Rows with no substance are dropped
@@ -145,11 +207,33 @@ pub fn clean(mut p: PlanIn) -> Result<PlanIn, String> {
     }
     // In the order they're meant to happen, so the list reads as a timeline.
     p.doses.sort_by_key(|d| d.offset_min);
+
+    let mut done: Vec<String> = Vec::new();
+    for k in &p.prep.done {
+        if !PREP_KEYS.contains(&k.as_str()) {
+            return Err(format!("Not an item on the prep list: {k}"));
+        }
+        if !done.contains(k) {
+            done.push(k.clone());
+        }
+    }
+    p.prep.done = done;
+    for o in &mut p.prep.own {
+        o.text = o.text.trim().to_string();
+    }
+    p.prep.own.retain(|o| !o.text.is_empty());
+    if p.prep.own.len() > MAX_OWN_PREP {
+        return Err(format!("A prep list holds at most {MAX_OWN_PREP} items of your own."));
+    }
+    if p.prep.own.iter().any(|o| o.text.chars().count() > MAX_PREP_TEXT) {
+        return Err("One of your prep items is too long to save. Try a shorter one.".into());
+    }
     Ok(p)
 }
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
     let doses: String = r.get(7)?;
+    let prep: String = r.get(10)?;
     Ok(Plan {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -161,12 +245,16 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
         // A row that won't parse shows as a plan with no doses, not an error
         // that hides every other plan.
         doses: serde_json::from_str(&doses).unwrap_or_default(),
+        prep: serde_json::from_str(&prep).unwrap_or_default(),
+        experience_id: r.get(11)?,
+        not_happened: r.get::<_, i64>(12)? != 0,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
     })
 }
 
-const COLS: &str = "id, title, starts_at, intention, setting, company, limits, doses, created_at, updated_at";
+const COLS: &str =
+    "id, title, starts_at, intention, setting, company, limits, doses, created_at, updated_at, prep, experience_id, not_happened";
 
 /// Every plan, the soonest start first.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Plan>> {
@@ -193,14 +281,15 @@ fn securely<T>(conn: &Connection, f: impl FnOnce() -> rusqlite::Result<T>) -> ru
 /// when the id names no plan (it was discarded meanwhile).
 pub fn save(conn: &Connection, p: &PlanIn) -> rusqlite::Result<Option<Plan>> {
     let doses = serde_json::to_string(&p.doses).unwrap_or_else(|_| "[]".into());
+    let prep = serde_json::to_string(&p.prep).unwrap_or_else(|_| "{}".into());
     securely(conn, || {
         let id = match p.id {
             Some(id) => {
                 let n = conn.execute(
                     "UPDATE plans SET title = ?2, starts_at = ?3, intention = ?4, setting = ?5, company = ?6,
-                         limits = ?7, doses = ?8, updated_at = datetime('now')
+                         limits = ?7, doses = ?8, prep = ?9, updated_at = datetime('now')
                      WHERE id = ?1",
-                    params![id, p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses],
+                    params![id, p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep],
                 )?;
                 if n == 0 {
                     return Ok(None);
@@ -209,15 +298,66 @@ pub fn save(conn: &Connection, p: &PlanIn) -> rusqlite::Result<Option<Plan>> {
             }
             None => {
                 conn.execute(
-                    "INSERT INTO plans (title, starts_at, intention, setting, company, limits, doses)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses],
+                    "INSERT INTO plans (title, starts_at, intention, setting, company, limits, doses, prep)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep],
                 )?;
                 conn.last_insert_rowid()
             }
         };
         get(conn, id)
     })
+}
+
+/// What became of a plan, in the person's words: the trip report it was for,
+/// that it didn't happen, or (both unset) not said yet.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum Outcome {
+    Unsaid,
+    NotHappened,
+    Was { experience_id: i64 },
+}
+
+/// Record what became of a plan. A trip report must be one of the person's own
+/// experiences (not a plain note, and not one kept as a sitter: those doses are
+/// someone else's). Returns the plan as stored, `None` when it's gone.
+pub fn link(conn: &Connection, id: i64, outcome: Outcome) -> Result<Option<Plan>, String> {
+    let s = |e: rusqlite::Error| e.to_string();
+    let (exp, not) = match outcome {
+        Outcome::Unsaid => (None, false),
+        Outcome::NotHappened => (None, true),
+        Outcome::Was { experience_id } => {
+            let row: Option<(String, i64)> = conn
+                .query_row(
+                    "SELECT kind, COALESCE(sitting, 0) FROM experiences WHERE id = ?1",
+                    [experience_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(s)?;
+            match row {
+                None => return Err("That trip report isn't in your journal any more.".into()),
+                Some((kind, _)) if kind != "session" => {
+                    return Err("That's a note, not a trip report.".into())
+                }
+                Some((_, sitting)) if sitting != 0 => {
+                    return Err("That trip report was kept as a sitter: its doses are someone else's.".into())
+                }
+                _ => (Some(experience_id), false),
+            }
+        }
+    };
+    let n = conn
+        .execute(
+            "UPDATE plans SET experience_id = ?2, not_happened = ?3, updated_at = datetime('now') WHERE id = ?1",
+            params![id, exp, not as i64],
+        )
+        .map_err(s)?;
+    if n == 0 {
+        return Ok(None);
+    }
+    get(conn, id).map_err(s)
 }
 
 /// Discard a plan and leave nothing of it behind in the database file: deleted
@@ -263,7 +403,16 @@ mod tests {
             company: "sitter".into(),
             limits: "No redose after T+2h".into(),
             doses,
+            prep: Prep::default(),
         }
+    }
+    fn experience(c: &Connection, kind: &str, sitting: bool) -> i64 {
+        c.execute(
+            "INSERT INTO experiences (kind, title, started_at, sitting) VALUES (?1, 'x', '2026-12-19T20:30:00Z', ?2)",
+            params![kind, sitting as i64],
+        )
+        .unwrap();
+        c.last_insert_rowid()
     }
 
     #[test]
@@ -312,6 +461,93 @@ mod tests {
         bytes.extend(std::fs::read(format!("{path}-wal")).unwrap_or_default());
         let found = bytes.windows(marker.len()).any(|w| w == marker.as_bytes());
         assert!(!found, "a discarded plan's text is still in the file");
+    }
+
+    #[test]
+    fn the_person_says_which_trip_report_a_plan_was_for() {
+        let c = conn();
+        let p = save(&c, &clean(plan(vec![dose("MDMA", Some(100.0), 0)])).unwrap()).unwrap().unwrap();
+        assert_eq!((p.experience_id, p.not_happened), (None, false), "nothing is assumed");
+
+        let trip = experience(&c, "session", false);
+        let linked = link(&c, p.id, Outcome::Was { experience_id: trip }).unwrap().unwrap();
+        assert_eq!((linked.experience_id, linked.not_happened), (Some(trip), false));
+        // Editing the plan keeps what became of it.
+        let mut edit = clean(plan(vec![dose("MDMA", Some(80.0), 0)])).unwrap();
+        edit.id = Some(p.id);
+        assert_eq!(save(&c, &edit).unwrap().unwrap().experience_id, Some(trip));
+
+        let not = link(&c, p.id, Outcome::NotHappened).unwrap().unwrap();
+        assert_eq!((not.experience_id, not.not_happened), (None, true));
+        let back = link(&c, p.id, Outcome::Unsaid).unwrap().unwrap();
+        assert_eq!((back.experience_id, back.not_happened), (None, false));
+
+        // Only the person's own trip reports.
+        let note = experience(&c, "note", false);
+        let sat = experience(&c, "session", true);
+        assert!(link(&c, p.id, Outcome::Was { experience_id: note }).is_err());
+        assert!(link(&c, p.id, Outcome::Was { experience_id: sat }).is_err());
+        assert!(link(&c, p.id, Outcome::Was { experience_id: 9999 }).is_err());
+
+        // Deleting the trip report leaves the plan, unlinked.
+        link(&c, p.id, Outcome::Was { experience_id: trip }).unwrap();
+        c.execute("DELETE FROM experiences WHERE id = ?1", [trip]).unwrap();
+        assert_eq!(get(&c, p.id).unwrap().unwrap().experience_id, None);
+        assert!(link(&c, 4242, Outcome::NotHappened).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_prep_list_keeps_ticks_and_the_persons_own_items() {
+        let c = conn();
+        let mut p = plan(vec![]);
+        p.prep = Prep {
+            done: vec!["tested".into(), "water".into(), "tested".into()],
+            own: vec![
+                OwnPrep { text: "  Charge the speaker ".into(), done: true },
+                OwnPrep { text: "   ".into(), done: false },
+            ],
+        };
+        let saved = save(&c, &clean(p).unwrap()).unwrap().unwrap();
+        assert_eq!(saved.prep.done, vec!["tested", "water"]);
+        assert_eq!(saved.prep.own, vec![OwnPrep { text: "Charge the speaker".into(), done: true }]);
+
+        let mut bad = plan(vec![]);
+        bad.prep.done = vec!["finished".into()];
+        assert!(clean(bad).is_err());
+        let mut many = plan(vec![]);
+        many.prep.own = (0..=MAX_OWN_PREP).map(|i| OwnPrep { text: format!("{i}"), done: false }).collect();
+        assert!(clean(many).is_err());
+    }
+
+    #[test]
+    fn prep_keys_match_the_screen() {
+        let ts = include_str!("../../src/lib/plan.ts");
+        let start = ts.find("export const PREP").expect("PREP in plan.ts");
+        let block = &ts[start..start + ts[start..].find("];").unwrap()];
+        let keys: Vec<&str> = block.split("key: \"").skip(1).map(|r| &r[..r.find('"').unwrap()]).collect();
+        assert_eq!(keys, PREP_KEYS, "plan.ts PREP and plans.rs PREP_KEYS disagree");
+    }
+
+    #[test]
+    fn an_older_plans_table_is_brought_up_to_date() {
+        let dir = std::env::temp_dir().join(format!("fn-plans-old-{}-{}", std::process::id(), rand_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("journal.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE plans (id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', starts_at TEXT NOT NULL,
+                 intention TEXT NOT NULL DEFAULT '', setting TEXT NOT NULL DEFAULT '', company TEXT NOT NULL DEFAULT '',
+                 limits TEXT NOT NULL DEFAULT '', doses TEXT NOT NULL DEFAULT '[]',
+                 created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+                 INSERT INTO plans (title, starts_at) VALUES ('old', '2026-12-19T20:00:00Z');",
+            )
+            .unwrap();
+        }
+        let c = crate::db::open(&path, None).unwrap();
+        let old = &list(&c).unwrap()[0];
+        assert_eq!((old.title.as_str(), old.experience_id, old.not_happened), ("old", None, false));
+        assert_eq!(old.prep, Prep::default());
     }
 
     #[test]

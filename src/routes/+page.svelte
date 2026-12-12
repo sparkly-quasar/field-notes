@@ -181,6 +181,7 @@
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import ComboTool from "$lib/ComboTool.svelte";
   import Plans from "$lib/Plans.svelte";
+  import PlanForEntry from "$lib/PlanForEntry.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import UsageStats from "$lib/UsageStats.svelte";
@@ -2993,6 +2994,7 @@
           {:else}
             {#if selected.intention}<p><strong>Intention:</strong> <span class="reflect">{selected.intention}</span></p>{/if}
             {#if selected.setting}<p><strong>Setting:</strong> <span class="reflect">{selected.setting}</span></p>{/if}
+            <PlanForEntry entry={selected} />
             {#if selected.notes}
               <p><strong>Write-up:</strong></p>
               <p class="reflect write-up">{selected.notes}</p>

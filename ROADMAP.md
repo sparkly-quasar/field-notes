@@ -314,12 +314,35 @@ learning is.
 3. **Plan against what happened.** A factual note in the write-up ("planned one
    redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
    never a score, in keeping with Stats' no-streaks rule. A pattern in Stats
-   maybe later. **Open:** this was built on step 2's link between a plan and
-   its trip report. Without it, the two would have to be matched some other way
-   (the person picking the trip report a plan was for, or one starting near
-   the plan's time), or this waits until step 2 does.
+   maybe later. **The person picks the trip report (owner's decision,
+   2026-12-12)**, never matched by time. **Built on the branch, not yet
+   released:**
+   - A saved plan whose start has passed gets **How it went**: the person's own
+     trip reports from within two days of the start, nearest first (all of them
+     behind "Show all trip reports"), never a note or one kept as a sitter.
+     **This was the one** links it; **It didn't happen** says so. Either can be
+     changed or unlinked. `link_plan` in `plans.rs`, separate from saving, so
+     editing a plan keeps its link. Deleting the trip report unlinks it.
+   - Once linked, the plan and what was logged sit side by side (`compare` in
+     plan.ts, `PlanCompare.svelte`): per substance, planned and taken (count and
+     total, added up only in a shared unit), "not on the plan" and "not taken",
+     the span of planned and taken times, the intention, and the limits as the
+     person wrote them. No verdict on whether limits were kept, no score; it
+     ends "Something to notice, not a score." Street names line up with the
+     substance they mean.
+   - The trip report shows it too, as **Planned ahead** below its intention and
+     setting, on the desktop and the phone (`PlanForEntry.svelte`).
 4. **Optional prep list.** Tested what you have, a sitter or Never Use Alone,
    water, a way home, regular medications checked. A reminder, never a gate.
+   **Owner approved (2026-12-12); built on the branch, not yet released:**
+   **Getting ready** on every plan. Seven items of its own (`PREP` in plan.ts,
+   `PREP_KEYS` in plans.rs, kept in step by a test), each with a line of why:
+   tested what I have (a test says what, not how strong), regular medications
+   (add them to the plan so the check covers them), someone knows where I'll
+   be (Never Use Alone's number shows when the plan says "On my own"), who to
+   call (Get help, Fireside Project), water and food, a way home that isn't
+   driving, time to rest. Plus up to 20 of the person's own. Ticks save with
+   the plan. Nothing waits on them, and there's no count of how many are done.
 
 **Open questions:**
 

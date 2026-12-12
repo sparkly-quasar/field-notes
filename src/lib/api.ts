@@ -54,6 +54,7 @@ const ROUTED = new Set([
   "list_plans",
   "save_plan",
   "delete_plan",
+  "link_plan",
   "set_bedtime",
   "sleep_checkin",
   "log_sleep",
@@ -321,13 +322,31 @@ export interface Plan {
   /** Limits the person is setting, in their own words. */
   limits: string;
   doses: PlannedDose[];
+  /** The prep list: which of its own items are ticked (`PREP` in plan.ts), and
+   *  the person's own. A reminder, never a gate. */
+  prep: PlanPrep;
+  /** The trip report the person said this plan was for. Their pick. */
+  experience_id: number | null;
+  /** The person said it didn't happen. */
+  not_happened: boolean;
   created_at: string;
   updated_at: string;
 }
-export type PlanIn = Omit<Plan, "id" | "created_at" | "updated_at"> & { id?: number | null };
+export interface PlanPrep {
+  done: string[];
+  own: { text: string; done: boolean }[];
+}
+export type PlanIn = Omit<Plan, "id" | "created_at" | "updated_at" | "experience_id" | "not_happened"> & {
+  id?: number | null;
+  experience_id?: number | null;
+  not_happened?: boolean;
+};
+/** What became of a plan: a trip report, didn't happen, or not said. */
+export type PlanOutcome = { kind: "unsaid" } | { kind: "not_happened" } | { kind: "was"; experience_id: number };
 export const listPlans = () => invoke<Plan[]>("list_plans");
 export const savePlan = (plan: PlanIn) => invoke<Plan>("save_plan", { plan });
 export const deletePlan = (id: number) => invoke<void>("delete_plan", { id });
+export const linkPlan = (id: number, outcome: PlanOutcome) => invoke<Plan>("link_plan", { id, outcome });
 /** The morning question (step 6): asked only when turned on and unanswered. */
 export interface SleepCheckin {
   enabled: boolean;

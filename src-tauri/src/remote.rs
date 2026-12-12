@@ -67,6 +67,7 @@ pub const ROUTED: &[&str] = &[
     "list_plans",
     "save_plan",
     "delete_plan",
+    "link_plan",
     "set_bedtime",
     "sleep_checkin",
     "log_sleep",
@@ -942,7 +943,7 @@ fn offline<R: Runtime>(app: &AppHandle<R>, cmd: &str, args: Value, why: &str) ->
             serde_json::to_value(commands::crisis_scan_text(text, recent))
                 .map_err(|e| e.to_string())
         }
-        "list_plans" | "save_plan" | "delete_plan" => {
+        "list_plans" | "save_plan" | "delete_plan" | "link_plan" => {
             Err(format!("{why} Plans are kept on the server, so they're back when it is."))
         }
         "ollama_up" => Ok(json!(false)),
