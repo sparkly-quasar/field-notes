@@ -487,6 +487,57 @@ pub fn delete_unit_kind_in(db: &Db, id: i64) -> Result<(), String> {
     db.with(|c| db::delete_unit_kind(c, id))
 }
 
+// ---------- plans ----------
+
+/// Every plan, the soonest first (`plans.rs`). Plans are their own section:
+/// nothing here is an experience or a dose.
+#[tauri::command]
+pub fn list_plans(db: State<'_, Db>) -> Result<Vec<crate::plans::Plan>, String> {
+    list_plans_in(&db)
+}
+
+/// [`list_plans`] against any person's journal (the portal picks it by device).
+pub fn list_plans_in(db: &Db) -> Result<Vec<crate::plans::Plan>, String> {
+    db.with(crate::plans::list)
+}
+
+/// Add a plan, or replace one (with its `id`).
+#[tauri::command]
+pub fn save_plan(db: State<'_, Db>, plan: crate::plans::PlanIn) -> Result<crate::plans::Plan, String> {
+    save_plan_in(&db, plan)
+}
+
+/// [`save_plan`] against any person's journal (the portal picks it by device).
+pub fn save_plan_in(db: &Db, plan: crate::plans::PlanIn) -> Result<crate::plans::Plan, String> {
+    let plan = crate::plans::clean(plan)?;
+    db.with(|c| crate::plans::save(c, &plan))?
+        .ok_or_else(|| "That plan has been discarded, so it can't be saved. Start a new one.".into())
+}
+
+/// Say what became of a plan: the trip report it was for, that it didn't
+/// happen, or neither. The person's pick, never matched by time (`plans::link`).
+#[tauri::command]
+pub fn link_plan(db: State<'_, Db>, id: i64, outcome: crate::plans::Outcome) -> Result<crate::plans::Plan, String> {
+    link_plan_in(&db, id, outcome)
+}
+
+/// [`link_plan`] against any person's journal (the portal picks it by device).
+pub fn link_plan_in(db: &Db, id: i64, outcome: crate::plans::Outcome) -> Result<crate::plans::Plan, String> {
+    db.with(|c| Ok(crate::plans::link(c, id, outcome)))??
+        .ok_or_else(|| "That plan has been discarded.".into())
+}
+
+/// Discard a plan, leaving nothing of it in the journal file (`plans::delete`).
+#[tauri::command]
+pub fn delete_plan(db: State<'_, Db>, id: i64) -> Result<(), String> {
+    delete_plan_in(&db, id)
+}
+
+/// [`delete_plan`] against any person's journal (the portal picks it by device).
+pub fn delete_plan_in(db: &Db, id: i64) -> Result<(), String> {
+    db.with(|c| crate::plans::delete(c, id))
+}
+
 #[tauri::command]
 pub fn update_timeline_event(db: State<'_, Db>, id: i64, update: TimelineUpdate) -> Result<TimelineEvent, String> {
     update_timeline_event_in(&db, id, update)
