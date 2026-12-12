@@ -22,6 +22,7 @@
 
 <script lang="ts">
   import { listStrains, listUnitKinds, saveUnitKind, type DoseDetail, type UnitKind } from "$lib/api";
+  import { potencyNote } from "$lib/potency";
   import { CACTUS_ESTIMATE, COUNTED_UNITS, ESTIMATE_UNITS, assumedRange, formsFor, hasStrain, inUnit, isCactus, isMushroom, isPeyote, isTruffle, measure, strainSuggestions } from "$lib/dosedetail";
 
   let {
@@ -183,6 +184,8 @@
     return () => clearTimeout(t);
   });
   const strains = $derived(strainSuggestions(substance, myStrains));
+  /** What this strain has been measured at, when it has been (potency.ts). */
+  const measured = $derived(potencyNote(detail.strain ?? ""));
 
   // ---- what it works out to ----
   const amountNum = $derived(amount === "" || amount == null ? null : Number(amount));
@@ -275,6 +278,9 @@
       {#each strains as s}<option value={s}></option>{/each}
     </datalist>
   </div>
+  {#if measured}
+    <p class="dd-note">{measured} Batches vary a lot, so yours could be well above or below this.</p>
+  {/if}
 {/if}
 
 {#if cactus}

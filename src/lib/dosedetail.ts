@@ -16,9 +16,10 @@
  * - A mushroom or truffle dose can say its strain ("Golden Teacher"). It's a
  *   note about the batch, shown with the amount, never used to work one out.
  *
- * Imports nothing but types, so `npm test` runs it directly.
+ * Imports only types and potency.ts, so `npm test` runs it directly.
  */
 import type { DoseDetail } from "./api";
+import { POTENCY_ROWS } from "./potency.ts";
 
 /** Units that count things, which can say how much each one holds ("00 caps, 0.45 g"). */
 export const COUNTED_UNITS = ["capsule", "pill", "tab", "piece"];
@@ -139,14 +140,18 @@ export function hasStrain(substance: string): boolean {
  * dose is read. Truffles are sold by their own names.
  */
 export const COMMON_STRAINS = {
-  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Natalensis", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Panaeolus cyanescens"],
+  mushrooms: ["Golden Teacher", "B+", "Penis Envy", "Albino Penis Envy", "Jack Frost", "Ecuador", "Cambodian", "Mazatapec", "Blue Meanie", "Psilocybe cubensis", "Psilocybe cyanescens", "Psilocybe semilanceata (liberty caps)", "Psilocybe azurescens", "Psilocybe natalensis", "Panaeolus cyanescens"],
   truffles: ["Tampanensis", "Mexicana", "Atlantis", "Hollandia", "Utopia", "Pajaritos", "Galindoi"],
 };
 
-/** Strains to suggest for a substance: the person's own first, then well-known ones, each once. */
+/** Strains to suggest for a substance: the person's own first, then
+ *  well-known ones, then the other cultivars with published measurements
+ *  (potency.ts), each once. */
 export function strainSuggestions(substance: string, mine: string[] = []): string[] {
   if (!hasStrain(substance)) return [];
-  const common = isTruffle(substance) ? COMMON_STRAINS.truffles : COMMON_STRAINS.mushrooms;
+  const common = isTruffle(substance)
+    ? COMMON_STRAINS.truffles
+    : [...COMMON_STRAINS.mushrooms, ...POTENCY_ROWS.filter((r) => r.group === "cultivar").map((r) => r.name)];
   const out: string[] = [];
   for (const s of [...mine, ...common]) {
     const t = s.trim();
