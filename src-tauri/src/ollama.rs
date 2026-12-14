@@ -243,7 +243,7 @@ fn mac_app_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// The Developer ID signer in `codesign -dv` output (which it writes to stderr):
+/// The Developer ID signer in `codesign -dvv` output (which it writes to stderr):
 /// the name in the first "Authority=Developer ID Application: …" line, without the
 /// Team ID in brackets. `None` for ad-hoc, unsigned or non-Developer-ID code.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -342,7 +342,8 @@ fn install_app_in<R: Runtime>(app: &AppHandle<R>, work: &std::path::Path) -> Res
     let signed = ok(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&bundle));
     let accepted = ok(Command::new("/usr/sbin/spctl").args(["--assess", "--type", "execute"]).arg(&bundle));
     let details = Command::new("/usr/bin/codesign")
-        .arg("-dv")
+        // Two v's: with one, codesign leaves out the Authority lines.
+        .arg("-dvv")
         .arg(&bundle)
         .output()
         .map(|o| String::from_utf8_lossy(&o.stderr).into_owned())
