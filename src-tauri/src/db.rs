@@ -415,12 +415,7 @@ pub(crate) fn profiled(conn: &Connection, mut d: Dose) -> Dose {
     d
 }
 
-/// A dose as the profile context needs it: its name, when, and its profile.
-pub(crate) struct ProfiledDose {
-    pub name: String,
-    pub at_min: Option<f64>,
-    pub profile: Option<field_notes_core::profiles::Profile>,
-}
+pub(crate) use field_notes_core::logged::ProfiledDose;
 
 /// The dose profile for a dose described by its parts (the wider check's doses
 /// arrive this way). Capsules with an amount each count as their weight in all.
@@ -435,66 +430,14 @@ pub(crate) fn profile_for(
     per_unit: Option<f64>,
     per_unit_unit: &str,
 ) -> Option<field_notes_core::profiles::Profile> {
-    let counted = per_unit.is_some() && !crate::stats::is_mass_unit(unit);
-    let (amount, unit) = if counted { (amount.zip(per_unit).map(|(n, e)| n * e), per_unit_unit) } else { (amount, unit) };
+    let (amount, unit) = field_notes_core::logged::total(amount, unit, per_unit, per_unit_unit);
     field_notes_core::profiles::profile(&DbRef(conn), name, amount, unit, route, form)
 }
 
-/// What doses' amounts add to the checker (`field_notes_core::profiles`): each
-/// dose's own caution (diphenhydramine at deliriant amounts, DXM's third plateau
-/// and up), and for kratom, what it's doing alongside whatever else was taken
-/// within six hours of it. Used by an entry's own check and by the wider check
-/// across entries, so both say the same. Only ever adds: a profile never softens
-/// or removes a warning.
+/// What doses' amounts add to the checker
+/// ([`field_notes_core::logged::profile_context`]), as this journal knows them.
 pub(crate) fn profile_context(conn: &Connection, doses: &[ProfiledDose], warnings: &mut Vec<crate::interactions::Warning>) {
-    use crate::interactions::Warning;
-    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
-    for d in doses {
-        let Some(p) = &d.profile else { continue };
-        if let Some(c) = &p.caution {
-            if !warnings.iter().any(|w| w.message == *c && same(&w.a, &d.name)) {
-                warnings.push(Warning { severity: "caution", a: d.name.clone(), b: String::new(), message: c.clone(), advice: vec![] });
-            }
-        }
-        if !same(&d.name, "kratom") {
-            continue;
-        }
-        for o in doses {
-            if same(&o.name, "kratom") {
-                continue;
-            }
-            let near = match (d.at_min, o.at_min) {
-                (Some(a), Some(b)) => (a - b).abs() <= 360.0,
-                _ => true,
-            };
-            if !near {
-                continue;
-            }
-            let classes = classes_for(conn, &o.name);
-            let has = |c: &str| classes.iter().any(|x| x == c);
-            let (extra, severity) = match p.key.as_str() {
-                "opioid" if has("depressant") || has("opioid") || has("benzodiazepine") => (
-                    "At this amount kratom acts more like an opioid, which adds to the sedation and slowed breathing.",
-                    "caution",
-                ),
-                "stimulating" if has("stimulant") => (
-                    "At this amount kratom tends to be stimulating, though on its own it doesn't usually raise anxiety. With another stimulant, some people find it takes the edge off and need less of the stimulant; for others the effects add up: irritability, anxiety and trouble sleeping. If you combine them, start with less of each.",
-                    "note",
-                ),
-                _ => continue,
-            };
-            let pair = |w: &Warning| (same(&w.a, &d.name) && same(&w.b, &o.name)) || (same(&w.b, &d.name) && same(&w.a, &o.name));
-            if warnings.iter().any(pair) {
-                for w in warnings.iter_mut().filter(|w| pair(w)) {
-                    if !w.message.contains(extra) {
-                        w.message = format!("{} {extra}", w.message.trim_end());
-                    }
-                }
-            } else {
-                warnings.push(Warning { severity, a: d.name.clone(), b: o.name.clone(), message: extra.into(), advice: vec![] });
-            }
-        }
-    }
+    field_notes_core::logged::profile_context(&DbRef(conn), doses, warnings);
 }
 
 /// [`profile_context`] for one entry's doses.
@@ -870,13 +813,14 @@ pub fn log_dose(conn: &Connection, input: &DoseInput) -> rusqlite::Result<(Dose,
 /// often a routine dose as part of a session; a sitter's report counts only its
 /// own doses, and the owner's never count the sat-for person's.
 fn daily_limit_warning(conn: &Connection, dose: &Dose) -> rusqlite::Result<Option<crate::interactions::Warning>> {
-    use field_notes_core::daily::{daily_warning, has_limit, Timed};
-    let Some(info) = pw_lookup(conn, &dose.substance_name)? else { return Ok(None) };
-    if !has_limit(&info.name) {
+    use field_notes_core::logged::{daily_limit, has_daily_limit, LoggedDose};
+    let r = DbRef(conn);
+    // Most doses: answered before reading the rest of the journal.
+    if !has_daily_limit(&r, &dose.substance_name) {
         return Ok(None);
     }
-    let Some(new_at) = crate::stats::parse_ts(&dose.taken_at) else { return Ok(None) };
-    let minutes = |t: chrono::DateTime<chrono::Utc>| t.timestamp() as f64 / 60.0;
+    let minutes = |at: &str| crate::stats::parse_ts(at).map(|t| t.timestamp() as f64 / 60.0);
+    let Some(new_at) = minutes(&dose.taken_at) else { return Ok(None) };
     let sitting: bool =
         conn.query_row("SELECT sitting FROM experiences WHERE id = ?1", [dose.experience_id], |r| r.get(0))?;
     let mut stmt = conn.prepare(
@@ -884,40 +828,20 @@ fn daily_limit_warning(conn: &Connection, dose: &Dose) -> rusqlite::Result<Optio
          FROM doses d JOIN experiences e ON e.id = d.experience_id
          WHERE CASE WHEN ?2 THEN d.experience_id = ?1 ELSE e.sitting = 0 END",
     )?;
-    let rows = stmt.query_map(params![dose.experience_id, sitting], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, Option<f64>>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, Option<f64>>(3)?,
-            r.get::<_, String>(4)?,
-            r.get::<_, String>(5)?,
-        ))
-    })?;
-    // Names resolved once each: "Tylenol" and "acetaminophen" are the same entry.
-    let mut same: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
-    let mut doses = Vec::new();
-    for row in rows {
-        let (name, amount, unit, per_unit, per_unit_unit, taken_at) = row?;
-        let Some(at) = crate::stats::parse_ts(&taken_at) else { continue };
-        if (at - new_at).num_hours().abs() > 24 {
-            continue;
-        }
-        let key = name.trim().to_lowercase();
-        if !same.contains_key(&key) {
-            let is = pw_lookup(conn, &name)?.is_some_and(|i| i.name.eq_ignore_ascii_case(&info.name));
-            same.insert(key.clone(), is);
-        }
-        if !same[&key] {
-            continue;
-        }
-        // Tablets with a strength each count as their weight in all.
-        let counted = per_unit.is_some() && !crate::stats::is_mass_unit(&unit);
-        let (amount, unit) = if counted { (amount.zip(per_unit).map(|(n, e)| n * e), per_unit_unit) } else { (amount, unit) };
-        let mg = amount.and_then(|a| crate::stats::in_unit(a, &unit, "mg")).filter(|_| crate::stats::is_mass_unit(&unit));
-        doses.push(Timed { at_min: minutes(at), mg });
-    }
-    Ok(daily_warning(&info.name, &dose.substance_name, &doses, minutes(new_at)))
+    let doses: Vec<LoggedDose> = stmt
+        .query_map(params![dose.experience_id, sitting], |r| {
+            Ok(LoggedDose {
+                substance_name: r.get(0)?,
+                amount: r.get(1)?,
+                unit: r.get(2)?,
+                per_unit: r.get(3)?,
+                per_unit_unit: r.get(4)?,
+                at_min: minutes(&r.get::<_, String>(5)?),
+                ..Default::default()
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(daily_limit(&r, &dose.substance_name, new_at, &doses))
 }
 
 /// Give an untitled session the name of the first substance logged into it.

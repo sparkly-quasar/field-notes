@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "test": "node --test \"src/lib/*.test.mjs\"",
+    "test": "node --test \"src/lib/*.test.mjs\" \"scripts/screenshots/*.test.mjs\"",
     "tauri": "tauri"
   },
   "dependencies": {

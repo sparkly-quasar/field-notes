@@ -18,6 +18,7 @@
 
 use field_notes_core::check::{self, MemReference, Reference, TimedDose};
 use field_notes_core::knowledge::{self, Index};
+use field_notes_core::logged::{self, LoggedDose};
 use field_notes_core::pw;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -130,6 +131,32 @@ pub fn run(cmd: &str, args: &Value) -> Result<Value, String> {
                 .collect();
             to(serde_json::to_value(check::session_warnings(r, &doses)))
         }),
+        // A dose just logged, for a page that keeps its own journal (the web demo):
+        // what the app's `log_dose` says. `doses` is its entry's doses and `day`
+        // every dose whose day's total it counts towards, both including it.
+        "dose_warnings" => with_reference(|r| {
+            let (new, doses, day): (LoggedDose, Vec<LoggedDose>, Vec<LoggedDose>) = (
+                serde_json::from_value(args["new"].clone()).map_err(|e| e.to_string())?,
+                serde_json::from_value(args["doses"].clone()).map_err(|e| e.to_string())?,
+                serde_json::from_value(args["day"].clone()).map_err(|e| e.to_string())?,
+            );
+            let mut warnings = logged::timed_warnings(r, &doses);
+            if let Some(at) = new.at_min {
+                warnings.extend(logged::daily_limit(r, &new.substance_name, at, &day));
+            }
+            to(serde_json::to_value(warnings))
+        }),
+        // The app's timed `check_combo`, amounts included.
+        "timed_warnings" => with_reference(|r| {
+            let doses: Vec<LoggedDose> = serde_json::from_value(args["doses"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(logged::timed_warnings(r, &doses)))
+        }),
+        "dose_profile" => with_reference(|r| {
+            let dose: LoggedDose = serde_json::from_value(args["dose"].clone()).map_err(|e| e.to_string())?;
+            to(serde_json::to_value(dose.profile(r)))
+        }),
+        // What a typed name means ("acid" is LSD), by the reference's names.
+        "canonical_name" => with_reference(|r| Ok(json!(r.canonical(args["name"].as_str().unwrap_or_default())))),
         "pw_lookup" => with_reference(|r| to(serde_json::to_value(r.lookup(args["name"].as_str().unwrap_or_default())))),
         "pw_names" => with_reference(|r| {
             Ok(Value::Array(r.names().into_iter().map(|(name, aliases)| json!({ "name": name, "aliases": aliases })).collect()))
@@ -177,6 +204,20 @@ mod tests {
         // Named combinations answer offline too, without the reference loaded.
         let combos = run("list_combos", &json!({})).unwrap();
         assert!(combos.as_array().unwrap().iter().any(|c| c["name"] == "Borax combo"));
+    }
+
+    #[test]
+    fn a_logged_dose_gets_what_the_app_says() {
+        loaded();
+        let d = |n: &str, mg: f64, at: f64| json!({ "substance_name": n, "amount": mg, "unit": "mg", "route": "oral", "at_min": at });
+        let new = d("Tylenol", 1500.0, 600.0);
+        let w = run(
+            "dose_warnings",
+            &json!({ "new": new, "doses": [new], "day": [d("Acetaminophen", 1000.0, 0.0), d("Paracetamol", 1600.0, 300.0), new] }),
+        )
+        .unwrap();
+        assert!(w.as_array().unwrap().iter().any(|w| w["severity"] == "danger"), "{w}");
+        assert_eq!(run("canonical_name", &json!({ "name": "molly" })).unwrap(), "MDMA");
     }
 
     #[test]

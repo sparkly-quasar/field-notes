@@ -385,6 +385,11 @@ impl MemReference {
         self.subs.is_empty()
     }
 
+    /// The substance a typed name means, if the reference knows it.
+    pub fn canonical(&self, typed: &str) -> Option<String> {
+        self.names.canonical(typed)
+    }
+
     /// Every name with its street names (the desktop's `pw_names`).
     pub fn names(&self) -> Vec<(String, Vec<String>)> {
         let mut out: Vec<_> = self.subs.iter().map(|s| (s.name.clone(), s.common_names.clone())).collect();

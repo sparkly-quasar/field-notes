@@ -6,10 +6,6 @@
 // usage: node record-demo.mjs <portalPort> <token> <out.json>
 // Run after seed-demo.mjs, against the same dev_portal.
 import fs from "node:fs";
-// The app's own code, so a plan's check is asked exactly as the Plan screen
-// asks it (Node 22 or later reads the .ts as is).
-import { checkInput } from "../../src/lib/plan.ts";
-import { recentEntries } from "../../src/lib/arcs.ts";
 
 const [port, token, out] = process.argv.slice(2);
 if (!out) {
@@ -60,40 +56,6 @@ const ranges = [30, 90, 365, 730];
 const usage = { all: await call("usage_stats", { since: null }) };
 for (const days of ranges) usage[days] = await call("usage_stats", { since: new Date(now - days * DAY).toISOString() });
 
-// Strains already logged, which a mushroom or truffle dose form suggests.
-const strains = {};
-for (const name of names) if (/mushroom|truffle/i.test(name)) strains[name.toLowerCase()] = await call("list_strains", { substance: name });
-
-// Combination checks. The web demo can't run the checker, so it answers from
-// these: each plan's own check, the named combinations and their parts, and
-// every pair from a list of common substances for the Check tab. static-ipc.js
-// answers a check it has no recording of with "not in the web demo", never
-// with a blank result that could read as "nothing flagged".
-const checks = [];
-const check = async (names, doses) => checks.push({ names, doses: doses ?? null, warnings: await call("check_combo", { names, doses }) });
-{
-  // What the Plan screen counts as recent: the doses of entries that may still
-  // be active at the time the page is opened (quicklog.ts recentDoses).
-  const recent = [];
-  for (const e of recentEntries(fixed.list_experiences.filter((x) => !x.sitting), now.getTime())) recent.push(...experiences[e.id].doses);
-  for (const p of fixed.list_plans) {
-    const input = checkInput(p, recent);
-    if (input.names.length >= 2) await check(input.names, input.doses);
-  }
-}
-for (const c of fixed.list_combos) {
-  for (const n of [c.name, ...c.aliases]) await check([n]);
-  // Every choice of parts ComboTool can send.
-  let sets = [[]];
-  for (const s of c.slots) sets = sets.flatMap((xs) => s.options.map((o) => [...xs, o.name]));
-  for (const xs of sets) await check(xs);
-}
-const COMMON = [
-  "MDMA", "Ketamine", "LSD", "Psilocybin mushrooms", "Cannabis", "Alcohol", "Caffeine", "Lorazepam", "2C-B", "DMT",
-  "Cocaine", "Amphetamine", "Tramadol", "Lithium", "Sertraline", "GHB", "Nitrous", "Kratom", "Mescaline", "Ayahuasca",
-];
-for (let i = 0; i < COMMON.length; i++) for (let j = i + 1; j < COMMON.length; j++) await check([COMMON[i], COMMON[j]]);
-
-const snapshot = { recorded_at: now.toISOString(), fixed, experiences, pw, usage, strains, checks };
+const snapshot = { recorded_at: now.toISOString(), fixed, experiences, pw, usage };
 fs.writeFileSync(out, JSON.stringify(snapshot));
-console.log(`recorded ${Object.keys(experiences).length} entries, ${names.size} substances, ${fixed.list_plans.length} plans, ${checks.length} checks → ${out} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`);
+console.log(`recorded ${Object.keys(experiences).length} entries, ${names.size} substances, ${fixed.list_plans.length} plans → ${out} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`);

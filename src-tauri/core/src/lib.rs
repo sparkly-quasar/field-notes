@@ -10,6 +10,8 @@ pub mod combos;
 pub mod daily;
 pub mod interactions;
 pub mod knowledge;
+pub mod logged;
 pub mod names;
 pub mod profiles;
 pub mod pw;
+pub mod units;

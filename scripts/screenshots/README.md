@@ -66,37 +66,43 @@ deploys it on each `v*` tag (or by hand from the Actions tab).
 - **`record-demo.mjs`** asks a seeded dev_portal every read the Journal, Stats
   and Plan tabs, Get help and Check make (every entry, the dose reference for
   each substance in the journal, Stats for 30/90/365/730 days and All, plans,
-  strains, help lines, named combinations) and saves the answers to one JSON
-  file. It also records combination checks: each plan's own (worked out with
-  plan.ts's `checkInput`, so it needs Node 22 or later), the named
-  combinations, and every pair from a list of common substances.
-- **`static-ipc.js`** is the IPC stand-in for Pages: it answers from that file,
-  moving every time in it forward by however long ago it was recorded, so the
-  live trip is still mid-session. Edits, and anything it has no answer for, are
-  refused; an edit, an export or a file save says so in the demo banner.
+  help lines, named combinations) and saves the answers to one JSON file.
+- **`demo-journal.js`** is the journal a visitor can change: it starts from that
+  file and keeps what they add, edit and delete in the page's memory, answering
+  as `db.rs` does. Nothing is stored or sent; reloading starts over. It never
+  judges a dose itself: warnings, dose profiles and names come from the app's
+  own checker in WebAssembly (`src-tauri/wasm`, the one phones use), and if that
+  can't load, a dose says it wasn't checked. `npm test` covers it
+  (`demo-journal.test.mjs`).
+- **`static-ipc.js`** is the IPC stand-in for Pages: it loads the checker and the
+  recorded file, moving every time in it forward by however long ago it was
+  recorded, so the live trip is still mid-session, and passes journal commands
+  to `demo-journal.js`. Anything that needs the installed app is refused, and the
+  demo banner says so.
   It also draws what a visitor sees on top of the app, in the app's own colours:
   - **The banner** at the bottom ("Web demo · a fictional journal…"), with an
     **About** button that reopens the intro.
   - **The intro**, a dialog on the first visit: what Field Notes is, who it's
-    for, what to try (open an experience, then Stats; both work here), and the
-    interaction checker's limits. Closing it (its button, Escape or the
-    backdrop) sets `fieldnotes.demoIntroSeen`, so it stays closed on reload. To
-    see it again, use About, or remove that key from localStorage.
+    for, what to try, that what you add stays in the tab, and the interaction
+    checker's limits. Closing it (its button, Escape or the backdrop) sets
+    `fieldnotes.demoIntroSeen`, so it stays closed on reload. To see it again,
+    use About, or remove that key from localStorage.
   - The app's own start-up screen, Companion choice and first steps are marked
     seen instead. That screen says the data stays on this computer, which isn't
     what a hosted page is.
-  - **Blocked storage.** If the browser blocks localStorage, the app (which
-    reads it as it starts) gets an in-memory one, so the demo still runs; the
-    intro then shows again on each load.
-  - **What doesn't work here.** Export this entry, Save as PDF, Settings, the
-    reference search, and a combination check that wasn't recorded (the Check
-    tab's banner says so; a plan edited here says so in place) need the
-    backend. Keep the intro's "Try it" pointing at things that do.
+  - **Local storage is replaced** with an in-memory one. The app remembers
+    substance names there (the unit last used for each), and nothing typed in the
+    demo should outlive the tab. Only `demoIntroSeen` goes in the real one. This
+    also covers browsers that block storage.
+  - **What doesn't work here.** Stats stays on the recorded sample year, without
+    what a visitor adds (the banner says so). Export this entry, Save as PDF,
+    Import, Settings and the reference search need the installed app. Keep the
+    intro's "Try it" pointing at things that work.
   - **Times move by whole minutes**, so a plan made for 11:00 still opens at
     11:00 and doesn't read as edited.
-- **`build-web-demo.mjs`** copies the built frontend, the snapshot and
-  `static-ipc.js` into a folder for Pages, loading the stand-in first on the
-  desktop page. The phone view is left out.
+- **`build-web-demo.mjs`** copies the built frontend, the snapshot, the dose
+  reference and the two scripts into a folder for Pages, loading the scripts first
+  on the desktop page, under a new version each build. The phone view is left out.
 
 To find what another tab asks for, run `demo.sh`, use the tab, then read
 `window.__FN_REC` in the window's console: `demo-ipc.js` logs every command
