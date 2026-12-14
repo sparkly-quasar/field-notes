@@ -200,6 +200,18 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Shipped in v0.41.0: journal search on the desktop (owner's request, 2026-12-14)
+
+- **Search above the journal list**, by title, write-up or substance. The phone
+  had it already; both now share `journalsearch.ts`. Not covered yet: street
+  names ("molly" doesn't find MDMA), timeline moments, intention and setting.
+- **Active arcs:** touch a dose tick to read its exact time.
+- **Ollama on Macs without Homebrew:** its own app, installed only if it's
+  notarised and signed by Ollama's Developer ID.
+- **The macOS app is ad-hoc signed,** so Gatekeeper offers Open Anyway.
+
+---
+
 ## Shipped in v0.40.0: Plan (owner's idea, 2026-12-12)
 
 Lay out an experience before it happens: what, how much, when, why, and where.

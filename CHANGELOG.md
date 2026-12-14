@@ -11,6 +11,24 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.41.0
+
+- **Search your journal on the computer.** A search box above the journal
+  finds entries by title, write-up or substance as you type, the way the
+  phone's Journal already could. Part of a word is enough ("ket" finds
+  ketamine), accents don't matter, and with several words an entry has to
+  match all of them. Open an entry and go back, and your results are still
+  there.
+- **Read a dose's exact time off the chart.** On a chart of what's likely
+  active, point at or tap a dose's mark to see when it was, what it was and
+  how much. Tap it again to hide it.
+- **Setting up the Companion on a Mac no longer needs Homebrew.** Without it,
+  Field Notes downloads Ollama's own app from ollama.com, checks that Ollama
+  signed it, and puts it in your Applications folder.
+- **A clearer first launch on a Mac.** macOS could call a downloaded copy
+  "damaged". It should now say the app was blocked, with **Open Anyway** under
+  Privacy & Security in System Settings.
+
 ## v0.40.0
 
 - **Plan an experience before it happens.** A new **Plan** section (on the
