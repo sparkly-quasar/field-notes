@@ -35,7 +35,8 @@
 
   const DAY = 86400000;
   const NOT_HERE = "Not in the web demo. Install Field Notes to keep your own journal.";
-  const CHANGES = /^(add|create|update|delete|log|save|set|end|import|answer|remove|change|enable|disable|wipe|export|obsidian|person_|tag_send|tag_answer|sleep_checkin)/;
+  const CHANGES = /^(add|create|update|delete|log|save|set|end|import|answer|remove|change|enable|disable|wipe|export|obsidian|person_|tag_send|tag_answer|sleep_checkin|link_plan)/;
+  const NO_CHECK = "The web demo has this check only for common pairs. Install Field Notes to check any combination.";
   const url = new URL("demo-snapshot.json", document.currentScript.src);
 
   // "2026-11-29 19:43:42" (SQLite) and "2026-10-20T20:00:00.000Z" (ISO), both UTC.
@@ -54,7 +55,10 @@
   };
   const snapshot = fetch(url)
     .then((r) => r.json())
-    .then((s) => shift(s, Date.now() - Date.parse(s.recorded_at)));
+    // By whole minutes, so a plan made for 11:00 still starts at 11:00 sharp:
+    // its time field holds minutes, and a few stray seconds would read as an
+    // unsaved change ("Not saved yet") the moment the plan is opened.
+    .then((s) => shift(s, Math.round((Date.now() - Date.parse(s.recorded_at)) / 60_000) * 60_000));
 
   // The recorded range nearest to the `since` asked for.
   const usageFor = (s, since) => {
@@ -62,6 +66,33 @@
     const days = (Date.now() - Date.parse(since)) / DAY;
     const keys = Object.keys(s.usage).filter((k) => k !== "all").map(Number);
     return s.usage[keys.reduce((a, b) => (Math.abs(b - days) < Math.abs(a - days) ? b : a))];
+  };
+
+  // A recorded combination check for these names (and, for a plan, these doses).
+  // Times are compared as minutes from the first dose: the snapshot's times and
+  // "now" both moved forward, so a plan's own timing still lines up. Amounts,
+  // units, routes and timing must all match, so a plan edited here isn't given
+  // the answer for a different plan.
+  const nameKey = (ns) => JSON.stringify([...new Set(ns.map((n) => String(n).trim().toLowerCase()).filter(Boolean))].sort());
+  const doseRows = (ds) => {
+    const first = Math.min(...ds.map((d) => d.at_min));
+    return ds
+      .map((d) => ({ k: JSON.stringify([d.substance_name.trim().toLowerCase(), d.amount ?? null, d.unit ?? "", d.route ?? ""]), t: d.at_min - first }))
+      .sort((a, b) => a.k.localeCompare(b.k) || a.t - b.t);
+  };
+  const sameDoses = (a, b) => {
+    if (!a || !b || a.length !== b.length) return !a?.length && !b?.length;
+    const x = doseRows(a), y = doseRows(b);
+    return x.every((r, i) => r.k === y[i].k && Math.abs(r.t - y[i].t) <= 2);
+  };
+  const checkFor = (s, args) => {
+    const k = nameKey(args.names ?? []);
+    const hit = s.checks.find((c) => nameKey(c.names) === k && sameDoses(c.doses, args.doses));
+    if (hit) return hit.warnings;
+    // Only the Check tab's own button says so; the Plan screen re-checks as
+    // it's edited and shows the reason in place.
+    if (!args.doses) say(NO_CHECK);
+    throw NO_CHECK;
   };
 
   const answer = (s, cmd, args) => {
@@ -74,6 +105,14 @@
         return usageFor(s, args.since);
       case "pw_lookup":
         return s.pw[String(args.name ?? "").toLowerCase()] ?? null;
+      case "list_strains":
+        return s.strains?.[String(args.substance ?? "").toLowerCase()] ?? [];
+      case "check_combo":
+        return checkFor(s, args);
+      // The reference search needs the bundled corpus, which isn't here: say
+      // it's unavailable, so Check hides it rather than failing.
+      case "knowledge_status":
+        return { available: false, chunks: 0 };
       case "data_dir":
         return "/Users/demo/Library/Application Support/Field Notes";
       case "set_companion_enabled":
@@ -177,7 +216,7 @@
     <h2 id="fn-intro-title">Keep track of your substance use and trips</h2>
     <div id="fn-intro-body">
       <p>For people who want to reflect on their use or keep trip reports. Log doses and experiences, look back at patterns over time, and export your reports.</p>
-      <p><strong>Try it:</strong> Open an experience, then check out Stats. Everything here is made up, and nothing you change is saved.</p>
+      <p><strong>Try it:</strong> Open an experience, then check out Stats and Plan. Everything here is made up, and nothing you change is saved.</p>
       <p class="safety"><strong>Safety note:</strong> The interaction checker flags only some risky combinations. No warning does not mean a combination is safe.</p>
     </div>
     <button type="button" class="go">Start exploring</button>`;

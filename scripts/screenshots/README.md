@@ -36,7 +36,8 @@ node desktop.mjs <token> ../../docs/screenshots
 - **`seed-demo.mjs`** runs `seed.mjs`, then adds about a year of fictional
   entries shaped so every Stats and Trends view has something to say (families
   rising and falling, redoses, caffeine as a routine with later cups, lorazepam
-  as needed, sitter sessions, notes, sleep ratings). Seeded random, times
+  as needed, sitter sessions, notes, sleep ratings, mushroom strains), and two
+  plans: one coming up, one past and set beside its trip report. Seeded random, times
   relative to now. The README screenshots still use `seed.mjs` alone.
 - **`demo.sh`** does it all: starts dev_portal (temp journal, never your data
   folder), seeds it, serves on `127.0.0.1:5173` with `DEMO_TOKEN` set so
@@ -62,10 +63,13 @@ The same demo journal, with no backend, so people can try Field Notes in a
 browser before installing it. `.github/workflows/web-demo.yml` builds and
 deploys it on each `v*` tag (or by hand from the Actions tab).
 
-- **`record-demo.mjs`** asks a seeded dev_portal every read the Journal and
-  Stats tabs make (every entry, the dose reference for each substance in the
-  journal, Stats for 30/90/365/730 days and All) and saves the answers to one
-  JSON file.
+- **`record-demo.mjs`** asks a seeded dev_portal every read the Journal, Stats
+  and Plan tabs, Get help and Check make (every entry, the dose reference for
+  each substance in the journal, Stats for 30/90/365/730 days and All, plans,
+  strains, help lines, named combinations) and saves the answers to one JSON
+  file. It also records combination checks: each plan's own (worked out with
+  plan.ts's `checkInput`, so it needs Node 22 or later), the named
+  combinations, and every pair from a list of common substances.
 - **`static-ipc.js`** is the IPC stand-in for Pages: it answers from that file,
   moving every time in it forward by however long ago it was recorded, so the
   live trip is still mid-session. Edits, and anything it has no answer for, are
@@ -84,9 +88,12 @@ deploys it on each `v*` tag (or by hand from the Actions tab).
   - **Blocked storage.** If the browser blocks localStorage, the app (which
     reads it as it starts) gets an in-memory one, so the demo still runs; the
     intro then shows again on each load.
-  - **What doesn't work here.** Export this entry, Save as PDF, Check and
-    Settings need the backend; keep the intro's "Try it" pointing at things that
-    do.
+  - **What doesn't work here.** Export this entry, Save as PDF, Settings, the
+    reference search, and a combination check that wasn't recorded (the Check
+    tab's banner says so; a plan edited here says so in place) need the
+    backend. Keep the intro's "Try it" pointing at things that do.
+  - **Times move by whole minutes**, so a plan made for 11:00 still opens at
+    11:00 and doesn't read as edited.
 - **`build-web-demo.mjs`** copies the built frontend, the snapshot and
   `static-ipc.js` into a folder for Pages, loading the stand-in first on the
   desktop page. The phone view is left out.

@@ -146,6 +146,18 @@ const NOTES = [
   "Too much on my mind going in. Still glad I did it.",
 ];
 
+// Which strain a mushroom day was, for Stats' strains: Golden Teacher early on,
+// then B+ and Penis Envy, a little Natalensis (written two ways, which Stats
+// counts as one), and some not said. From the day alone, not rand(), so adding
+// strains left the rest of the year as it was.
+function strainFor(d) {
+  if (d % 7 === 3) return "";
+  if (d > 240) return "Golden Teacher";
+  if (d % 11 === 5) return d % 2 ? "Natalensis" : "NSS";
+  if (d > 120) return "B+";
+  return d % 3 ? "Penis Envy" : "B+";
+}
+
 function plan(g) {
   const { d, subs } = g;
   const doses = [];
@@ -154,8 +166,9 @@ function plan(g) {
   if (subs.has("psilocybin")) {
     start = at(d, between(11, 15));
     const g0 = round(1.0 + 2.0 * (1 - d / 364) ** 2 + between(-0.2, 0.2), 0.1);
-    doses.push({ substance_name: "Psilocybin mushrooms", amount: Math.max(0.5, g0), unit: "g", taken_at: start });
-    if (chance(0.08 + 0.45 * (1 - d / 364))) doses.push({ substance_name: "Psilocybin mushrooms", amount: 0.5, unit: "g", taken_at: plus(start, between(1, 1.6)) });
+    const strain = strainFor(d);
+    doses.push({ substance_name: "Psilocybin mushrooms", amount: Math.max(0.5, g0), unit: "g", taken_at: start, strain });
+    if (chance(0.08 + 0.45 * (1 - d / 364))) doses.push({ substance_name: "Psilocybin mushrooms", amount: 0.5, unit: "g", taken_at: plus(start, between(1, 1.6)), strain });
     hours = 6;
     title = pick(TITLES.psilocybin);
   }
@@ -305,6 +318,53 @@ for (const [d, title, notes] of [
   [5, "Small thing", "Saw a heron on the way to work and thought of the walk at Marrow Hill."],
 ]) {
   await entry({ kind: "note", title, start: at(d, 21.5), notes });
+}
+
+// ---- plans: one coming up, and one already past, set beside its trip report ----
+// The past one is for the latest mushroom trip report at least a few days old.
+const mine = (await call("list_experiences", {})).filter(
+  (e) => e.kind === "session" && !e.sitting && e.substances.includes("Psilocybin mushrooms") && Date.parse(e.started_at) < now - 3 * 86_400_000,
+);
+const past = mine.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
+if (past) {
+  const p = await call("save_plan", {
+    plan: {
+      title: past.title,
+      // To the minute, as the Plan screen's time field would have saved it.
+      starts_at: new Date(Math.floor(Date.parse(past.started_at) / 60_000) * 60_000).toISOString(),
+      intention: "Rest. Let whatever comes up have some room.",
+      setting: "Home, phone in the drawer, the good blanket.",
+      company: "solo",
+      limits: "One booster at most, and only before T+1:30.",
+      doses: [
+        { substance_name: "Psilocybin mushrooms", amount: 2.5, unit: "g", route: "oral", offset_min: 0, note: "B+" },
+        { substance_name: "Psilocybin mushrooms", amount: 0.5, unit: "g", route: "oral", offset_min: 75, note: "Only if it's gentle" },
+      ],
+      prep: { done: ["tested", "people", "water", "rest"], own: [{ text: "Clear the next morning", done: true }] },
+    },
+  });
+  await call("link_plan", { id: p.id, outcome: { kind: "was", experience_id: past.id } });
+}
+{
+  const t = new Date(now);
+  t.setDate(t.getDate() + 4);
+  t.setHours(11, 0, 0, 0);
+  await call("save_plan", {
+    plan: {
+      title: "Lake Wenlow weekend",
+      starts_at: t.toISOString(),
+      intention: "Be outside. Notice things. Nothing to fix.",
+      setting: "Lake Wenlow, the north shore path, then the cabin.",
+      company: "sitter",
+      limits: "No redose after T+2:00. No cannabis until the peak has passed.",
+      doses: [
+        { substance_name: "Psilocybin mushrooms", amount: 1.5, unit: "g", route: "oral", offset_min: 0, note: "Penis Envy, ground and mixed" },
+        { substance_name: "Psilocybin mushrooms", amount: 0.5, unit: "g", route: "oral", offset_min: 90, note: "" },
+        { substance_name: "Cannabis", amount: 0.1, unit: "g", route: "vaporized", offset_min: 300, note: "Maybe, on the way down" },
+      ],
+      prep: { done: ["tested", "people", "home"], own: [{ text: "Robin has the cabin key", done: false }] },
+    },
+  });
 }
 
 console.log(`seeded demo: ${made} more entries`);
