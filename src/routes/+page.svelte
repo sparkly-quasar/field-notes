@@ -171,6 +171,7 @@
     recentDoses,
   } from "$lib/quicklog";
   import { aboutDose } from "$lib/aboutdose";
+  import { searchEntries } from "$lib/journalsearch";
   import { getVersion } from "@tauri-apps/api/app";
   import TripImport from "$lib/TripImport.svelte";
   import RiskNotes from "$lib/RiskNotes.svelte";
@@ -253,6 +254,10 @@
   let obsMsg = $state<string | null>(null);
 
   let experiences = $state<ExperienceSummary[]>([]);
+  /** The journal list's search box. Kept while an entry is open, so going back
+   *  returns to the same results. */
+  let journalSearch = $state("");
+  const journalFound = $derived(searchEntries(experiences, journalSearch));
   /** Doses from any entry that may still be active (quicklog.ts `recentDoses`). */
   let activeDoses = $state<Dose[]>([]);
   /** A minute clock for "Likely still active" outside the live view. */
@@ -1066,6 +1071,7 @@
       // Reset in-memory state to a fresh journal.
       selected = null;
       experiences = [];
+      journalSearch = "";
       substances = [];
       usage = [];
       cMessages = [];
@@ -3305,9 +3311,24 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
           {/if}
 
           {#if experiences.length}
+            <div class="journal-search">
+              <input
+                type="search"
+                aria-label="Search the journal"
+                placeholder="Search titles, write-ups, substances"
+                autocapitalize="none"
+                spellcheck="false"
+                bind:value={journalSearch}
+                onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); journalSearch = ""; } }}
+              />
+              <span class="muted small" role="status">{journalSearch.trim() ? `${journalFound.length} of ${experiences.length}` : ""}</span>
+            </div>
+            {#if !journalFound.length}
+              <p class="muted">Nothing matches that. <button class="link-inline" onclick={() => (journalSearch = "")}>Clear search</button></p>
+            {/if}
             <ul class="exp-list">
-              {#each experiences as e, i}
-                {#if i === 0 || monthOf(experiences[i - 1].started_at) !== monthOf(e.started_at)}
+              {#each journalFound as e, i (e.id)}
+                {#if i === 0 || monthOf(journalFound[i - 1].started_at) !== monthOf(e.started_at)}
                   <li class="month" aria-hidden="true">{monthOf(e.started_at)}</li>
                 {/if}
                 <li>
@@ -5030,6 +5051,8 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .exp-row { width: 100%; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0.6rem 0.3rem; margin: 0; display: grid; grid-template-columns: 4rem 1fr auto; align-items: baseline; gap: 0.7rem; color: var(--ink); font: inherit; cursor: pointer; }
   .exp-date { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .exp-main { min-width: 0; }
+  .journal-search { display: flex; align-items: center; gap: 0.7rem; }
+  .journal-search input { flex: 1; min-width: 0; }
   .exp-list .month { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 1rem 0.3rem 0.2rem; }
   .exp-list .month:first-child { padding-top: 0.2rem; }
   .exp-list li:last-child .exp-row { border-bottom: none; }
