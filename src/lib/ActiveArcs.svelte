@@ -350,20 +350,86 @@
           .map((mo) => ({ t: Date.parse(mo.at), mo }))
           .filter(({ t }) => Number.isFinite(t) && t >= t0 && t <= t1)
           .map(({ t, mo }) => ({
+            t,
+            mo,
             x: x(t),
             y: yOn(lineFor(mo, t), t),
             title: `${clock(t)} ${[mo.mood, mo.note].filter(Boolean).join(" · ")}`,
           }))
       : [];
 
+    // What a touch on the chart can land on: every dose's tick on the time axis,
+    // so the exact time can be read where the hour labels are too far apart to tell.
+    const marks: Mark[] = lines
+      .flatMap((l) =>
+        l.s.doses
+          .filter((d) => d.at >= t0 && d.at <= t1)
+          .map((d) => ({
+            t: d.at,
+            x: x(d.at),
+            color: l.color,
+            what: titleOf(l.s),
+            detail: [d.dose.amount == null ? "" : `${+d.dose.amount.toFixed(3)} ${d.dose.unit}`.trim(), d.dose.route].filter(Boolean).join(", "),
+          })),
+      )
+      .sort((a, b) => a.t - b.t);
+
     return {
-      W, H, m, narrow, tiered, drinks, ticks, lines, dots,
+      W, H, m, narrow, tiered, drinks, ticks, lines, dots, marks,
       nowX: x(minute),
       tierY: TIERS.map((t) => ({ t, y: y(TIER_HEIGHT[t]) })),
       drinkY: [2, 4, 6, 8].filter((n) => n <= DRINKS_TOP).map((n) => ({ n, y: y(n / DRINKS_TOP) })),
       base: y(0),
     };
   });
+
+  // Touching the chart (or pointing with a mouse) reads off the nearest dose: a guide line down to its tick and its exact time above the chart.
+  // Kept as a time, not a position, so it stays put as the chart redraws.
+  type Mark = { t: number; x: number; color: string; what: string; detail: string };
+  let pick = $state<number | null>(null);
+  let pressed = false;
+  /** How far from a tick (in chart pixels) a touch still counts as on it. */
+  const REACH = 22;
+  const picked = $derived(pick == null ? [] : chart.marks.filter((k) => Math.abs(k.t - pick!) < 60_000));
+  const pickX = $derived(picked[0]?.x ?? null);
+  // The readout is centred over the dose, but slid in to stay inside the chart.
+  let pickW = $state(0);
+  const pickLeft = $derived(
+    pickX == null ? 0 : Math.max(0, Math.min(width - pickW, (pickX / chart.W) * width - pickW / 2)),
+  );
+  function pickAt(e: PointerEvent) {
+    const svg = e.currentTarget as SVGSVGElement;
+    const r = svg.getBoundingClientRect();
+    if (!r.width) return;
+    const px = ((e.clientX - r.left) / r.width) * chart.W;
+    let best: Mark | null = null;
+    for (const k of chart.marks) if (!best || Math.abs(k.x - px) < Math.abs(best.x - px)) best = k;
+    pick = best && Math.abs(best.x - px) <= REACH ? best.t : null;
+  }
+  function onDown(e: PointerEvent) {
+    pressed = true;
+    const before = pick;
+    pickAt(e);
+    // A second tap on the same dose puts it away.
+    if (e.pointerType !== "mouse" && before != null && pick === before) pick = null;
+  }
+  function onMove(e: PointerEvent) {
+    if (pressed || e.pointerType === "mouse") pickAt(e);
+  }
+  function onUp() {
+    pressed = false;
+  }
+  function onLeave(e: PointerEvent) {
+    pressed = false;
+    if (e.pointerType === "mouse") pick = null;
+  }
+  const dayOf = (t: number) => new Date(t).toDateString();
+  /** The time, with the day when the chart crosses midnight. */
+  function whenText(t: number) {
+    const marks = chart.marks;
+    const days = marks.length && dayOf(marks[0].t) !== dayOf(marks[marks.length - 1].t);
+    return days ? `${new Date(t).toLocaleDateString(undefined, { weekday: "short" })} ${clock(t)}` : clock(t);
+  }
 
   /** The after-effects' height at `t`: easing up from nothing at `from` to a
    *  low lift by `full`, then easing back down to nothing by `until`. Drawing
@@ -410,7 +476,30 @@
   <section class="arcs" aria-label={planned ? "Planned arcs" : past ? "Arcs" : "Likely still active"}>
     {#if drawChart}
     <div class="chart" bind:clientWidth={width}>
-      <svg viewBox="0 0 {chart.W} {chart.H}" width={chart.W} height={chart.H} role="img" aria-label="Each substance's likely effect over time, with a line for now">
+      {#if picked.length && pickX != null}
+        <div class="pick" style="left: {pickLeft}px" bind:clientWidth={pickW} role="status">
+          <span class="pick-when">{whenText(picked[0].t)}</span>
+          {#each picked as k}
+            <span class="pick-what">
+              <span class="swatch" style="background: {k.color}" aria-hidden="true"></span>
+              <strong>{k.what}</strong>{#if k.detail} <span class="muted">{k.detail}</span>{/if}
+            </span>
+          {/each}
+        </div>
+      {/if}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <svg
+        viewBox="0 0 {chart.W} {chart.H}"
+        width={chart.W}
+        height={chart.H}
+        role="img"
+        aria-label="Each substance's likely effect over time, with a line for now. Touch a dose's tick to read its exact time."
+        onpointerdown={onDown}
+        onpointermove={onMove}
+        onpointerup={onUp}
+        onpointercancel={onUp}
+        onpointerleave={onLeave}
+      >
         <defs>
           <clipPath id={clipId}><rect x={chart.m.l} y="0" width={chart.W - chart.m.l - chart.m.r} height={chart.H} /></clipPath>
         </defs>
@@ -457,6 +546,12 @@
             <circle cx={d.x} cy={d.y} r="5" class="moment"><title>{d.title}</title></circle>
           {/each}
         </g>
+        {#if pickX != null}
+          <line class="pick-line" x1={pickX} x2={pickX} y1={chart.m.t} y2={chart.base + 9} />
+          {#each picked as k}
+            <path d="M{k.x},{chart.base + 1}l-6,10h12z" class="pick-tick" style="color: {k.color}" />
+          {/each}
+        {/if}
         {#if !past}
           <line class="now" x1={chart.nowX} x2={chart.nowX} y1={chart.m.t} y2={chart.base} />
           <text class="now-label" x={chart.nowX + (chart.nowX > chart.W - 70 ? -5 : 5)} y={chart.m.t + 10} text-anchor={chart.nowX > chart.W - 70 ? "end" : "start"}>now</text>
@@ -593,7 +688,19 @@
     --arc-5: #ffc4b0;
     --arc-6: #c2452f;
   }
-  .chart { width: 100%; min-width: 0; }
+  .chart { width: 100%; min-width: 0; position: relative; }
+  .chart svg { touch-action: pan-y; cursor: crosshair; }
+  .pick-line { stroke: var(--a-ink); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+  .pick-tick { fill: currentColor; stroke: var(--a-ink); stroke-width: 1; pointer-events: none; }
+  .pick {
+    position: absolute; bottom: calc(100% + 4px); z-index: 2;
+    display: grid; gap: 0.1rem; width: max-content; max-width: min(18rem, 100%); box-sizing: border-box;
+    background: var(--a-raised); border: 1px solid var(--a-edge); border-radius: 8px;
+    padding: 0.35rem 0.55rem; font-size: 0.85rem; line-height: 1.3; pointer-events: none;
+  }
+  .pick-when { font-weight: 700; color: var(--a-ink); font-variant-numeric: tabular-nums; }
+  .pick-what { display: flex; align-items: baseline; gap: 0.35rem; overflow-wrap: anywhere; }
+  .pick-what .swatch { width: 8px; height: 8px; margin: 0; flex: none; align-self: center; }
   svg { display: block; overflow: visible; }
   .chart svg { width: 100%; height: auto; }
   .grid { stroke: var(--a-line); stroke-width: 1; }

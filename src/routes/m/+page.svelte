@@ -146,6 +146,7 @@
   import PlanForEntry from "$lib/PlanForEntry.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import { discreet, hiding, setDiscreet, shown as nameShown } from "$lib/discreet.svelte";
+  import { searchEntries } from "$lib/journalsearch";
   import DiscreetToggle from "$lib/DiscreetToggle.svelte";
   import Icon from "$lib/Icon.svelte";
   import UsageStats from "$lib/UsageStats.svelte";
@@ -1756,13 +1757,11 @@
     });
   const visible = $derived(recent.filter((e) => !hidden.includes(`e:${e.id}`)));
   const shown = $derived.by(() => {
-    const q = search.trim().toLowerCase();
-    return visible.filter((e) => {
+    return searchEntries(visible, search).filter((e) => {
       if (filter === "sessions" && e.kind !== "session") return false;
       if (filter === "notes" && e.kind !== "note") return false;
       if (filter === "writeup" && !needsWriteup(e)) return false;
       if (subFilter && !e.substances.some((s) => s.toLowerCase() === subFilter!.toLowerCase())) return false;
-      if (q && !`${e.title} ${e.notes} ${e.substances.join(" ")}`.toLowerCase().includes(q)) return false;
       return true;
     });
   });

@@ -44,6 +44,15 @@ fn search_dirs() -> Vec<PathBuf> {
             }
         }
     }
+    // Ollama.app carries its own `ollama` CLI. Without the symlink in
+    // /usr/local/bin (which the app asks for an admin password to create), this
+    // is the only place it lives, and it's where `install_app` leaves it.
+    #[cfg(target_os = "macos")]
+    {
+        for app_dir in mac_app_dirs() {
+            push(&mut dirs, app_dir.join(MAC_APP_NAME).join("Contents").join("Resources"));
+        }
+    }
     #[cfg(windows)]
     {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
@@ -169,20 +178,21 @@ fn run_streamed<R: Runtime>(app: &AppHandle<R>, event: &str, mut cmd: Command) -
     }
 }
 
-/// Install Ollama (macOS: Homebrew; Linux: official script; Windows: WinGet),
-/// streaming progress.
+/// Install Ollama (macOS: Homebrew if it's there, otherwise Ollama's own app;
+/// Linux: official script; Windows: WinGet), streaming progress.
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let _ = app.emit("ai-progress", "Installing Ollama…".to_string());
 
     #[cfg(target_os = "macos")]
     {
         let has_brew = command("brew").arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-        if !has_brew {
-            return Err("Homebrew isn't installed. Install Ollama from https://ollama.com/download, then reopen this.".into());
+        if has_brew {
+            let mut cmd = command("brew");
+            cmd.args(["install", "ollama"]);
+            run_streamed(app, "ai-progress", cmd)?;
+        } else {
+            install_app(app)?;
         }
-        let mut cmd = command("brew");
-        cmd.args(["install", "ollama"]);
-        run_streamed(app, "ai-progress", cmd)?;
     }
     #[cfg(target_os = "linux")]
     {
@@ -210,6 +220,159 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     }
 
     ensure_serving()
+}
+
+/// Ollama's Mac app, as it unpacks from the download.
+#[cfg(target_os = "macos")]
+const MAC_APP_NAME: &str = "Ollama.app";
+
+/// Ollama's own download for the Mac app (it redirects to the latest GitHub
+/// release asset). Fetched by the system's `curl`, like the Linux install script,
+/// so this crate still makes no outbound request of its own.
+#[cfg(target_os = "macos")]
+const MAC_APP_URL: &str = "https://ollama.com/download/Ollama-darwin.zip";
+
+/// Where Ollama.app may live: the system Applications folder, then the person's
+/// own (used when /Applications isn't writable without an admin password).
+#[cfg(target_os = "macos")]
+fn mac_app_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![PathBuf::from("/Applications")];
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(PathBuf::from(home).join("Applications"));
+    }
+    dirs
+}
+
+/// The Developer ID signer in `codesign -dv` output (which it writes to stderr):
+/// the name in the first "Authority=Developer ID Application: …" line, without the
+/// Team ID in brackets. `None` for ad-hoc, unsigned or non-Developer-ID code.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn developer_id(codesign_output: &str) -> Option<&str> {
+    let name = codesign_output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Authority=Developer ID Application:"))?
+        .trim();
+    let name = match name.rfind(" (") {
+        Some(i) if name.ends_with(')') => &name[..i],
+        _ => name,
+    };
+    Some(name.trim()).filter(|n| !n.is_empty())
+}
+
+/// Whether a Developer ID signer name is Ollama's own.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn is_ollama_signer(name: &str) -> bool {
+    name.split(|c: char| !c.is_alphanumeric())
+        .any(|w| w.eq_ignore_ascii_case("ollama"))
+}
+
+/// No Homebrew: download Ollama's own Mac app, check it's really Ollama's, and
+/// put it in Applications. Nothing to type and no admin password; the app's
+/// bundled CLI is then found through [`search_dirs`].
+#[cfg(target_os = "macos")]
+fn install_app<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let work = std::env::temp_dir().join(format!("field-notes-ollama-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).map_err(|e| format!("Couldn't make a download folder: {e}"))?;
+    let result = install_app_in(app, &work);
+    let _ = std::fs::remove_dir_all(&work);
+    result
+}
+
+#[cfg(target_os = "macos")]
+fn install_app_in<R: Runtime>(app: &AppHandle<R>, work: &std::path::Path) -> Result<(), String> {
+    const MANUAL: &str = "You can also install it from https://ollama.com/download, then reopen this.";
+    let say = |m: String| {
+        let _ = app.emit("ai-progress", m);
+    };
+
+    let zip = work.join("Ollama-darwin.zip");
+    say("Downloading Ollama from ollama.com…".into());
+    let mut child = Command::new("/usr/bin/curl")
+        .args([
+            "--fail", "--location", "--silent", "--show-error",
+            "--proto", "=https", "--proto-redir", "=https",
+            "--output",
+        ])
+        .arg(&zip)
+        .arg(MAC_APP_URL)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Couldn't start the download: {e}"))?;
+    let mut shown_mb = 0;
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break s;
+        }
+        let mb = std::fs::metadata(&zip).map(|m| m.len() / 1_000_000).unwrap_or(0);
+        if mb >= shown_mb + 10 {
+            shown_mb = mb;
+            say(format!("Downloading Ollama… {mb} MB"));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    if !status.success() {
+        let mut err = String::new();
+        if let Some(mut e) = child.stderr.take() {
+            let _ = std::io::Read::read_to_string(&mut e, &mut err);
+        }
+        return Err(format!("Couldn't download Ollama ({}). Check your connection and try again. {MANUAL}", err.trim()));
+    }
+
+    say("Unpacking Ollama…".into());
+    let unpacked = Command::new("/usr/bin/ditto")
+        .args(["-x", "-k"])
+        .arg(&zip)
+        .arg(work)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let bundle = work.join(MAC_APP_NAME);
+    if !unpacked || !bundle.is_dir() {
+        return Err(format!("The Ollama download didn't unpack as expected. {MANUAL}"));
+    }
+
+    // Installed only if Gatekeeper accepts it (signed and notarised) *and* its
+    // Developer ID is Ollama's, so an app signed by anyone else is refused.
+    say("Checking it's really Ollama's…".into());
+    let ok = |cmd: &mut Command| {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    };
+    let signed = ok(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&bundle));
+    let accepted = ok(Command::new("/usr/sbin/spctl").args(["--assess", "--type", "execute"]).arg(&bundle));
+    let details = Command::new("/usr/bin/codesign")
+        .arg("-dv")
+        .arg(&bundle)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stderr).into_owned())
+        .unwrap_or_default();
+    let publisher_ok = developer_id(&details).is_some_and(is_ollama_signer);
+    if !(signed && accepted && publisher_ok) {
+        return Err(format!("The downloaded Ollama app didn't pass macOS's signature check, so it wasn't installed. {MANUAL}"));
+    }
+
+    for dir in mac_app_dirs() {
+        let dest = dir.join(MAC_APP_NAME);
+        // Never overwrite a copy that's already there.
+        if dest.exists() || std::fs::create_dir_all(&dir).is_err() {
+            continue;
+        }
+        let copied = Command::new("/usr/bin/ditto")
+            .arg(&bundle)
+            .arg(&dest)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if copied && dest.join("Contents").join("Resources").join("ollama").is_file() {
+            say(format!("Installed Ollama in {}", dir.display()));
+            return Ok(());
+        }
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+    Err(format!("Couldn't put Ollama in your Applications folder. {MANUAL}"))
 }
 
 /// Ensure the Ollama server is answering, starting `ollama serve` if needed.
@@ -620,4 +783,31 @@ pub fn chat_tools(model: &str, messages: &[serde_json::Value], tools: &serde_jso
         .cloned()
         .ok_or_else(|| "Ollama returned no message.".to_string())?;
     Ok((msg, perf))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_developer_id_signer() {
+        let out = "Executable=/tmp/Ollama.app/Contents/MacOS/Ollama\n\
+                   Identifier=com.electron.ollama\n\
+                   Authority=Developer ID Application: Ollama Inc. (ABCDE12345)\n\
+                   Authority=Developer ID Certification Authority\n\
+                   Authority=Apple Root CA\n\
+                   TeamIdentifier=ABCDE12345\n";
+        assert_eq!(developer_id(out), Some("Ollama Inc."));
+        assert!(is_ollama_signer("Ollama Inc."));
+    }
+
+    #[test]
+    fn refuses_unsigned_adhoc_and_other_publishers() {
+        assert_eq!(developer_id("Signature=adhoc\nTeamIdentifier=not set\n"), None);
+        assert_eq!(developer_id("code object is not signed at all"), None);
+        assert_eq!(developer_id("Authority=Apple Development: Someone (XYZ)\n"), None);
+        let other = developer_id("Authority=Developer ID Application: Llama Tools LLC (ZZZ999)").unwrap();
+        assert!(!is_ollama_signer(other));
+        assert!(!is_ollama_signer("NotOllamaReally Ltd"));
+    }
 }
