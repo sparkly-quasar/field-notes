@@ -9,7 +9,7 @@
 //!   table and is never listed with trip reports.
 //! - **Planned doses are never taken doses.** They're held inside the plan row as
 //!   JSON, not in `doses`, so no query over doses (Today, Stats, the combination
-//!   checks on what's been taken, the Companion) can count one by mistake.
+//!   checks on what's been taken) can count one by mistake.
 //! - **A plan is a record of intent.** Saving and discarding one runs with
 //!   SQLite's `secure_delete` on, so what's replaced or removed is overwritten
 //!   rather than left in free pages, and the write-ahead log is checkpointed

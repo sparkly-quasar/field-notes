@@ -196,9 +196,9 @@ def chunks_for(sub: dict) -> list[dict]:
 
 
 # Below this many characters of prose, DoseWiki's entry is too thin to answer
-# from with any confidence. Chunks from such substances are flagged `thin` so the
-# Companion can say "the entry for this is sparse" instead of confabulating around
-# it. Chosen from the observed distribution: min 86 / median 2,705 / max 33,332,
+# from with any confidence. Chunks from such substances are flagged `thin` so
+# reference search can say "the entry for this is sparse" rather than present it
+# with full confidence. Chosen from the observed distribution: min 86 / median 2,705 / max 33,332,
 # with 23 substances under 500 chars and 233 under 2k.
 THIN_CHARS = 2000
 

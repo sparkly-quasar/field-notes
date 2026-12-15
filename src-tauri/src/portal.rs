@@ -27,16 +27,14 @@
 //!    export/import backups, or wipe the journal — those are desktop-only, in person.
 //!
 //! Handlers call the **same** `commands::` functions the desktop calls. There is no
-//! second implementation of any rule, so the interaction checker and the crisis layer
-//! behave identically whichever screen you're on.
+//! second implementation of any rule, so the interaction checker behaves
+//! identically whichever screen you're on.
 
-use crate::{commands, devices::{Devices, OWNER}, people::People, Db, Knowledge};
+use crate::{commands, devices::{Devices, OWNER}, people::People, Db};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::io::Cursor;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -50,11 +48,6 @@ const WORKERS: usize = 4;
 
 pub struct Portal {
     inner: Mutex<Option<Running>>,
-    /// Mirrors the desktop's "use Field Notes without a Companion" switch, which
-    /// lives in browser storage the phone cannot see. The desktop pushes it here
-    /// on load and whenever it changes, so the phone can hide a Companion the
-    /// user has turned off instead of offering a chat that shouldn't be there.
-    companion_enabled: AtomicBool,
 }
 
 struct Running {
@@ -77,22 +70,11 @@ pub struct PortalStatus {
 
 impl Default for Portal {
     fn default() -> Self {
-        // Off until the desktop says otherwise: the Companion is opt-in, and a phone
-        // that asks before the desktop page has pushed the real setting should not
-        // be offered a chat the user never turned on.
-        Portal { inner: Mutex::new(None), companion_enabled: AtomicBool::new(false) }
+        Portal { inner: Mutex::new(None) }
     }
 }
 
 impl Portal {
-    pub fn set_companion_enabled(&self, on: bool) {
-        self.companion_enabled.store(on, Ordering::Relaxed);
-    }
-
-    pub fn companion_enabled(&self) -> bool {
-        self.companion_enabled.load(Ordering::Relaxed)
-    }
-
     pub fn status(&self) -> PortalStatus {
         let guard = self.inner.lock().unwrap();
         match guard.as_ref() {
@@ -118,65 +100,6 @@ impl Portal {
     }
 }
 
-/// Background Companion turns started from a phone.
-///
-/// A Companion reply from a slow local model can take minutes, and mobile Safari
-/// kills any request that stays silent for ~60 seconds (a locked screen kills it
-/// instantly). So the phone doesn't wait: `companion_chat_start` moves the turn
-/// onto a thread and answers with a job id, and `companion_chat_poll` — a series
-/// of fast, cheap requests — collects the result whenever it's ready.
-///
-/// Results are delivered **once**: a successful poll removes the job. Jobs nobody
-/// comes back for (the phone died, the tab was closed) are swept after
-/// [`CompanionJobs::MAX_AGE`] so an abandoned reply doesn't sit in memory forever.
-#[derive(Default)]
-pub struct CompanionJobs {
-    next_id: AtomicU64,
-    jobs: Mutex<HashMap<u64, Job>>,
-}
-
-/// One in-flight (or finished but unclaimed) Companion turn.
-struct Job {
-    /// `None` while the worker thread is still running the turn.
-    result: Option<Result<commands::CompanionReply, String>>,
-    created: Instant,
-}
-
-impl CompanionJobs {
-    /// How long an unclaimed job may linger before the sweep drops it.
-    const MAX_AGE: Duration = Duration::from_secs(15 * 60);
-
-    /// Register a new running job, sweeping abandoned ones first.
-    fn begin(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-        let mut jobs = self.jobs.lock().unwrap();
-        let now = Instant::now();
-        jobs.retain(|_, j| now.duration_since(j.created) < Self::MAX_AGE);
-        jobs.insert(id, Job { result: None, created: now });
-        id
-    }
-
-    /// Store a finished turn. If the job was swept meanwhile, the result is
-    /// dropped — nobody was coming back for it.
-    fn finish(&self, id: u64, result: Result<commands::CompanionReply, String>) {
-        if let Some(job) = self.jobs.lock().unwrap().get_mut(&id) {
-            job.result = Some(result);
-        }
-    }
-
-    /// `Err(())` — no such job (never started, already claimed, or swept).
-    /// `Ok(None)` — still running. `Ok(Some(..))` — finished; the job is removed,
-    /// so the result is delivered exactly once.
-    fn take(&self, id: u64) -> Result<Option<Result<commands::CompanionReply, String>>, ()> {
-        let mut jobs = self.jobs.lock().unwrap();
-        match jobs.get(&id) {
-            None => Err(()),
-            Some(j) if j.result.is_none() => Ok(None),
-            Some(_) => Ok(Some(jobs.remove(&id).expect("checked above").result.expect("checked above"))),
-        }
-    }
-}
-
 /// Start the portal. Fails if the journal is locked (rule 3).
 pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<PortalStatus, String> {
     let portal = app.state::<Portal>();
@@ -197,8 +120,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<PortalStatus, String> {
     let stopping = Arc::new(AtomicBool::new(false));
     let paired = Arc::new(AtomicBool::new(false));
 
-    // A small pool: a Companion reply blocks its thread for many seconds, and a
-    // phone that can't load the timeline meanwhile looks broken.
+    // A small pool, so one slow request (a PDF, a backup) never leaves the phone
+    // unable to load the timeline meanwhile.
     for _ in 0..WORKERS {
         let server = Arc::clone(&server);
         let stopping = Arc::clone(&stopping);
@@ -467,8 +390,7 @@ fn done<T: serde::Serialize>(r: Result<T, String>) -> Result<Value, DispatchErro
 /// - `export_backup`, `import_backup`, `obsidian_*`, `contribution_save`,
 ///   `wipe_all_data`, `reveal_data_dir`, `data_dir` — these read and write the
 ///   **desktop's filesystem**. A phone has no business there.
-/// - `ai_install`, `ai_pull`, `ai_start`, `pw_update` — they install software and
-///   mutate app state, and they take an `AppHandle`.
+/// - `pw_update` — it mutates app state and takes an `AppHandle`.
 /// - `portal_*` — the portal must not be able to reconfigure, re-token, or disable
 ///   itself. Turning it off is a thing you do on the machine that's serving it.
 ///
@@ -496,6 +418,8 @@ pub const EXPOSED: &[&str] = &[
     "server_update_install",
     "list_substances",
     "db_status",
+    // Always false: there is no Companion any more. Kept so a phone still running
+    // an older, cached page hides its chat instead of failing to ask.
     "companion_enabled",
     // Whether to offer the discreet-mode toggle. Read only; the switch itself,
     // `set_discreet_available`, lives in Settings on the computer.
@@ -539,7 +463,6 @@ pub const EXPOSED: &[&str] = &[
     "check_combo",
     "interaction_classes",
     "list_combos",
-    "crisis_scan",
     "emergency_resources",
     "pw_status",
     "pw_lookup",
@@ -566,18 +489,6 @@ pub const EXPOSED: &[&str] = &[
     // phone to keep so its combination checker and lookup work offline.
     "offline_reference",
     "offline_corpus",
-    "companion_chat",
-    "companion_chat_start",
-    "companion_chat_poll",
-    // Read-only: load the model ahead of the first message, and report whether this
-    // machine can run it comfortably. A laptop using this computer as its server
-    // shows the *server's* answer, since that's where the model runs.
-    "companion_warm",
-    "compute_status",
-    "ai_status",
-    "ollama_up",
-    "ollama_models",
-    "ai_start",
     // Another person on this server (people.rs), from their own device only: unlock
     // (or, the first time, create) their journal with their password, keep it
     // unlocked across restarts if they choose, and manage their own devices. None
@@ -728,7 +639,7 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
             None => ok(commands::db_status(owner_db)),
             Some(_) => ok(app.state::<People>().status(who.person, who.device)),
         },
-        "companion_enabled" => ok(app.state::<Portal>().companion_enabled()),
+        "companion_enabled" => ok(false),
         "discreet_available" => ok(app.state::<crate::prefs::Prefs>().get().discreet_available),
 
         // --- writing to the journal: the whole point of the portal ---
@@ -791,7 +702,6 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "check_combo" => ok(commands::check_combo_in(db, arg(&args, "names")?, arg(&args, "doses")?)),
         "interaction_classes" => ok(commands::interaction_classes()),
         "list_combos" => ok(commands::list_combos()),
-        "crisis_scan" => ok(commands::crisis_scan_text(arg(&args, "text")?, arg(&args, "recent")?)),
         "emergency_resources" => ok(commands::emergency_resources()),
 
         // --- reference ---
@@ -818,74 +728,6 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
             arg(&args, "limit")?,
         )),
         "knowledge_status" => ok(commands::knowledge_status(app.state())),
-
-        // --- Companion. It runs on the desktop's Ollama; the phone is a thin client. ---
-        // The blocking form stays for older phones; new ones use start/poll below so
-        // a slow model can't outlive mobile Safari's ~60s request timeout.
-        "companion_chat" => {
-            // The desktop command is now async (it runs off the UI thread); the
-            // portal is already on a worker thread, so call the shared inner
-            // function directly and keep this path blocking.
-            let kb = app.state::<Knowledge>();
-            done(commands::companion_chat_inner(
-                db,
-                kb.inner(),
-                arg(&args, "model")?,
-                arg(&args, "history")?,
-                arg(&args, "experienceId")?,
-                arg(&args, "supportStyle")?,
-            ))
-        }
-        // Same arguments, but the turn runs on a background thread and the phone
-        // gets a job id back immediately. See [`CompanionJobs`].
-        "companion_chat_start" => {
-            let model: String = arg(&args, "model")?;
-            let history: Vec<crate::ollama::ChatMsg> = arg(&args, "history")?;
-            let experience_id: Option<i64> = arg(&args, "experienceId")?;
-            let support_style: Option<String> = arg(&args, "supportStyle")?;
-            let id = app.state::<CompanionJobs>().begin();
-            let app = app.clone();
-            let theirs = theirs.clone();
-            std::thread::spawn(move || {
-                let owner_db = app.state::<Db>();
-                let db: &Db = match &theirs {
-                    Some(d) => d,
-                    None => owner_db.inner(),
-                };
-                let kb = app.state::<Knowledge>();
-                let result = commands::companion_chat_inner(
-                    db,
-                    kb.inner(),
-                    model,
-                    history,
-                    experience_id,
-                    support_style,
-                );
-                app.state::<CompanionJobs>().finish(id, result);
-            });
-            ok(json!({ "job": id }))
-        }
-        "companion_warm" => done(crate::ollama::warm(&arg::<String>(&args, "model")?)),
-        "compute_status" => ok(crate::compute::status(
-            &arg::<String>(&args, "model")?,
-            arg(&args, "measuredTps")?,
-        )),
-        "companion_chat_poll" => match app.state::<CompanionJobs>().take(arg(&args, "id")?) {
-            Err(()) => Err(DispatchError::Failed("unknown or expired job".into())),
-            Ok(None) => ok(json!({ "status": "running" })),
-            Ok(Some(Ok(reply))) => ok(json!({ "status": "done", "reply": reply })),
-            Ok(Some(Err(e))) => ok(json!({ "status": "error", "error": e })),
-        },
-        "ai_status" => ok(commands::ai_status()),
-        "ollama_up" => ok(commands::ollama_up()),
-        "ollama_models" => ok(commands::ollama_models()),
-        // Wake the desktop's local model server. Without this the phone's Companion is
-        // dead whenever Ollama happens to be asleep, and the only cure is walking to the
-        // desk — which is the exact situation the portal exists to avoid. It starts a
-        // loopback process the app already owns; it does **not** install anything
-        // (`ai_install`/`ai_pull` stay desktop-only). `commands::ai_start` is `async`
-        // purely to keep Tauri's UI thread free, so we call the same inner function.
-        "ai_start" => done(crate::ollama::ensure_serving()),
 
         // --- another person on this server: their own journal, their own devices ---
         "person_unlock" => {
@@ -1038,11 +880,7 @@ mod tests {
             "reveal_data_dir",
             // Destroys the journal.
             "wipe_all_data",
-            // Installs software or downloads gigabytes. (`ai_start` *is* exposed: it only
-            // wakes a local server the app already owns, and without it the phone's
-            // Companion stays dead until someone walks to the desk.)
-            "ai_install",
-            "ai_pull",
+            // Mutates app state from the desk only.
             "pw_update",
             // The portal may not reconfigure or disable itself — including publishing
             // itself to the tailnet, which is a decision made at the desk.
@@ -1120,7 +958,6 @@ mod tests {
         app.manage(Db::new(Some(conn), path.clone()));
         app.manage(knowledge);
         app.manage(Portal::default());
-        app.manage(CompanionJobs::default());
         // The phone asks for these preferences on every load (discreet mode);
         // without them each load panicked a worker until the portal stopped
         // answering, which cut `dev_portal` short.
@@ -1165,7 +1002,7 @@ mod tests {
         let (handle, port, _) = serving();
         handle.state::<Portal>().stop();
         let freed = (0..40).any(|_| {
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(std::time::Duration::from_millis(50));
             std::net::TcpListener::bind((BIND_ADDR, port)).is_ok()
         });
         assert!(freed, "port {port} still held after stop");
@@ -1199,7 +1036,6 @@ mod tests {
         app.manage(Db::new(Some(conn), path.clone()));
         app.manage(Knowledge(None));
         app.manage(Portal::default());
-        app.manage(CompanionJobs::default());
         app.manage(crate::prefs::Prefs::load(dir.join("server.json")));
         app.manage(crate::server_update::ServerUpdate::default());
         app.manage(crate::owner_auth::OwnerAuth::new(dir.join("phone_pin.json")));
@@ -1293,8 +1129,8 @@ mod tests {
         // Every exposed command, as each person, with a spread of plausible ids.
         for (token, other) in [(&sam, "OWNERSECRET"), (&owner, "SAMSECRET")] {
             for cmd in EXPOSED {
-                if ["person_unlock", "person_remember", "server_update_status", "server_update_install", "ai_start", "companion_warm", "companion_chat", "companion_chat_start"].contains(cmd) {
-                    continue; // hold no journal data: they change state, reach for a model or the updater
+                if ["person_unlock", "person_remember", "server_update_status", "server_update_install"].contains(cmd) {
+                    continue; // hold no journal data: they change state or reach for the updater
                 }
                 for id in 1..=3 {
                     let (_, body) = post(port, cmd, Some(token), json!({ "id": id, "since": null, "names": ["LSD"], "text": "hi", "query": "x", "name": "LSD", "experienceId": id }));
@@ -1758,96 +1594,20 @@ mod tests {
         assert_eq!(status, 503, "a locked journal must not be served: {body}");
     }
 
-    // ---- Companion jobs ----
-    //
-    // No live Ollama in CI, so a started job finishes with an *error* — which is
-    // exactly what proves the lifecycle over the real socket: started, ran on its
-    // own thread, finished, result delivered (once) through polling. The path a
-    // successful reply takes is identical; only the `Result` inside differs.
-
+    /// There is no Companion. The phone may still ask whether it's on, so an older
+    /// cached page hides its chat, and the answer is always no; nothing can turn it on.
     #[test]
-    fn a_companion_job_outlives_its_request_and_delivers_once() {
+    fn the_companion_is_always_off() {
         let (_app, port, token) = serving();
-
-        let (status, body) = post(
-            port,
-            "companion_chat_start",
-            Some(&token),
-            json!({
-                "model": "fieldnotes-test-model-that-does-not-exist",
-                "history": [{ "role": "user", "content": "hi" }],
-                "experienceId": null,
-                "supportStyle": null
-            }),
-        );
-        assert_eq!(status, 200, "start must answer immediately: {body}");
-        let v: Value = serde_json::from_str(&body).unwrap();
-        let id = v["job"].as_u64().expect("a numeric job id");
-
-        // Poll the way a phone would: short, cheap requests in a bounded loop.
-        let mut finished = None;
-        for _ in 0..150 {
-            let (status, body) = post(port, "companion_chat_poll", Some(&token), json!({ "id": id }));
-            assert_eq!(status, 200, "polling a live job must succeed: {body}");
-            let v: Value = serde_json::from_str(&body).unwrap();
-            if v["status"] == "running" {
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                continue;
-            }
-            finished = Some(v);
-            break;
-        }
-        let v = finished.expect("the job should finish well within the polling window");
-        assert_eq!(
-            v["status"], "error",
-            "with no reachable model the turn must surface its error, got: {v}"
-        );
-        assert!(
-            !v["error"].as_str().unwrap_or("").is_empty(),
-            "the error must say something: {v}"
-        );
-
-        // Delivered once: the same id is now unknown.
-        let (status, body) = post(port, "companion_chat_poll", Some(&token), json!({ "id": id }));
-        assert_eq!(status, 400, "a delivered job must be gone: {body}");
-        assert!(body.contains("unknown or expired"), "{body}");
-    }
-
-    #[test]
-    fn polling_a_job_that_never_existed_fails_gracefully() {
-        let (_app, port, token) = serving();
-        let (status, body) = post(port, "companion_chat_poll", Some(&token), json!({ "id": 424242 }));
-        assert_eq!(status, 400, "{body}");
-        assert!(body.contains("unknown or expired"), "{body}");
-    }
-
-    /// The phone may *read* whether the Companion is switched on, so it can say so
-    /// instead of offering a chat that shouldn't be there — but it must never be
-    /// able to switch it back on. That would be the phone reconfiguring the
-    /// desktop, which rule 4 exists to prevent.
-    #[test]
-    fn the_companion_is_off_until_the_desktop_turns_it_on() {
-        let portal = Portal::default();
-        assert!(!portal.companion_enabled());
-        portal.set_companion_enabled(true);
-        assert!(portal.companion_enabled());
-    }
-
-    #[test]
-    fn the_phone_can_read_the_companion_switch_but_not_flip_it() {
-        assert!(EXPOSED.contains(&"companion_enabled"));
+        let (status, body) = post(port, "companion_enabled", Some(&token), json!({}));
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body.trim(), "false");
         assert!(!EXPOSED.contains(&"set_companion_enabled"));
+        for gone in ["companion_chat", "companion_chat_start", "companion_chat_poll", "crisis_scan", "ai_start", "ai_status"] {
+            assert!(!EXPOSED.contains(&gone), "{gone}");
+        }
         assert!(EXPOSED.contains(&"discreet_available"));
         assert!(!EXPOSED.contains(&"set_discreet_available"));
-    }
-
-    /// Both halves of the job flow must be on the allowlist, and the blocking call
-    /// stays for phones running an older frontend.
-    #[test]
-    fn the_companion_job_commands_are_exposed() {
-        assert!(EXPOSED.contains(&"companion_chat_start"));
-        assert!(EXPOSED.contains(&"companion_chat_poll"));
-        assert!(EXPOSED.contains(&"companion_chat"));
     }
 
     /// Usage stats is read-only, so it belongs on the phone: allowlisted on

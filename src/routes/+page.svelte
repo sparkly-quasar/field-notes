@@ -24,24 +24,8 @@
     deleteSubstance,
     type Dose,
     type DoseDetail,
-    aiStatus,
-    aiRecommendedModels,
-    aiInstall,
-    aiStart,
-    aiPull,
-    aiPreferredModel,
-    setCompanionEnabled,
-    aiSwitchModel,
-    companionChat,
-    companionWarm,
-    computeStatus,
-    type ComputeStatus,
-    crisisScan,
     emergencyResources,
-    type CrisisResult,
     type CrisisResource,
-    parseExperience,
-    importExperience,
     pwLookup,
     knowledgeSearch,
     knowledgeEntry,
@@ -82,7 +66,6 @@
     revealDataDir,
     wipeAllData,
     type DbStatus,
-    type ParsedExperience,
     type PwInfo,
     type PwRoa,
     type ExperienceSummary,
@@ -93,8 +76,6 @@
     checkCombo,
     listCombos,
     type Combo,
-    type ChatMsg,
-    type AiStatus,
     portalPair,
     portalDevices,
     portalRevoke,
@@ -199,7 +180,7 @@
   import ClassPicker, { classLabel } from "$lib/ClassPicker.svelte";
   import MyTimings, { referenceHasTimings } from "$lib/MyTimings.svelte";
 
-  type Tab = "journal" | "plans" | "companion" | "substances" | "bysub" | "stats" | "data";
+  type Tab = "journal" | "plans" | "substances" | "bysub" | "stats" | "data";
 
   const HIDE_DISCLAIMER_KEY = "fieldnotes.hideDisclaimer";
 
@@ -251,10 +232,6 @@
 
   // Obsidian vault sync
   const VAULT_KEY = "fieldnotes.vaultFolder";
-  const COMPANION_OFF_KEY = "fieldnotes.companionOff";
-  // Set once the first-run Companion opt-in has been answered, so the question is
-  // asked exactly once (on the disclaimer splash of a fresh install).
-  const COMPANION_CHOICE_KEY = "fieldnotes.companionChoiceMade";
   let vaultFolder = $state("");
   let obsBusy = $state(false);
   let obsErr = $state<string | null>(null);
@@ -422,15 +399,6 @@
       : null,
   );
 
-  // import-from-text state
-  let showImport = $state(false);
-  let importText = $state("");
-  let importBusy = $state(false);
-  let importErr = $state<string | null>(null);
-  let importParsed = $state<ParsedExperience | null>(null);
-  let importTitle = $state("");
-  let importStart = $state("");
-
   // edit state
   let editExp = $state(false);
   let eTitle = $state("");
@@ -538,37 +506,6 @@
   let nsDose = $state("");
   let nsNotes = $state("");
 
-  // local AI (Ollama) — shared setup used by Companion & Import
-  let ai = $state<AiStatus | null>(null);
-  let aiModel = $state("");
-  let aiRecommended = $state<[string, string][]>([]);
-  let aiPullTag = $state("");
-  let aiPreferred = $state("");
-  /**
-   * Companion turned off by choice — for machines where a local model is more
-   * frustration than help. Nothing safety-critical depends on it: the interaction
-   * checker, crisis scan and dose reference are all deterministic and keep working.
-   * The switch lives in Settings, not in the Companion tab it hides.
-   */
-  // Off unless chosen (2026-10-02): a fresh install has nothing stored and starts
-  // with the Companion off. Every install that has run before has "0" or "1"
-  // saved (the effect below writes it on each launch), so nobody who already has
-  // the Companion loses it. Read here, not in onMount, so the save effect can
-  // never write the new default over a stored choice.
-  let companionOff = $state((() => {
-    try { return localStorage.getItem(COMPANION_OFF_KEY) !== "0"; } catch { return true; }
-  })());
-  /** Whether the first-run Companion opt-in has been answered. Defaults true so a
-   * returning user is never re-asked; onMount sets it false for a fresh install. */
-  let companionChoiceMade = $state(true);
-  /** Dismissed for this session only — no localStorage, so it returns next launch. */
-  let upgradeDismissed = $state(false);
-  let aiLog = $state<string[]>([]);
-  let aiBusy = $state(false);
-  let aiErr = $state<string | null>(null);
-  let showModels = $state(false); // "manage models" panel toggle
-  const aiReady = $derived(!!ai && ai.running && ai.models.length > 0);
-
   // app self-update
   let update = $state<Update | null>(null);
   let updateBusy = $state(false);
@@ -595,29 +532,6 @@
   let updateTimer: ReturnType<typeof setInterval> | null = null;
   const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-  // companion
-  let cMessages = $state<ChatMsg[]>([]);
-  let cInput = $state("");
-  let cSending = $state(false);
-  let cShareSession = $state(true);
-  // null = the current (newest) session; a number = a specific past session.
-  let cSessionChoice = $state<number | null>(null);
-  let cActions = $state<string[]>([]); // journal actions the companion took this reply
-
-  // support style (session intake) — honored by the companion
-  const SUPPORT_STYLES = [
-    "Mostly just listen",
-    "Help me stay grounded",
-    "Talk me through the hard parts",
-    "Stay quiet unless I reach out",
-    "Practical reminders (water, rest, breathing)",
-  ];
-  let supportStyle = $state("");
-
-  // deterministic crisis layer (independent of the model)
-  let crisis = $state<CrisisResult | null>(null);
-  // Set when the person accepts an `offer`-mode banner's invitation to see options.
-  let crisisResourcesShown = $state(false);
   let showHelp = $state(false); // emergency-resources / panic screen
   let helpResources = $state<CrisisResource[]>([]);
   // Split the panic list: the people you can reach in person (no phone number)
@@ -659,7 +573,7 @@
   // The journal list: a date column, and a heading at each new month.
   const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const monthOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const TAB_TITLE: Record<string, string> = { journal: "Journal", plans: "Plan", stats: "Stats", bysub: "Stats", substances: "Check", companion: "Talk", data: "Settings" };
+  const TAB_TITLE: Record<string, string> = { journal: "Journal", plans: "Plan", stats: "Stats", bysub: "Stats", substances: "Check", data: "Settings" };
   const fmtTime = (iso: string) => clockTime(iso);
 
   /** T-zero for the open experience: the *first dose*, not the session start.
@@ -710,12 +624,8 @@
     listCombos().then((c) => (combos = c)).catch(() => {});
     discreetAvailable().then((v) => (discreet.available = v)).catch(() => {});
     dontShowDisclaimer = localStorage.getItem(HIDE_DISCLAIMER_KEY) === "1";
-    companionChoiceMade = localStorage.getItem(COMPANION_CHOICE_KEY) === "1";
     vaultFolder = localStorage.getItem(VAULT_KEY) ?? "";
     loadDbStatus().finally(splashBoot);
-    const un = listen<string>("ai-progress", (e) => {
-      aiLog = [...aiLog.slice(-200), e.payload];
-    });
     // The backend fires this the first time a phone uses the token, so the answer to
     // "did the scan work?" arrives on its own rather than being hunted for.
     const unPaired = listen<number>("portal-paired", async (e) => {
@@ -736,7 +646,6 @@
       }
     });
     return () => {
-      un.then((f) => f());
       unPaired.then((f) => f());
       unRemote.then((f) => f());
       if (lsTimer) clearInterval(lsTimer);
@@ -864,13 +773,6 @@
       localStorage.setItem(HIDE_DISCLAIMER_KEY, "1");
     } else {
       localStorage.removeItem(HIDE_DISCLAIMER_KEY);
-    }
-    // Record that the first-run Companion opt-in has now been answered. The
-    // `companionOff` value it set is already persisted by its own effect; this
-    // just stops the question from being asked again.
-    if (!companionChoiceMade) {
-      companionChoiceMade = true;
-      localStorage.setItem(COMPANION_CHOICE_KEY, "1");
     }
     acknowledged = true;
     await loadRemote();
@@ -1086,16 +988,16 @@
       // Clear locally-stored preferences too.
       localStorage.removeItem(HIDE_DISCLAIMER_KEY);
       localStorage.removeItem(VAULT_KEY);
+      // Left by versions that had the Companion.
       localStorage.removeItem("fn.model");
-      localStorage.removeItem(COMPANION_OFF_KEY);
+      localStorage.removeItem("fieldnotes.companionOff");
+      localStorage.removeItem("fieldnotes.companionChoiceMade");
       // Reset in-memory state to a fresh journal.
       selected = null;
       experiences = [];
       journalSearch = "";
       substances = [];
       usage = [];
-      cMessages = [];
-      supportStyle = "";
       vaultFolder = "";
       dontShowDisclaimer = false;
       db = await dbStatus();
@@ -1186,46 +1088,6 @@
     showNewNote = false;
     await loadJournal();
     await openExperience(e.id);
-  }
-
-  // ---- import a past experience from pasted text ----
-  async function openImport() {
-    showImport = !showImport;
-    showPaste = false;
-    if (showImport) {
-      importParsed = null;
-      importErr = null;
-      await loadAi();
-    }
-  }
-
-  async function runParse() {
-    if (!importText.trim() || !aiModel || importBusy) return;
-    importBusy = true;
-    importErr = null;
-    importParsed = null;
-    try {
-      const p = await parseExperience(aiModel, importText);
-      importParsed = p;
-      importTitle = p.title || "Imported experience";
-      importStart = p.started_at ? isoToLocalInput(p.started_at) : nowLocalInput();
-    } catch (e) {
-      importErr = typeof e === "string" ? e : String(e);
-    } finally {
-      importBusy = false;
-    }
-  }
-
-  async function confirmImport() {
-    if (!importParsed) return;
-    const startIso = localInputToIso(importStart);
-    // The backend rebases a T+ report's times onto this start (normalize_import).
-    const exp = await importExperience({ ...importParsed, title: importTitle }, startIso);
-    importParsed = null;
-    importText = "";
-    showImport = false;
-    await loadJournal();
-    await openExperience(exp.id);
   }
 
   // ---- quick log ----
@@ -1587,83 +1449,6 @@
     nsAddedNote = nsAskTimings ? "" : `Added ${name}. The dose reference already has its timings.`;
   }
 
-  async function loadAi() {
-    ai = await aiStatus();
-    if (!aiRecommended.length) aiRecommended = await aiRecommendedModels();
-    if (!aiPreferred) aiPreferred = await aiPreferredModel();
-    if (!aiPullTag && aiRecommended.length) aiPullTag = aiRecommended[0][0];
-    if (ai.running && ai.models.length) {
-      const saved = localStorage.getItem("fn.model");
-      if (!aiModel || !ai.models.includes(aiModel)) {
-        aiModel = saved && ai.models.includes(saved) ? saved : ai.models[0];
-      }
-      // Pre-load the model now, while they're still reading the intro, so the
-      // first message lands at warm speed instead of a cold multi-second load.
-      // Once per model per session; best-effort, so a failure changes nothing.
-      if (!companionOff && aiModel && aiModel !== warmedModel) {
-        warmedModel = aiModel;
-        companionWarm(aiModel).catch(() => {});
-      }
-      checkCompute();
-    }
-    if (!experiences.length) await loadJournal();
-  }
-  // The model warm-up already fired for, so we don't re-request it each tab visit.
-  let warmedModel = "";
-
-  // ---- compute watcher ----
-  // Advisory read of whether this machine can run the chosen model comfortably.
-  // Re-checked when the Companion opens, after the model loads, and after each
-  // reply, since free memory (and whether the model spilled to CPU) shifts.
-  let compute = $state<ComputeStatus | null>(null);
-  // Generation speed of the last reply (tokens/sec), fed back into the watcher so
-  // it can flag a machine that fits the model in memory but runs it too slowly.
-  let lastTps = $state<number | null>(null);
-  async function checkCompute() {
-    if (companionOff || !aiModel || !ai?.running) {
-      compute = null;
-      return;
-    }
-    try {
-      compute = await computeStatus(aiModel, lastTps);
-    } catch {
-      compute = null; // Never let a failed check get in the person's way.
-    }
-  }
-  // A speed reading belongs to the model that produced it; forget it the moment
-  // the active model changes (select, download, or upgrade), so a fast old model
-  // can't vouch for a slow new one.
-  let tpsModel: string | null = null;
-  $effect(() => {
-    if (aiModel !== tpsModel) {
-      tpsModel = aiModel;
-      lastTps = null;
-    }
-  });
-
-  // Preflight the model someone is *about* to download against this machine, so a
-  // too-big pick is caught before the multi-GB download rather than after. Estimate
-  // only (it isn't installed yet), which is exactly what a preflight needs.
-  let pullCompute = $state<ComputeStatus | null>(null);
-  $effect(() => {
-    const tag = aiPullTag?.trim();
-    if (!tag) {
-      pullCompute = null;
-      return;
-    }
-    let cancelled = false;
-    computeStatus(tag, null)
-      .then((s) => {
-        if (!cancelled) pullCompute = s;
-      })
-      .catch(() => {
-        if (!cancelled) pullCompute = null;
-      });
-    return () => {
-      cancelled = true;
-    };
-  });
-
   // ---- feedback (open a prefilled GitHub issue) ----
   // The repo is public, so "report a bug / request a feature" is a link to a
   // prefilled new-issue page — no server, no telemetry, nothing leaves the
@@ -1709,150 +1494,11 @@
     fbSummary = "";
     fbDetail = "";
   }
-  $effect(() => {
-    if (aiModel) localStorage.setItem("fn.model", aiModel);
-  });
-  $effect(() => {
-    localStorage.setItem(COMPANION_OFF_KEY, companionOff ? "1" : "0");
-    // Push it to the backend so the phone portal sees it too — the phone has its
-    // own browser storage and cannot read this preference.
-    setCompanionEnabled(!companionOff).catch(() => {});
-    // Don't strand someone on a tab that just disappeared from the nav.
-    if (companionOff && tab === "companion") tab = "journal";
-  });
-
-  async function doInstall() {
-    aiBusy = true;
-    aiErr = null;
-    aiLog = [];
-    try {
-      await aiInstall();
-      await loadAi();
-    } catch (e) {
-      aiErr = typeof e === "string" ? e : String(e);
-    } finally {
-      aiBusy = false;
-    }
-  }
-  async function doStart() {
-    aiBusy = true;
-    aiErr = null;
-    try {
-      await aiStart();
-      await loadAi();
-    } catch (e) {
-      aiErr = typeof e === "string" ? e : String(e);
-    } finally {
-      aiBusy = false;
-    }
-  }
-  /**
-   * Show the upgrade offer only when it is actionable: Ollama is up, we know the
-   * recommended tag, the person is on something else, and they don't already have
-   * the new model sitting there (in which case switching is just picking it).
-   */
-  const upgradeAvailable = $derived(
-    !upgradeDismissed &&
-      !!ai?.running &&
-      !!aiPreferred &&
-      !!aiModel &&
-      aiModel !== aiPreferred &&
-      !(ai?.models ?? []).includes(aiPreferred),
-  );
-
-  async function doSwitchModel() {
-    const old = aiModel;
-    aiBusy = true;
-    aiErr = null;
-    aiLog = [];
-    try {
-      aiModel = await aiSwitchModel(old);
-      upgradeDismissed = true;
-      await loadAi();
-    } catch (e) {
-      aiErr = typeof e === "string" ? e : String(e);
-    } finally {
-      aiBusy = false;
-    }
-  }
-
-  async function doPull() {
-    if (!aiPullTag) return;
-    aiBusy = true;
-    aiErr = null;
-    aiLog = [];
-    try {
-      await aiPull(aiPullTag);
-      aiModel = aiPullTag;
-      await loadAi();
-    } catch (e) {
-      aiErr = typeof e === "string" ? e : String(e);
-    } finally {
-      aiBusy = false;
-    }
-  }
-
-  // Sessions the companion could be pointed at, newest first. Plain notes are
-  // never offered: session context is about doses, and notes are private writing.
-  const shareableSessions = $derived(
-    experiences
-      .filter((e) => e.kind === "session")
-      .slice()
-      .sort((a, b) => b.started_at.localeCompare(a.started_at)),
-  );
-  // Which session the companion is aware of. `null` choice means "the current
-  // one" — the newest session — so a fresh session is picked up automatically
-  // without re-selecting. A specific id lets someone attach a past session, e.g.
-  // to talk it through for integration. A dangling id (session deleted) falls
-  // back to nothing attached rather than the wrong one.
-  const attachedExp = $derived(
-    !cShareSession
-      ? null
-      : cSessionChoice != null
-        ? (shareableSessions.find((e) => e.id === cSessionChoice) ?? null)
-        : (shareableSessions[0] ?? null),
-  );
-  const companionExpId = $derived(
-    liveSession && selected ? selected.id : attachedExp ? attachedExp.id : null,
-  );
-
   async function refreshSelected() {
     if (selected) selected = await getExperience(selected.id);
   }
 
-  async function sendCompanion() {
-    if (!cInput.trim() || !aiModel || cSending) return;
-    const text = cInput.trim();
-    const history: ChatMsg[] = [...cMessages, { role: "user", content: text }];
-    cMessages = history;
-    cInput = "";
-    cSending = true;
-    cActions = [];
-    // The deterministic crisis layer runs independently of the model's reply.
-    // `history` already ends with `text`, and the backend appends it — so pass the
-    // messages *before* it, or one message would count as a repeat of itself.
-    crisisScan(text, companionExpId, history.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content))
-      .then((r) => { if (r.level !== "none") { crisis = r; crisisResourcesShown = false; } })
-      .catch(() => {});
-    try {
-      const res = await companionChat(aiModel, history, companionExpId, supportStyle || null);
-      cMessages = [...cMessages, { role: "assistant", content: res.reply || "…" }];
-      cActions = res.actions;
-      if (res.tokens_per_sec != null) lastTps = res.tokens_per_sec;
-      if (res.journal_changed) {
-        await loadJournal();
-        await refreshSelected();
-      }
-    } catch (e) {
-      cMessages = [...cMessages, { role: "assistant", content: `⚠️ ${typeof e === "string" ? e : String(e)}` }];
-    } finally {
-      cSending = false;
-      // The model is resident now (or just changed footprint) — re-read the machine.
-      checkCompute();
-    }
-  }
-
-  // ---- crisis / emergency resources ----
+  // ---- emergency resources ----
   async function openHelp() {
     helpResources = await emergencyResources();
     showHelp = true;
@@ -1965,7 +1611,6 @@
     if (t === "bysub" || t === "stats") await loadUsage();
     if (t === "substances") { await loadSubstances(); await loadKbStatus(); await loadContrib(); }
     if (t === "journal") await loadJournal();
-    if (t === "companion") await loadAi();
     if (t === "data") { secReset(); db = await dbStatus(); dataDirPath = await dataDir(); await loadPortal(); loadTags(); }
   }
 
@@ -2633,34 +2278,6 @@
   const sevLabel = (s: string) => (s === "danger" ? "Known dangerous" : s === "caution" ? "Use care" : "Note");
 </script>
 
-<!-- Shared with the live-session screen, which covers the whole window: the
-     crisis banner and interaction warnings must show there too, or a dangerous
-     combination logged mid-session flags nothing anyone can see. -->
-{#snippet crisisBanner()}
-  {#if crisis && crisis.level !== "none"}
-    <div class="crisis-banner {crisis.level}">
-      <div class="crisis-head">
-        <strong>{crisis.headline}</strong>
-        <button class="icon-btn" title="Dismiss" onclick={() => (crisis = null)}>✕</button>
-      </div>
-      {#if crisis.presentation === "offer" && !crisisResourcesShown}
-        <!-- A hard moment is not an emergency. Offer, and let it be declined. -->
-        <div class="crisis-offer">
-          <button class="primary" onclick={() => (crisisResourcesShown = true)}>Show me some options</button>
-          <button class="ghost" onclick={() => (crisis = null)}>No thanks</button>
-        </div>
-      {:else}
-        <ul class="crisis-res">
-          {#each crisis.resources as r}
-            <li><strong>{r.label}</strong>{#if r.contact} — <span class="contact">{r.contact}</span>{/if}<br /><span class="muted small">{r.detail}</span></li>
-          {/each}
-        </ul>
-        <p class="muted small">This is an automatic safety prompt, not a diagnosis. You know your situation best — reaching out for help is always okay.</p>
-      {/if}
-    </div>
-  {/if}
-{/snippet}
-
 {#snippet updateLiveNote()}
   <!-- What an update restart does to a live trip report, said before it happens.
        Phones are only mentioned when this computer is the one they use. -->
@@ -2742,22 +2359,6 @@
           <li>Your data stays on this computer. Keep it secure.</li>
         </ul>
       </div>
-      {#if !companionChoiceMade}
-        <label class="companion-optin">
-          <input
-            type="checkbox"
-            checked={!companionOff}
-            onchange={(e) => (companionOff = !(e.currentTarget as HTMLInputElement).checked)}
-          />
-          <span>
-            <strong>Turn on the Companion</strong> (optional): an AI you can chat with before,
-            during, or after an experience. It runs entirely on this device, offline, and needs a
-            separate free download of a few gigabytes (Ollama and a model). The interaction checker,
-            crisis scan, and dose reference don't use it and work either way. You can turn it on
-            anytime in Settings.
-          </span>
-        </label>
-      {/if}
       <label class="dont-show">
         <input type="checkbox" bind:checked={dontShowDisclaimer} />
         Don't show this again on startup
@@ -2766,49 +2367,6 @@
     </div>
   </div>
 {:else}
-  {#snippet aiSetup()}
-    {#if remote.connected}
-      {#if !remote.online}
-        <p class="muted small">The Companion runs on {serverName}, which can't be reached right now.</p>
-      {:else if !ai}
-        <p class="muted small">Checking {serverName}…</p>
-      {:else if !ai.installed}
-        <p class="muted small">The Companion runs on {serverName}. Set it up there — open Field Notes on {serverName} and go to the Companion tab.</p>
-      {:else if !ai.running}
-        <button class="primary small-btn" disabled={aiBusy} onclick={doStart}>{aiBusy ? "Starting…" : `Start Ollama on ${serverName}`}</button>
-      {:else}
-        <p class="muted small">{serverName} has no model yet — download one in Field Notes on {serverName}.</p>
-      {/if}
-    {:else if !ai}
-      <p class="muted small">Checking for local AI…</p>
-    {:else if !ai.installed}
-      <button class="primary small-btn" disabled={aiBusy} onclick={doInstall}>{aiBusy ? "Installing Ollama…" : "Install Ollama"}</button>
-      <p class="muted small">A one-time install of Ollama, the local model runner. On a Mac it uses Homebrew if you have it, otherwise it downloads Ollama's own signed app into Applications. Linux uses the official installer; Windows uses WinGet.</p>
-    {:else if !ai.running}
-      <button class="primary small-btn" disabled={aiBusy} onclick={doStart}>{aiBusy ? "Starting…" : "Start Ollama"}</button>
-      <p class="muted small">Ollama is installed but not running.</p>
-    {:else if ai.models.length === 0}
-      <p class="muted small">Almost there — download a model to power this.</p>
-      <select bind:value={aiPullTag} class="model-sel">
-        {#each aiRecommended as [tag, label]}<option value={tag}>{label}</option>{/each}
-      </select>
-      {@render pullPreflight()}
-      <button class="primary small-btn" disabled={aiBusy} onclick={doPull}>{aiBusy ? "Downloading…" : "Download model"}</button>
-    {/if}
-    {#if aiErr}<p class="notice bad-notice">{aiErr}</p>{/if}
-    {#if aiLog.length}<pre class="ai-log">{aiLog.slice(-14).join("\n")}</pre>{/if}
-  {/snippet}
-
-  <!-- Advisory shown before a download: will the picked model fit this machine? -->
-  {#snippet pullPreflight()}
-    {#if pullCompute && (pullCompute.verdict === "insufficient" || pullCompute.verdict === "tight")}
-      <div class="compute-notice {pullCompute.verdict}">
-        <span class="compute-icon" aria-hidden="true">{pullCompute.verdict === "insufficient" ? "⚠️" : "⚡"}</span>
-        <span>{pullCompute.message}</span>
-      </div>
-    {/if}
-  {/snippet}
-
   <main>
     {#if update && !updateDismissed}
       <div class="update-banner">
@@ -2833,8 +2391,6 @@
       </div>
     {/if}
 
-    {@render crisisBanner()}
-
     <header>
       <h1>Field Notes</h1>
       {#if remote.connected}
@@ -2848,7 +2404,7 @@
           {remote.online ? `Journal on ${serverName}` : `${serverName} unreachable`}{remote.pending ? ` · ${remote.pending} waiting` : ""}{remote.failed.length ? ` · ${remote.failed.length} not saved` : ""}
         </button>
       {/if}
-      <!-- The same places as the phone: Journal, Stats, Check, Plan (on the phone, inside Check), Talk. Settings and
+      <!-- The same places as the phone: Journal, Stats, Check, Plan (on the phone, inside Check). Settings and
            Get help sit apart at the bottom; "Report a bug" lives in Settings. -->
       <nav aria-label="Sections">
         <div class="nav-main">
@@ -2856,9 +2412,6 @@
           <button class:active={tab === "stats" || tab === "bysub"} aria-current={tab === "stats" ? "page" : undefined} onclick={() => goTab("stats")}><Icon name="stats" />Stats</button>
           <button class:active={tab === "substances"} aria-current={tab === "substances" ? "page" : undefined} onclick={() => goTab("substances")}><Icon name="check" />Check</button>
           <button class:active={tab === "plans"} aria-current={tab === "plans" ? "page" : undefined} onclick={() => goTab("plans")}><Icon name="plan" />Plan</button>
-          {#if !companionOff}
-            <button class:active={tab === "companion"} aria-current={tab === "companion" ? "page" : undefined} onclick={() => goTab("companion")}><Icon name="talk" />Talk</button>
-          {/if}
         </div>
         <div class="nav-foot">
           <button class:active={tab === "data"} aria-current={tab === "data" ? "page" : undefined} onclick={() => goTab("data")}><Icon name="settings" />Settings</button>
@@ -2877,10 +2430,7 @@
         </div>
         {#if tab === "journal" && !selected}
           <div class="tools">
-            <button class="tb" onclick={() => { showPaste = !showPaste; showImport = false; }}><Icon name="paste" size={15} />Paste a log</button>
-            {#if !remote.connected}
-              <button class="tb" onclick={openImport}><Icon name="import" size={15} />Import</button>
-            {/if}
+            <button class="tb" onclick={() => (showPaste = !showPaste)}><Icon name="paste" size={15} />Paste a log</button>
             <button class="tb" onclick={openNewNote}><Icon name="note" size={15} />Note</button>
             <button class="tb" onclick={openNewExp}><Icon name="session" size={15} />Experience</button>
             <!-- Leads, because it's the thing most often being recorded. -->
@@ -3289,80 +2839,6 @@
               <TripImport oncancel={() => (showPaste = false)} onsaved={pastedLog} />
             </div>
           {/if}
-          {#if showImport}
-            <div class="import-panel">
-              {#if !aiReady}
-                <p class="muted small">Import uses a local model to read your text — nothing leaves this computer. Let's get it set up:</p>
-                {@render aiSetup()}
-                <button class="ghost small-btn" onclick={() => (showImport = false)}>Cancel</button>
-              {:else if !importParsed}
-                <p class="muted small">
-                  Paste a past experience in your own words — a quick note or a full trip report, whatever you have.
-                  The local model reads it and pulls out the substances, doses, and timeline for you to review and
-                  edit before anything is saved. Nothing has to be formatted a particular way.
-                </p>
-                <p class="muted small import-tip">
-                  It works best when each dose names the <strong>substance</strong>, <strong>how much</strong>, and
-                  roughly <strong>when</strong> — e.g. “around 9pm, 100&nbsp;µg LSD” or “T+2:00 took 15&nbsp;mg 2C-B”.
-                  You can add anything it misses by hand after importing.
-                </p>
-                <select bind:value={aiModel} class="model-sel">
-                  {#each ai?.models ?? [] as m}<option value={m}>{m}</option>{/each}
-                </select>
-                <textarea class="import-text" rows="7" placeholder="e.g.
-Saturday night at a friend's place, relaxed and in a good headspace.
-Around 9pm I took 100 µg of LSD (one tab). About two hours in, 15 mg of 2C-B.
-Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no nausea." bind:value={importText}></textarea>
-                {#if importErr}<p class="notice bad-notice">{importErr}</p>{/if}
-                <div class="row-actions">
-                  <button class="primary small-btn" disabled={importBusy || !importText.trim()} onclick={runParse}>
-                    {importBusy ? "Reading…" : "Read & preview"}
-                  </button>
-                  <button class="ghost small-btn" onclick={() => (showImport = false)}>Cancel</button>
-                </div>
-                {#if importBusy}<p class="muted small">Reading your account — this can take up to a minute on larger models.</p>{/if}
-              {:else}
-                <p class="muted small">Review what was found, then import. You can edit or delete anything afterward.</p>
-                <div class="new-exp">
-                  <input placeholder="Title" bind:value={importTitle} />
-                  <DateTimeField bind:value={importStart} title="Start time" />
-                </div>
-                {#if importParsed.intention || importParsed.setting || importParsed.notes}
-                  <dl class="import-summary">
-                    {#if importParsed.intention}<div><dt>Intention</dt><dd>{importParsed.intention}</dd></div>{/if}
-                    {#if importParsed.setting}<div><dt>Setting</dt><dd>{importParsed.setting}</dd></div>{/if}
-                    {#if importParsed.notes}<div><dt>Notes</dt><dd>{importParsed.notes}</dd></div>{/if}
-                  </dl>
-                {/if}
-                {#if importParsed.doses.length}
-                  <h3>Doses found</h3>
-                  <ul class="doses">
-                    {#each importParsed.doses as d}
-                      <li><span class="dname">{d.substance}</span><span class="damt">{d.amount ?? "?"} {d.unit}{d.route ? " · " + d.route : ""}</span></li>
-                    {/each}
-                  </ul>
-                {:else}
-                  <div class="notice">
-                    <p><strong>No doses were picked out.</strong> If your account did mention them, the model may have
-                    missed them — going <em>Back</em> and naming each substance with an amount (e.g. “100&nbsp;µg LSD”,
-                    “15&nbsp;mg 2C-B”) usually does the trick.</p>
-                    <p class="muted small">You can also import as-is and add doses by hand from the entry afterward.</p>
-                  </div>
-                {/if}
-                {#if importParsed.timeline.length}
-                  <h3>Timeline</h3>
-                  <ul class="timeline">
-                    {#each importParsed.timeline as t}<li><span class="tl-note">{t.note}{t.intensity != null ? ` (${t.intensity}/10)` : ""}</span></li>{/each}
-                  </ul>
-                {/if}
-                <div class="row-actions">
-                  <button class="primary small-btn" onclick={confirmImport}>Import</button>
-                  <button class="ghost small-btn" onclick={() => (importParsed = null)}>Back to edit</button>
-                </div>
-              {/if}
-            </div>
-          {/if}
-
           {#if experiences.length}
             <div class="journal-search">
               <input
@@ -3453,171 +2929,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
           {/if}
         </section>
       {/if}
-    {/if}
-
-    <!-- ============ COMPANION ============ -->
-    {#if tab === "companion"}
-      <section class="card companion">
-        <div class="exp-head">
-          <h2>Companion</h2>
-          {#if aiReady}
-            <span class="row-actions">
-              <select bind:value={aiModel} class="model-sel" title="Model the Companion talks to">
-                {#each ai?.models ?? [] as m}<option value={m}>{m}</option>{/each}
-              </select>
-              <button class="ghost small-btn" onclick={() => (showModels = !showModels)}>
-                {showModels ? "Close" : "Models…"}
-              </button>
-            </span>
-          {/if}
-        </div>
-
-        {#if !aiReady}
-          <p class="muted small">
-            A calm harm-reduction companion that runs a model entirely on <em>this</em> computer —
-            nothing you say leaves the device. Let's get it set up:
-          </p>
-          {@render aiSetup()}
-        {:else}
-          <p class="muted small disclaimer">
-            A calm harm-reduction companion, running locally. Not medical advice. In an emergency,
-            contact emergency services or poison control.
-          </p>
-
-          {#if compute && compute.verdict !== "ample"}
-            <div class="compute-notice {compute.verdict}">
-              <span class="compute-icon" aria-hidden="true">
-                {compute.verdict === "insufficient" ? "⚠️" : compute.verdict === "tight" ? "⚡" : "ℹ️"}
-              </span>
-              <span>{compute.message}</span>
-            </div>
-          {/if}
-
-          {#if upgradeAvailable && !remote.connected}
-            <div class="upgrade-notice">
-              <p>
-                <strong>A better model is available.</strong> <code>{aiModel}</code> often declines to
-                discuss substances, including in an emergency. <code>{aiPreferred}</code> handles those
-                moments properly.
-              </p>
-              <div class="upgrade-actions">
-                <button class="primary small-btn" disabled={aiBusy} onclick={doSwitchModel}>
-                  {aiBusy ? "Switching…" : `Switch to ${aiPreferred}`}
-                </button>
-                <button class="ghost small-btn" disabled={aiBusy} onclick={() => (upgradeDismissed = true)}>
-                  Not now
-                </button>
-              </div>
-              <p class="muted small">
-                Downloads {aiPreferred} (~5 GB) first, then removes {aiModel} to free the space.
-                Your journal isn't touched.
-              </p>
-              {#if aiErr}<p class="notice bad-notice">{aiErr}</p>{/if}
-              {#if aiLog.length}<pre class="ai-log">{aiLog.slice(-14).join("\n")}</pre>{/if}
-            </div>
-          {/if}
-
-          {#if showModels}
-            <div class="models-panel">
-              <p class="muted small">
-                Installed: {(ai?.models ?? []).join(", ") || "none"}. The active model above is used by both
-                the Companion and text-import. Download another to switch between them — everything runs locally.
-              </p>
-              {#if remote.connected}
-                <p class="muted small">
-                  The Companion runs on {serverName}, using its models — to add one, open Field Notes on
-                  {serverName}.
-                </p>
-              {:else}
-              <div class="pull-row">
-                <input placeholder="Model tag to download, e.g. qwen3:8b" bind:value={aiPullTag} list="rec-models" />
-                <datalist id="rec-models">
-                  {#each aiRecommended as [tag, label]}<option value={tag}>{label}</option>{/each}
-                </datalist>
-                <button class="primary small-btn" disabled={aiBusy || !aiPullTag.trim()} onclick={doPull}>
-                  {aiBusy ? "Downloading…" : "Download"}
-                </button>
-              </div>
-              <div class="style-chips">
-                {#each aiRecommended as [tag, label]}
-                  <button type="button" class="chip" class:on={aiPullTag === tag} onclick={() => (aiPullTag = tag)}>{label}</button>
-                {/each}
-              </div>
-              {@render pullPreflight()}
-              <p class="muted small">
-                These models run on this computer, so your hardware sets the ceiling. On an older or
-                lower-memory machine the Companion will be slower and less capable. You can turn it
-                off in Settings.
-              </p>
-              {/if}
-              {#if aiErr}<p class="notice bad-notice">{aiErr}</p>{/if}
-              {#if aiLog.length}<pre class="ai-log">{aiLog.slice(-14).join("\n")}</pre>{/if}
-            </div>
-          {/if}
-
-          <label class="share">
-            <input type="checkbox" bind:checked={cShareSession} />
-            Share an experience with the companion
-          </label>
-          {#if cShareSession}
-            <div class="share-pick">
-              <select bind:value={cSessionChoice} class="model-sel" aria-label="Which experience to share">
-                <option value={null}>Current experience (most recent)</option>
-                {#each shareableSessions as s}
-                  <option value={s.id}>{s.title || "Untitled"} · {fmtDate(s.started_at)}</option>
-                {/each}
-              </select>
-              <span class="muted small">
-                {#if attachedExp}Sharing “{attachedExp.title || "Untitled"}”{:else}No experiences yet — nothing to share.{/if}
-              </span>
-            </div>
-          {/if}
-
-          <div class="support-style">
-            <span class="muted small">What kind of support do you want?</span>
-            <div class="style-chips">
-              {#each SUPPORT_STYLES as sstyle}
-                <button
-                  type="button"
-                  class="chip"
-                  class:on={supportStyle === sstyle}
-                  onclick={() => (supportStyle = supportStyle === sstyle ? "" : sstyle)}
-                >{sstyle}</button>
-              {/each}
-            </div>
-          </div>
-
-          <div class="chat">
-            {#if !cMessages.length}
-              <p class="muted small chat-empty">Start chatting about an experience you're planning, having currently, or want to discuss for integration. If you share an experience with me, I can see what doses you've taken and, at your request, I can log doses or take notes for you while we chat.</p>
-            {/if}
-            {#each cMessages as m}
-              <div class="bubble {m.role}">{m.content}</div>
-            {/each}
-            {#if cSending}
-              <div class="bubble assistant muted">…</div>
-              {#if !cMessages.some((m) => m.role === "assistant")}
-                <p class="muted small warm-hint">The model is loading into memory — the first reply can take a little longer. It's quicker after that.</p>
-              {/if}
-            {/if}
-          </div>
-
-          {#if cActions.length}
-            <div class="actions-note">
-              {#each cActions as a}<span class="action-chip">✓ {a}</span>{/each}
-            </div>
-          {/if}
-
-          <div class="chat-input">
-            <input
-              placeholder="Type a message…"
-              bind:value={cInput}
-              onkeydown={(e) => e.key === "Enter" && sendCompanion()}
-            />
-            <button class="primary small-btn" disabled={cSending} onclick={sendCompanion}>Send</button>
-          </div>
-        {/if}
-      </section>
     {/if}
 
     <!-- ============ SUBSTANCES ============ -->
@@ -3915,24 +3226,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
             {:else if manualCheck === "failed"}Couldn't check right now: {manualCheckErr}. You may be offline.
             {:else if appVersion}You have v{appVersion}.
             {/if}
-          </p>
-        </section>
-
-        <section class="card">
-          <h2>Companion <span class="off-badge" class:on={!companionOff}>{companionOff ? "off" : "on"}</span></h2>
-          <label class="share">
-            <input
-              type="checkbox"
-              checked={!companionOff}
-              onchange={(e) => (companionOff = !(e.currentTarget as HTMLInputElement).checked)}
-            />
-            Turn on the Companion
-          </label>
-          <p class="muted small">
-            An optional AI to talk with before, during or after an experience. It runs only on this
-            computer and needs a separate free download of a few gigabytes (Ollama and a model), which
-            the Companion tab walks you through. The journal, timeline, dose reference, interaction
-            checker and crisis resources don't use it and work the same either way.
           </p>
         </section>
 
@@ -4918,7 +4211,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
       </div>
 
       <div class="live-alerts">
-        {@render crisisBanner()}
         {@render doseWarnings()}
       </div>
 
@@ -4974,31 +4266,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
           {/if}
         </section>
 
-        {#if !companionOff}
-          <section class="live-companion">
-            <h3>Companion</h3>
-            {#if !aiReady}
-              <p class="muted">The local companion isn't set up. You can still log and use the timeline.</p>
-            {:else}
-              <div class="chat live-chat">
-                {#if !cMessages.length}
-                  <p class="muted chat-empty">I'm here with you. Say anything — or just check in.</p>
-                {/if}
-                {#each cMessages as m}
-                  <div class="bubble {m.role}">{m.content}</div>
-                {/each}
-                {#if cSending}<div class="bubble assistant muted">…</div>{/if}
-              </div>
-              {#if cActions.length}
-                <div class="actions-note">{#each cActions as a}<span class="action-chip">✓ {a}</span>{/each}</div>
-              {/if}
-              <div class="chat-input">
-                <input placeholder="Talk to your companion…" bind:value={cInput} onkeydown={(e) => e.key === "Enter" && sendCompanion()} />
-                <button class="primary" disabled={cSending} onclick={sendCompanion}>Send</button>
-              </div>
-            {/if}
-          </section>
-        {/if}
       </div>
       <!-- Leaving sits at the bottom, away from Get help and logging. -->
       <div class="live-foot">
@@ -5156,7 +4423,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .link-inline { background: none; border: none; color: var(--accent); padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
   .prereq { border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem 0.8rem; margin: 0.2rem 0 0.9rem; }
   .prereq.missing { border-color: var(--caution); }
-  .prereq p { color: var(--muted); margin: 0.3rem 0; }
   .prereq-status { font-weight: 600; }
 
   input { font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.7rem; }
@@ -5336,17 +4602,7 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .update-live-note { margin: 0.6rem 0 0.2rem; font-size: 0.9rem; line-height: 1.45; }
   .update-live-note p { margin: 0 0 0.5rem; }
   .update-body { margin: 0.6rem 0 0.1rem; padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); color: var(--muted); font-size: 0.83rem; line-height: 1.5; white-space: pre-wrap; max-height: 11rem; overflow-y: auto; }
-  .ai-log { max-height: 150px; overflow: auto; background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 8px; padding: 0.6rem; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; color: var(--muted); margin: 0.2rem 0 0; }
   .import-panel { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 0.6rem 0 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
-  .import-text { font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.7rem; resize: vertical; width: 100%; box-sizing: border-box; }
-  .import-tip { margin-top: -0.2rem; }
-  .import-text::placeholder { opacity: 0.55; }
-  .import-summary { margin: 0.4rem 0 0.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
-  .import-summary div { display: flex; gap: 0.6rem; }
-  .import-summary dt { flex: none; width: 5.5rem; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; padding-top: 0.05rem; }
-  .import-summary dd { margin: 0; font-size: 0.9rem; }
-  .notice p { margin: 0 0 0.4rem; }
-  .notice p:last-child { margin-bottom: 0; }
 
   .notice { border: 1px solid var(--caution); background: color-mix(in srgb, var(--caution) 12%, transparent); border-radius: 10px; padding: 0.8rem 1rem; line-height: 1.5; }
   .notice.bad-notice { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -5370,10 +4626,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .unlock-form input { padding: 0.6rem 0.7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 1rem; }
   .dont-show { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.9rem; margin: 1rem 0; cursor: pointer; }
   .dont-show input { width: auto; }
-  .companion-optin { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; margin: 1rem 0 0; cursor: pointer; text-align: left; }
-  .companion-optin input { width: auto; margin-top: 0.2rem; flex: none; }
-  .companion-optin span { color: var(--muted); }
-  .companion-optin strong { color: var(--fg, inherit); }
   .sec-block { border-top: 1px solid var(--line); margin-top: 1.1rem; padding-top: 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; align-items: flex-start; }
   .sec-block h3 { margin: 0; font-size: 0.98rem; }
   .sec-block input { padding: 0.5rem 0.65rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 16rem; max-width: 24rem; }
@@ -5381,33 +4633,13 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .sec-block input[type="checkbox"] { min-width: 0; padding: 0; }
   .vault-pick { display: flex; gap: 0.6rem; align-items: center; margin: 0.9rem 0; flex-wrap: wrap; }
   .vault-pick input { flex: 1; min-width: 14rem; padding: 0.5rem 0.65rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
-  .model-sel { font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; max-width: 55%; }
   .disclaimer { margin-top: 0; }
   .share-steps { margin: 0.4rem 0 0.6rem; }
   .share-steps summary { cursor: pointer; }
   .share-steps ol { margin: 0.4rem 0; padding-left: 1.3rem; }
   .share-steps li { margin: 0.25rem 0; }
   .share { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--muted); margin: 0.4rem 0 0.3rem; }
-  .share-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem 1.5rem; }
   .share input { width: auto; }
-  .chat { display: flex; flex-direction: column; gap: 0.5rem; min-height: 220px; max-height: 46vh; overflow-y: auto; padding: 0.4rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
-  .chat-empty { margin: auto; text-align: center; max-width: 40ch; }
-  .warm-hint { text-align: center; margin: 0.3rem auto 0; max-width: 34ch; opacity: 0.75; }
-  .bubble { padding: 0.55rem 0.8rem; border-radius: 12px; max-width: 82%; line-height: 1.45; font-size: 0.92rem; white-space: pre-wrap; word-break: break-word; }
-  .bubble.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
-  .bubble.assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
-  .chat-input { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
-  .chat-input input { flex: 1; }
-
-  .compute-notice {
-    display: flex; gap: 0.5rem; align-items: flex-start;
-    padding: 0.6rem 0.75rem; border-radius: 8px; margin: 0.2rem 0 0.8rem;
-    font-size: 0.85rem; line-height: 1.35;
-    border: 1px solid var(--line); background: color-mix(in srgb, var(--muted) 10%, transparent);
-  }
-  .compute-notice.insufficient { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
-  .compute-notice.tight { border-color: var(--caution); background: color-mix(in srgb, var(--caution) 14%, transparent); }
-  .compute-icon { flex: none; }
 
   .fb-kind { display: flex; gap: 1.2rem; margin: 0.4rem 0 0.7rem; flex-wrap: wrap; }
   .fb-kind label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; cursor: pointer; }
@@ -5426,12 +4658,7 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .danger-btn { background: var(--danger); color: #fff; border: none; border-radius: 8px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
   .danger-btn:hover:not(:disabled) { filter: brightness(1.08); }
   .danger-btn:disabled { opacity: 0.55; cursor: default; }
-  .crisis-banner { border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 1rem; border: 1px solid var(--caution); background: color-mix(in srgb, var(--caution) 14%, var(--card)); }
-  .crisis-offer { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-  .crisis-offer button { margin-top: 0.4rem; }
   /* Calm at every level: what someone wrote is a reason to offer help, not to sound an alarm. */
-  .crisis-banner.psychiatric, .crisis-banner.medical { border-color: var(--note); background: color-mix(in srgb, var(--note) 12%, var(--card)); }
-  .crisis-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
   .crisis-res { list-style: none; padding: 0; margin: 0.7rem 0; display: flex; flex-direction: column; gap: 0.6rem; }
   .crisis-res .contact { font-variant-numeric: tabular-nums; }
   .crisis-res li { line-height: 1.4; }
@@ -5448,17 +4675,6 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .live-mark { margin: 0.3rem 0 0.5rem; }
 
   /* ---- support style intake ---- */
-  .models-panel { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 0.6rem 0 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
-  .upgrade-notice { border: 1px solid var(--note); border-radius: 12px; padding: 1rem; margin: 0.6rem 0 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
-  .upgrade-notice p { margin: 0; }
-  .upgrade-notice code { font-size: 0.9em; }
-  .upgrade-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .pull-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .pull-row input { flex: 1; min-width: 14rem; padding: 0.5rem 0.65rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-  .support-style { margin: 0.8rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
-  .style-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .actions-note { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
-  .action-chip { font-size: 0.8rem; color: var(--note); border: 1px solid var(--note); border-radius: 999px; padding: 0.15rem 0.6rem; }
 
   /* ---- live session ---- */
   .live-alerts { margin: 0.8rem 0 0; }
@@ -5472,14 +4688,11 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
   .chip-btn { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.8rem; font: inherit; font-size: 0.9rem; cursor: pointer; }
   .chip-btn:hover { border-color: var(--accent); }
   .live-foot { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-  .live-body { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1.2rem; align-items: start; }
-  @media (max-width: 780px) { .live-body { grid-template-columns: 1fr; } }
-  .live-timeline h3, .live-companion h3 { margin: 1.1rem 0 0.5rem; }
-  .live-companion { border-left: 1px solid var(--line); padding-left: 1.5rem; align-self: stretch; }
+  .live-body { margin-top: 1.2rem; max-width: 760px; }
+  .live-timeline h3 { margin: 1.1rem 0 0.5rem; }
   .live-doses, .live-events { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 1.05rem; }
   .quick-log { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .quick-log input { flex: 1; min-width: 6rem; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1rem; }
-  .live-chat { min-height: 200px; max-height: 42vh; }
   .pdf-choices { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0 0.8rem; }
   .pdf-choices label { display: flex; gap: 0.5rem; align-items: center; }
 </style>

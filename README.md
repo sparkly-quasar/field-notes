@@ -5,9 +5,7 @@
 Field Notes is a journal that understands what an experience is. Write plain diary
 entries or log an experience as it happens — what you took, how much, and how
 you're feeling over time. Before you combine substances, check them against a
-built-in reference of known dangerous combinations. If you want one, an
-optional AI companion can be there to talk — it runs entirely on your machine,
-so the conversation never leaves the room.
+built-in reference of known dangerous combinations.
 
 There are no accounts, no cloud, and no network requests. Your journal can be
 encrypted with a password, and nothing you write is ever scanned, analyzed, or
@@ -24,8 +22,8 @@ show you how to get past it.
 
 Want a look first? [The web demo](https://sparkly-quasar.github.io/field-notes/)
 runs in your browser with a fictional journal: open an experience, then check
-out Stats. Nothing you change there is saved, and the Companion, the
-interaction checker and export need the installed app.
+out Stats. Nothing you change there is saved, and the interaction checker and
+export need the installed app.
 
 > ⚠️ **Harm-reduction and journaling tool — not medical advice, and not
 > encouragement to use anything.** Dose and interaction information is a reference
@@ -105,16 +103,6 @@ interaction checker and export need the installed app.
   alongside. The dose figures are the Field Notes dose reference: based on
   [DoseWiki](https://dose.wiki) (public domain) with substantial revisions, listed in
   [`data/dosewiki/`](./data/dosewiki/). The prose is DoseWiki's, as written.
-- **Companion** (optional, off until you turn it on) — a calm, non-judgmental
-  support chat that runs on a local AI
-  model. It can be aware of your live trip report, look up references, and log
-  things for you when you ask. Pick a support style ("just listen", "keep me
-  grounded", …) and it honors it. It loads in the background so the window never
-  freezes while it thinks, and it tells you up front if your machine is short on
-  memory to run the model. It's improving but still rough in places — see
-  [Companion quality](#companion-quality). It's off on a new install: turn it on
-  in Settings, and the Companion tab walks you through the separate download.
-  Nothing else in the app needs it.
 - **Quick dose log** — most of what gets recorded isn't a trip you sit through and
   write up, it's "I took this, at about this time". **+ Dose** on the desktop, or
   the top of the phone's Now screen, takes a substance, an amount and a time —
@@ -122,16 +110,12 @@ interaction checker and export need the installed app.
   entry in the journal. Add the notes, rating and any other doses later, from
   either screen, or don't.
 - **Live trip report** — a quiet, altered-state-friendly screen for an ongoing
-  experience: elapsed time, one-tap logging, the companion, and an always-visible
+  experience: elapsed time, one-tap logging, and an always-visible
   **Get help now** button. Timeline notes can be edited after the fact — on the
   desktop and from the phone.
-- **Crisis resources** — if something you write to the Companion sounds like it
-  might be urgent, real emergency and peer-support contacts are offered, calmly.
-  What you've logged never raises this on its own. This is driven by fixed rules,
-  never by the AI — and your journal writing is never scanned.
-- **Import from text** — paste a past experience in any form, from a one-line note
-  to a full trip report with T+ timestamps, and the local model pulls out the
-  substances, doses, and timeline into a structured entry you review before saving.
+- **Get help now** — real emergency and peer-support contacts, one tap away on
+  every screen, on the desktop and the phone, with or without a connection.
+  Your journal writing is never scanned.
 - **Reference search** — search thousands of passages of substance information
   (pharmacology, tolerance, legality) offline.
 - **Encryption & backups** — optional password encryption for the whole journal,
@@ -152,11 +136,9 @@ interaction checker and export need the installed app.
   computer needs nothing else installed: press **Connect**, sign in to Tailscale
   in your browser, then install Tailscale on your phone, sign in with the same
   account, and scan the code. Then use the
-  journal, combo checker, reference, and Companion from bed at 3am. The desktop
+  journal, combo checker and reference from bed at 3am. The desktop
   shows a green **"Paired successfully"** light the moment the phone first uses
-  the code, so you're not left guessing whether the scan took. Companion
-  replies run as a background job on the desktop, so a slow local model — or a
-  locked phone screen — no longer drops the answer. Starting a live trip report from the
+  the code, so you're not left guessing whether the scan took. Starting a live trip report from the
   phone takes an optional title — or leave it blank and the first substance you
   log names it. Or skip the trip report entirely: **log something you took** —
   substance, amount, and when — as a one-shot entry, for any day you're catching
@@ -243,14 +225,12 @@ All screenshots use a fictional demo journal. To regenerate them, see
 | **Dose over time**: each dose against the reference's ranges | **Every dose, by substance**: the full history, under Stats |
 | ![Check](docs/screenshots/substances-reference.png) | ![Reference search](docs/screenshots/reference-search.png) |
 | **Check**: test a combination, see what's still active, keep your own catalogue | **Reference search**: thousands of DoseWiki passages, searchable offline |
-| ![Companion chat](docs/screenshots/companion-chat.png) | ![Emergency help](docs/screenshots/emergency-help.png) |
-| **Companion**: local AI support chat with selectable support styles | **Get help now**: real crisis and peer-support contacts, always one tap away |
-| ![Updates](docs/screenshots/settings-updates.png) | ![Devices and server](docs/screenshots/settings-phone-access.png) |
-| **Updates**: automatic, or check by hand any time | **Devices & server**: optional, built-in Tailscale, off by default |
-| ![Encryption and backup](docs/screenshots/settings-encryption-backup.png) | ![Obsidian vault sync](docs/screenshots/settings-obsidian-sync.png) |
-| **Encryption & backups**: AES-256 at rest, one-file backup and restore | **Obsidian sync**: two-way Markdown export, fully offline |
-| ![Erase and uninstall](docs/screenshots/settings-data-location.png) | |
-| **Your data, one folder**: everything lives on your device, erase anytime | |
+| ![Emergency help](docs/screenshots/emergency-help.png) | ![Updates](docs/screenshots/settings-updates.png) |
+| **Get help now**: real crisis and peer-support contacts, always one tap away | **Updates**: automatic, or check by hand any time |
+| ![Devices and server](docs/screenshots/settings-phone-access.png) | ![Encryption and backup](docs/screenshots/settings-encryption-backup.png) |
+| **Devices & server**: optional, built-in Tailscale, off by default | **Encryption & backups**: AES-256 at rest, one-file backup and restore |
+| ![Obsidian vault sync](docs/screenshots/settings-obsidian-sync.png) | ![Erase and uninstall](docs/screenshots/settings-data-location.png) |
+| **Obsidian sync**: two-way Markdown export, fully offline | **Your data, one folder**: everything lives on your device, erase anytime |
 
 ### Phone
 
@@ -352,12 +332,12 @@ passing Field Notes along to a harm reduction group help too.
   `experiences` (experiences with doses *and* plain notes, split by an explicit `kind` column),
   `doses`, `timeline_events`. No network, no accounts. Opt-in **SQLCipher**
   encryption at rest (AES-256).
-- The safety-critical layers are **deterministic Rust, independent of any model** —
-  `interactions.rs` (interaction rules + class vocabulary, common-knowledge
-  harm-reduction categories not derived from any copyrighted source), `crisis.rs`
-  (crisis signals in Companion chat + graded resources; journal prose is never
-  scanned — owner's decision, recorded in `ROADMAP.md`), `pw.rs` (the dose
-  reference; snapshot + slimming pipeline in [`data/dosewiki/`](./data/dosewiki/)).
+- The safety-critical layers are **deterministic Rust** — `interactions.rs`
+  (interaction rules + class vocabulary, common-knowledge harm-reduction
+  categories not derived from any copyrighted source), `crisis.rs` (the fixed
+  list behind **Get help now**; journal prose is never scanned — owner's
+  decision, recorded in `ROADMAP.md`), `pw.rs` (the dose reference; snapshot +
+  slimming pipeline in [`data/dosewiki/`](./data/dosewiki/)).
   The checker, the reference and the corpus search live in the small
   `src-tauri/core` crate, which `src-tauri/wasm` compiles to WebAssembly for the
   phone's offline mode: one checker, not a second copy to drift.
@@ -380,7 +360,7 @@ passing Field Notes along to a harm reduction group help too.
 - `remote.rs` — the client half: a desktop that uses another computer as its
   journal. Journal commands go over that computer's portal; new entries queue in
   the local (encrypted) journal while it's unreachable, with the interaction
-  checker and crisis scan still running locally. The phone's equivalent is
+  checker and Get help still running locally. The phone's equivalent is
   `src/lib/offline.ts` + `outbox.ts` (same rules: only new entries wait, edits
   and deletes don't) and a service worker that keeps `/m` on the phone. It keeps
   as little as it can in browser storage: what's waiting to be sent, the
@@ -390,34 +370,11 @@ passing Field Notes along to a harm reduction group help too.
 - `contribute.rs` — upstream draft exports, with no HTTP client in the file at all.
 - `suggest.rs` — reference suggestions as prefilled GitHub issue URLs, likewise
   with no HTTP client; the person's browser opens them.
-- The AI features (Companion, text import) talk only to a local
-  [Ollama](https://ollama.com) instance on `127.0.0.1` — the app can install it
-  and download a model for you on first use.
-
-## Companion quality
-
-The Companion is the least finished part of this app, and it's worth being
-straight about that. v0.9.0 made real improvements — it no longer invents
-durations or cites references it never read, and the default model was changed
-to one that will actually engage when things get hard. There's an evaluation
-harness (`src-tauri/eval/scenarios.json`, 30 scenarios) so changes are measured
-rather than guessed at.
-
-It still has rough edges. It runs long when it should be brief, occasionally
-misses a tool call it should have made, and its register drifts from the calm,
-non-directive tone it's aiming for. Prompt work to address that is the next
-step. Quality also depends on your hardware — a small model on an older machine
-will be noticeably worse.
-
-None of this touches the safety-critical layers. The interaction checker, crisis
-detection and dose reference are deterministic Rust that run regardless of which
-model is loaded, or whether one is loaded at all. If the Companion isn't earning
-its keep on your machine, turn it off in Settings; everything else is unaffected.
+- There is no AI in the app. The optional local Companion and AI text import
+  were removed in favour of a smaller, deterministic app; pasting a timed log
+  still works, with no model.
 
 ## Roadmap
-
-- **Companion register** — prompt restructuring and worked examples, so it stays
-  brief and non-directive. Measured against the eval harness.
 
 See [`ROADMAP.md`](./ROADMAP.md) for the full picture and design history.
 
@@ -449,9 +406,8 @@ session at least once:
   unreachable from the phone until someone adds it there *on purpose* — that's the point.
   The four rules in that file's module docs are load-bearing; tests pin all four.
 - **Adding a command to `EXPOSED` is a security decision, not a plumbing one.** Ask what
-  it does in the hands of someone holding a phone that isn't yours. `ai_start` is exposed
-  (it wakes a loopback server the app already owns); `ai_install` and `ai_pull` are not
-  (they install software and download gigabytes). The one exception is
+  it does in the hands of someone holding a phone that isn't yours. Nothing exposed
+  installs software, with one exception:
   `server_update_install`: it installs only a signed Field Notes release, is off until
   enabled at the computer, and refuses unless the server will come back by itself
   (see `server_update.rs`). The switch that enables it is not exposed.
@@ -464,8 +420,8 @@ session at least once:
   drive the real app over a real socket, phone viewport and all. This is how `/m` and the
   desktop Substances tab are actually verified, rather than merely typechecked.
 - **Two bugs got past "the tests pass" and were caught by a human on a phone** — the
-  Tailscale step being too much to ask of an end user, and the Companion tab giving up
-  forever if Ollama was asleep at page load. Typechecks and unit tests don't open tabs.
+  Tailscale step being too much to ask of an end user, and a tab giving up forever
+  because a service was asleep at page load. Typechecks and unit tests don't open tabs.
   Drive the thing.
 - **Windows CI skips `cargo test`** — Windows test binaries die at launch with
   `STATUS_ENTRYPOINT_NOT_FOUND` because tauri-build links the app manifest only to

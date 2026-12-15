@@ -5,9 +5,9 @@
 // few desktop-only ones are answered here (the data folder shows /Users/demo/…).
 (() => {
   const token = __DEMO_TOKEN__;
-  for (const k of ["hideDisclaimer", "companionChoiceMade", "firstStepsDismissed"]) localStorage.setItem(`fieldnotes.${k}`, "1");
+  for (const k of ["hideDisclaimer", "firstStepsDismissed"]) localStorage.setItem(`fieldnotes.${k}`, "1");
   if (localStorage.getItem("fieldnotes.arcsChart") == null) localStorage.setItem("fieldnotes.arcsChart", "1");
-  const stubs = { set_companion_enabled: null, data_dir: "/Users/demo/Library/Application Support/Field Notes" };
+  const stubs = { data_dir: "/Users/demo/Library/Application Support/Field Notes" };
   let cb = 0;
   // Every command and its answer, for record-demo.mjs to learn what a page asks for.
   const rec = (window.__FN_REC = []);

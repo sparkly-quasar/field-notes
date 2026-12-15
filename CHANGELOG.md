@@ -11,6 +11,20 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## Unreleased
+
+- **The Companion and AI import are gone.** Field Notes no longer has a chat
+  or uses a local AI model, so the Talk tab, AI "Import" and the Companion
+  settings are no longer there, on the computer or the phone. **Get help now**,
+  the interaction checker, the dose reference and **Paste a log** all work as
+  before. Your journal isn't touched.
+- **If you set up the Companion before,** Ollama and its model are still on
+  your computer, taking several gigabytes. Field Notes doesn't need them any
+  more. To free the space, uninstall Ollama the way you would any app, then
+  delete the `.ollama` folder in your home folder, which holds the models.
+- **The live trip report is one column,** with the timeline and logging
+  across the full width.
+
 ## v0.41.0
 
 - **Search your journal on the computer.** A search box above the journal

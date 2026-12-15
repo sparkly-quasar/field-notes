@@ -79,14 +79,6 @@ pub const ROUTED: &[&str] = &[
     "set_substance_kind",
     "check_combo",
     "canonical_name",
-    "crisis_scan",
-    "companion_chat",
-    "companion_warm",
-    "compute_status",
-    "ai_status",
-    "ollama_up",
-    "ollama_models",
-    "ai_start",
     "tag_people",
     "tag_allow",
     "tag_set_my_name",
@@ -111,8 +103,6 @@ const CACHED: &[&str] =
 const OFFLINE_BACKOFF: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// A Companion reply from a slow local model can take minutes.
-const COMPANION_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS remote_config (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -295,8 +285,7 @@ fn translate(conn: &Connection, args: &mut Value) -> rusqlite::Result<bool> {
 // ---------- the network ----------
 
 fn http(base: &str, token: &str, cmd: &str, args: &Value) -> Result<Value, HttpErr> {
-    let timeout = if cmd == "companion_chat" { COMPANION_TIMEOUT } else { REQUEST_TIMEOUT };
-    let agent = ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(timeout).build();
+    let agent = ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(REQUEST_TIMEOUT).build();
     match agent
         .post(&format!("{base}/api/{cmd}"))
         .set("Authorization", &format!("Bearer {token}"))
@@ -938,21 +927,8 @@ fn offline<R: Runtime>(app: &AppHandle<R>, cmd: &str, args: Value, why: &str) ->
             let doses: Option<Vec<commands::TimedDoseIn>> = serde_json::from_value(args["doses"].clone()).ok();
             serde_json::to_value(commands::check_combo(db, names, doses)).map_err(|e| e.to_string())
         }
-        "crisis_scan" => {
-            let text = args["text"].as_str().unwrap_or_default().to_string();
-            let recent: Option<Vec<String>> = serde_json::from_value(args["recent"].clone()).ok();
-            serde_json::to_value(commands::crisis_scan_text(text, recent))
-                .map_err(|e| e.to_string())
-        }
         "list_plans" | "save_plan" | "delete_plan" | "link_plan" => {
             Err(format!("{why} Plans are kept on the server, so they're back when it is."))
-        }
-        "ollama_up" => Ok(json!(false)),
-        "ollama_models" => Ok(json!([])),
-        "companion_warm" => Ok(Value::Null),
-        "compute_status" => Err(why.to_string()),
-        "companion_chat" | "ai_status" | "ai_start" => {
-            Err(format!("{why} The Companion runs on the server, so it's unavailable until it's back."))
         }
         _ => Err(format!(
             "{why} Editing and deleting need the connection. New experiences, doses and notes still save here and are sent when it's back."
@@ -1330,7 +1306,6 @@ mod tests {
         app.manage(Db::new(Some(conn), path.clone()));
         app.manage(crate::Knowledge(None));
         app.manage(crate::portal::Portal::default());
-        app.manage(crate::portal::CompanionJobs::default());
         app.manage(crate::devices::Devices::load(path.with_extension("devices.json")));
         app.manage(Remote::default());
         app

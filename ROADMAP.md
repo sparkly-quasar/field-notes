@@ -2,15 +2,39 @@
 
 **Field Notes** is an offline, private harm-reduction journal & trip-sitting
 workstation for psychonauts and all other explorers. It runs entirely on-device
-(Tauri + Svelte + local Ollama), and is licensed **PolyForm Noncommercial 1.0.0**
+(Tauri + Svelte), and is licensed **PolyForm Noncommercial 1.0.0**
 (free for non-commercial use; commercial use requires a contract with the author).
 
 > This file is the durable reference for where the project stands and what's next
 > — start here when picking the project back up in a new session.
 
-Repo: `sparkly-quasar/field-notes` (public). Built on the local-LLM stack from
-its sibling project **`sparkly-quasar/cairn`** (the general-purpose local-LLM
-installer).
+Repo: `sparkly-quasar/field-notes` (public). Built on the same stack as its
+sibling project **`sparkly-quasar/cairn`**.
+
+---
+
+## Removed: the Companion and AI text import (owner's decision, 2026-12-15)
+
+The local AI is gone: the Companion chat (desktop Talk tab, phone Talk, the
+live screen's chat), AI "Import from text", Ollama install and model
+management, the RAM/speed check (`compute.rs`), the evaluation harness, and
+the crisis scan that only ever read what was typed to the Companion.
+
+**Why:** the owner didn't use it, and nobody asked for it. It was also the
+heaviest part of the app to maintain (installers, model choices, an eval
+harness), and its quality rested on a model and hardware the app doesn't control.
+
+**What stays:** **Get help now** and its fixed contact list (`crisis.rs`, now
+only that), the interaction checker, the dose reference, and **Paste a trip
+log**, which reads timed logs with no model. Journal writing was never scanned
+and still isn't.
+
+**Compatibility:** the portal still answers `companion_enabled` with `false`, so
+a phone running an older cached page hides its chat instead of erroring. Field
+Notes doesn't uninstall Ollama or its models; the changelog tells people how.
+
+The history below is left as it was written; Companion items in it describe
+what was, not what's planned.
 
 ---
 
@@ -360,8 +384,6 @@ learning is.
 - Tolerance from recent use (psychedelic cross-tolerance, say) would be useful,
   but the reference holds tolerance only as prose. Worth a structured field, or
   leave it to the reference text?
-- Should the Companion's intake (see Companion design principles) read the
-  plan instead of asking again?
 
 ---
 
@@ -1795,29 +1817,16 @@ using the model switch and reading the screens as a first-timer would.
    there: resources outside the US (Canada's National Overdose Response Service,
    for one), since every line on the help screen is American except 112.
 
-7. **Offer Qwen3.6 35B-A3B Heretic as a Companion model (owner's request,
-   2026-12-03).** Add it to the model list in `ollama.rs` as an option for people
-   with the hardware: a mixture-of-experts model (35B total, about 3B active), so
-   it answers quickly, but all of it has to sit in memory: roughly 22 GB on disk
-   at Q4_K_M, and 32 GB of RAM to be comfortable. The Heretic build has had its
-   refusals removed (abliterated), which is the point here: models that refuse to
-   discuss substances are the Companion's main failure (see the Llama note in
-   `ollama.rs`). Before shipping:
-   - **Run it through `eval/scenarios.json`,** the crisis and emergency scenarios
-     above all. A model with refusals stripped must still point people to real
-     help and never encourage (re)dosing; the system prompt and the deterministic
-     layers carry that, but measure it rather than assume it.
-   - **Pick one build and pin it.** Several community GGUFs exist on Hugging Face
-     (e.g. `Youssofal/Qwen3.6-35B-A3B-Abliterated-Heretic-GGUF`,
-     `llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-...-GGUF`); `ollama pull` takes
-     an `hf.co/...:Q4_K_M` tag. Check its licence and its real size with
-     `ollama show` before quoting either in the app.
-   - **Gate it on memory.** The existing low-memory warning should steer people
-     with less than 32 GB to Qwen3 8B instead.
+7. ~~Offer Qwen3.6 35B-A3B Heretic as a Companion model (owner's request,
+   2026-12-03).~~ Dropped with the Companion (2026-12-15).
 
 ---
 
 ## Companion design principles (peer-support model)
+
+> **Historical.** The Companion was removed on 2026-12-15 (see the top of this
+> file). Kept as a record of how it was designed, and in case a support feature
+> is ever reconsidered.
 
 The Companion is modeled on established **psychedelic peer-support** practice —
 the **Zendo Project's Four Principles** and the **Fireside Project's**

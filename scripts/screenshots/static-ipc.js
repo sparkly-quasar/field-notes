@@ -29,10 +29,10 @@
     get: (k) => { try { return real.getItem(k); } catch { return null; } },
     set: (k, v) => { try { real.setItem(k, v); } catch {} },
   };
-  // The app's start-up gate, Companion choice and first steps are skipped: the
+  // The app's start-up gate and first steps are skipped: the
   // gate speaks of data kept on this computer, which isn't what this page is.
   // The intro below says what Field Notes is instead.
-  for (const k of ["hideDisclaimer", "companionChoiceMade", "firstStepsDismissed"]) mem.setItem(`fieldnotes.${k}`, "1");
+  for (const k of ["hideDisclaimer", "firstStepsDismissed"]) mem.setItem(`fieldnotes.${k}`, "1");
   mem.setItem("fieldnotes.arcsChart", "1");
 
   const DAY = 86400000;
@@ -130,7 +130,6 @@
       case "pattern_note":
       case "substance_question":
       case "substance_question_done":
-      case "set_companion_enabled":
         return null;
       case "sleep_checkin":
         return { enabled: false, rating: null };

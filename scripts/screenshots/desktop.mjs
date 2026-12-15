@@ -16,9 +16,9 @@ const ctx = await browser.newContext({
   locale: "en-US",
 });
 await ctx.addInitScript((token) => {
-  for (const k of ["hideDisclaimer", "companionChoiceMade", "firstStepsDismissed"]) localStorage.setItem(`fieldnotes.${k}`, "1");
+  for (const k of ["hideDisclaimer", "firstStepsDismissed"]) localStorage.setItem(`fieldnotes.${k}`, "1");
   if (localStorage.getItem("fieldnotes.arcsChart") == null) localStorage.setItem("fieldnotes.arcsChart", "1");
-  const stubs = { set_companion_enabled: null, data_dir: "/Users/demo/Library/Application Support/Field Notes" };
+  const stubs = { data_dir: "/Users/demo/Library/Application Support/Field Notes" };
   let cb = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },

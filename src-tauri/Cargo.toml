@@ -40,8 +40,8 @@ field_notes_core = { path = "core" }
 # rest with a passphrase. Without a key set it reads/writes plaintext DBs, so
 # existing unencrypted journals keep working (encryption is opt-in).
 rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl"] }
-# HTTP client for the localhost Ollama API (http only; the dose reference is now
-# a bundled offline file, so no outbound/TLS request remains).
+# HTTP client for a laptop reaching its own Field Notes server over the tailnet
+# (remote.rs). Plain http only: the dose reference is a bundled offline file.
 ureq = { version = "2", features = ["json"] }
 tauri-plugin-dialog = "2"
 # The optional, off-by-default phone portal (portal.rs). Bound to 127.0.0.1 only and
@@ -60,10 +60,8 @@ sha2 = "0.10"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 # Opt-in: open at login, for a computer acting as the server.
 tauri-plugin-autostart = "2"
-# Text import owns its timestamp rules (`normalize_import` in commands.rs): parse what
-# the model extracted, drop what doesn't parse, rebase a T+ report onto its start.
+# Dates and times for Stats, patterns and sleep check-ins.
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 
 # The phone downloads this once per version: keep it small.
 [profile.release.package.field_notes_wasm]

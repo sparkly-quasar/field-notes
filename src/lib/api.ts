@@ -66,14 +66,6 @@ const ROUTED = new Set([
   "set_substance_kind",
   "check_combo",
   "canonical_name",
-  "crisis_scan",
-  "companion_chat",
-  "companion_warm",
-  "compute_status",
-  "ai_status",
-  "ollama_up",
-  "ollama_models",
-  "ai_start",
   "tag_people",
   "tag_allow",
   "tag_set_my_name",
@@ -721,155 +713,12 @@ export interface UsageStats {
 /** Read-only. `since` is an ISO time; omit for all time. */
 export const usageStats = (since: string | null) => invoke<UsageStats>("usage_stats", { since });
 
-export interface ChatMsg {
-  role: "user" | "assistant" | "system";
-  content: string;
-}
-
-export interface ParsedDose {
-  substance: string;
-  amount: number | null;
-  unit: string;
-  route: string;
-  taken_at: string | null;
-  note: string;
-}
-export interface ParsedTimeline {
-  at: string | null;
-  note: string;
-  mood: string;
-  intensity: number | null;
-}
-export interface ParsedExperience {
-  title: string;
-  started_at: string | null;
-  intention: string;
-  setting: string;
-  notes: string;
-  doses: ParsedDose[];
-  timeline: ParsedTimeline[];
-}
-export const parseExperience = (model: string, text: string) =>
-  invoke<ParsedExperience>("parse_experience", { model, text });
-/** `start` is the start the user confirmed. Pass `parsed` as the model returned it
- *  (its own `started_at` included): the backend decides from that whether the
- *  times need rebasing onto `start`. */
-export const importExperience = (parsed: ParsedExperience, start: string | null) =>
-  invoke<Experience>("import_experience", { parsed, start });
-
-export interface AiStatus {
-  installed: boolean;
-  running: boolean;
-  models: string[];
-}
-export const aiStatus = () => invoke<AiStatus>("ai_status");
-export const aiRecommendedModels = () => invoke<[string, string][]>("ai_recommended_models");
-export const aiInstall = () => invoke<void>("ai_install");
-export const aiStart = () => invoke<void>("ai_start");
-export const aiPull = (tag: string) => invoke<void>("ai_pull", { tag });
-/** Read the desktop's companion-off preference. Exposed over the portal. */
-export const companionEnabled = () => invoke<boolean>("companion_enabled");
-export const setCompanionEnabled = (enabled: boolean) =>
-  invoke<void>("set_companion_enabled", { enabled });
-export const aiRemove = (tag: string) => invoke<void>("ai_remove", { tag });
-export const aiPreferredModel = () => invoke<string>("ai_preferred_model");
-/** Downloads the recommended model, then removes `from`. Resolves to the new tag. */
-export const aiSwitchModel = (from: string) => invoke<string>("ai_switch_model", { from });
-
-export const ollamaUp = () => invoke<boolean>("ollama_up");
-export const ollamaModels = () => invoke<string[]>("ollama_models");
-
-export interface CompanionReply {
-  reply: string;
-  actions: string[];
-  journal_changed: boolean;
-  /** Measured generation speed of this reply, tokens/sec; absent for a tool-only turn. */
-  tokens_per_sec?: number | null;
-}
-export const companionChat = (
-  model: string,
-  history: ChatMsg[],
-  experienceId: number | null,
-  supportStyle: string | null,
-) => invoke<CompanionReply>("companion_chat", { model, history, experienceId, supportStyle });
-
-/** Pre-load the model into memory so the first message isn't slow. Best-effort —
- * fire it when the Companion comes into view and ignore any error. */
-export const companionWarm = (model: string) => invoke<void>("companion_warm", { model });
-
-export type ComputeVerdict = "ample" | "tight" | "insufficient" | "unknown";
-export interface LoadedModel {
-  resident_gb: number;
-  gpu_gb: number;
-  cpu_gb: number;
-}
-export interface ComputeStatus {
-  verdict: ComputeVerdict;
-  total_ram_gb: number;
-  available_ram_gb: number;
-  required_gb: number;
-  cpu_cores: number;
-  arch: string;
-  os: string;
-  loaded: LoadedModel | null;
-  tokens_per_sec: number | null;
-  message: string;
-}
-/** Does this machine have the memory (and, once a reply lands, the speed) to run
- * `model` comfortably? A read-only preflight — advisory, never a gate.
- * `measuredTps` is the last reply's tokens/sec, or null before the first message. */
-export const computeStatus = (model: string, measuredTps: number | null = null) =>
-  invoke<ComputeStatus>("compute_status", { model, measuredTps });
-
-// ---- Companion as a background job (PHONE-PORTAL-ONLY) ----
-// A slow local model can take minutes per turn; mobile Safari kills a silent
-// request at ~60s, and a locked screen kills it instantly. So the phone starts
-// the turn as a job on the desktop and polls for the result with fast, cheap
-// requests. These two commands exist only in portal.rs's dispatch — they are
-// NOT Tauri commands, so calling them through desktop IPC will fail. On the
-// desktop, keep using companionChat.
-export const companionChatStart = (
-  model: string,
-  history: ChatMsg[],
-  experienceId: number | null,
-  supportStyle: string | null,
-) => invoke<{ job: number }>("companion_chat_start", { model, history, experienceId, supportStyle });
-
-export type CompanionPoll =
-  | { status: "running" }
-  | { status: "done"; reply: CompanionReply }
-  | { status: "error"; error: string };
-export const companionChatPoll = (id: number) =>
-  invoke<CompanionPoll>("companion_chat_poll", { id });
-
-// ---- deterministic crisis escalation ----
-export type CrisisLevel = "none" | "peer" | "psychiatric" | "medical";
+// ---- the "Get help now" screen ----
 export interface CrisisResource {
   label: string;
   contact: string;
   detail: string;
 }
-/**
- * Whether to ask before showing resources. `offer` is used for ordinary hard
- * moments, where flashing hotlines pathologises a difficult experience; `direct`
- * for psychiatric and medical signals, where asking someone to triage themselves
- * is the wrong thing to ask of them.
- */
-export type CrisisPresentation = "offer" | "direct";
-export interface CrisisResult {
-  level: CrisisLevel;
-  headline: string;
-  matched: string[];
-  resources: CrisisResource[];
-  presentation: CrisisPresentation;
-}
-/**
- * `recent` is the person's earlier messages this conversation, oldest first.
- * Expressive distress ("I want it to stop") is judged on repetition, so without
- * it a hard moment named once is correctly treated as just that.
- */
-export const crisisScan = (text: string, experienceId: number | null, recent: string[] = []) =>
-  invoke<CrisisResult>("crisis_scan", { text, experienceId, recent });
 export const emergencyResources = () => invoke<CrisisResource[]>("emergency_resources");
 
 // ---- encryption at rest & backups ----

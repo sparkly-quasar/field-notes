@@ -19,7 +19,7 @@
 
   What is deliberately NOT here, and cannot be reached from here (portal.rs does not
   allowlist it): wiping the journal, the encryption passphrase, backups, Obsidian
-  sync, installing Ollama, revealing the data directory. A phone is the device you
+  sync, revealing the data directory. A phone is the device you
   lose. Everything you'd actually reach for mid-session is here.
 -->
 <script lang="ts">
@@ -71,17 +71,8 @@
     checkCombo,
     listCombos,
     type Combo,
-    crisisScan,
     emergencyResources,
-    companionEnabled as companionEnabledPref,
     discreetAvailable,
-    companionChat,
-    companionChatStart,
-    companionChatPoll,
-    type CompanionPoll,
-    type CompanionReply,
-    aiStatus,
-    aiStart,
     pwLookup,
     knowledgeSearch,
     exportExperienceMarkdown,
@@ -93,12 +84,9 @@
     type DoseDetail,
     type TimelineEvent,
     type Warning,
-    type CrisisResult,
     type CrisisResource,
-    type ChatMsg,
     type PwInfo,
     type KnowledgeHit,
-    type AiStatus,
   } from "$lib/api";
   import {
     acceptPairing,
@@ -169,7 +157,7 @@
   import { holdSplash } from "$lib/splash";
   import { SITTER_POINTS, SIT_PRIVACY_HINT, isMarkOnly, markSitterNoteSeen, sitterNoteSeen } from "$lib/sitting";
 
-  type View = "today" | "journal" | "check" | "talk";
+  type View = "today" | "journal" | "check";
   type Sheet =
     | "new"
     | "dose"
@@ -368,20 +356,6 @@
   let resources = $state<CrisisResource[]>([]);
   const RESOURCES_KEY = "fieldnotes.emergencyResources";
 
-  // companion
-  /** Mirrors the desktop's companion-off switch. Unknown until asked: the Talk tab
-   *  only appears once the server has said the Companion is on. */
-  let companionEnabled = $state<boolean | null>(null);
-  let ai = $state<AiStatus | null>(null);
-  let models = $state<string[]>([]);
-  let model = $state("");
-  let chat = $state<ChatMsg[]>([]);
-  let ask = $state("");
-  let thinking = $state(false);
-  let waking = $state(false);
-  let chatCrisis = $state<CrisisResult | null>(null);
-  let chatCrisisShown = $state(false);
-
   /** Height of the on-screen keyboard, so a sheet's buttons ride above it. */
   let kb = $state(0);
   /** Height of what's visible above the keyboard, for sheets that fill it. */
@@ -397,7 +371,6 @@
     paired = true;
     startOffline();
     refresh();
-    loadAi();
     loadResources();
   }
 
@@ -442,15 +415,6 @@
   }
   const toggleNight = () => setNight(!night);
 
-  /** The nav's last slot: Talk or Stats, the owner's pick, on this phone only. */
-  const NAV_SLOT_KEY = "fieldnotes.navSlot";
-  let navSlot = $state<"talk" | "stats">((() => {
-    try { return localStorage.getItem(NAV_SLOT_KEY) === "stats" ? "stats" : "talk"; } catch { return "talk"; }
-  })());
-  function setNavSlot(v: "talk" | "stats") {
-    navSlot = v;
-    try { localStorage.setItem(NAV_SLOT_KEY, v); } catch {}
-  }
   function goStats() {
     // An open entry would otherwise stay on screen with Stats lit up.
     open = null;
@@ -543,7 +507,6 @@
   /** Everything that reads the journal, once it's open. Done when Today has it. */
   function startJournal(): Promise<void> {
     const first = refresh();
-    loadAi();
     loadServerUpdate();
     loadTags();
     return first;
@@ -1046,7 +1009,6 @@
       loadServerUpdate();
       loadTags();
     }
-    if (v === "talk") loadAi();
     if (v === "journal" && !open) refresh();
   }
 
@@ -1336,9 +1298,8 @@
     run("moment", async () => {
       if (!target || !(mText.trim() || mMood || mIntensity)) return;
       const at = localInputToIso(mWhen);
-      // Saved as written. Nothing reads the journal over the user's shoulder: crisis
-      // guardrails live where the user is *talking to* something (the Companion) and
-      // in dangerous combinations — never in what they write here.
+      // Saved as written. Nothing reads the journal over the user's shoulder: the
+      // only warnings are for dangerous combinations, never for what's written here.
       await addTimelineEvent({
         experience_id: target.id,
         at,
@@ -1834,91 +1795,6 @@
 
   const range = (r: { min: number | null; max: number | null }) =>
     r.min == null && r.max == null ? "—" : `${r.min ?? "?"}–${r.max ?? "?"}`;
-
-  // ---------- companion ----------
-
-  /** Ask the server what its local model is doing *right now* — re-checked whenever
-   *  Talk opens, so a model that was asleep at page load isn't dead for good. */
-  async function loadAi() {
-    try {
-      companionEnabled = await companionEnabledPref();
-      ai = await aiStatus();
-      models = ai.models;
-      if (!models.includes(model)) model = models[0] ?? "";
-    } catch {
-      ai = null;
-      models = [];
-    }
-    if (companionEnabled === false && view === "talk") view = "today";
-  }
-
-  const wakeAi = () =>
-    run("wake", async () => {
-      waking = true;
-      try {
-        await aiStart();
-        await new Promise((r) => setTimeout(r, 1500));
-        await loadAi();
-      } finally {
-        waking = false;
-      }
-    });
-
-  // A Companion turn on a slow local model can take minutes, and mobile Safari kills
-  // a silent request at ~60s (instantly when the screen locks). So the turn runs as
-  // a job on the server and the phone polls: each poll is a fresh, fast request.
-  async function awaitCompanionJob(job: number): Promise<Exclude<CompanionPoll, { status: "running" }>> {
-    let misses = 0;
-    for (;;) {
-      await new Promise((r) => setTimeout(r, 2000));
-      let poll: CompanionPoll;
-      try {
-        poll = await companionChatPoll(job);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes("paired") || msg.includes("unknown or expired")) throw e;
-        if (++misses >= 5) throw e;
-        continue;
-      }
-      misses = 0;
-      if (poll.status !== "running") return poll;
-    }
-  }
-
-  const send = () =>
-    run("send", async () => {
-      if (!ask.trim() || !model) return;
-      const text = ask.trim();
-      const next: ChatMsg[] = [...chat, { role: "user", content: text }];
-      chat = next;
-      ask = "";
-      thinking = true;
-      // The deterministic crisis layer runs on what's *said to* the Companion,
-      // independent of the model's reply — same as the desktop.
-      crisisScan(text, session?.id ?? null, next.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content))
-        .then((r) => {
-          if (r.level !== "none") {
-            chatCrisis = r;
-            chatCrisisShown = false;
-          }
-        })
-        .catch(() => {});
-      try {
-        let reply: CompanionReply;
-        if (inTauri()) {
-          reply = await companionChat(model, next, session?.id ?? null, null);
-        } else {
-          const { job } = await companionChatStart(model, next, session?.id ?? null, null);
-          const done = await awaitCompanionJob(job);
-          if (done.status === "error") throw new Error(done.error);
-          reply = done.reply;
-        }
-        chat = [...next, { role: "assistant", content: reply.reply }];
-        if (reply.journal_changed) await refresh();
-      } finally {
-        thinking = false;
-      }
-    });
 </script>
 
 <svelte:head><title>Field Notes</title></svelte:head>
@@ -2016,18 +1892,6 @@
         ? "The person who runs the server can offer it, in Settings on their computer."
         : "Offer it in Settings on your computer, and then turn it on here."}
     </p>
-  {/if}
-
-  <h3 class="sec">Bottom bar</h3>
-  <p class="muted small">The last button in the bar along the bottom. On this phone only.</p>
-  <div class="seg" role="radiogroup" aria-label="Last button in the bottom bar">
-    <button role="radio" aria-checked={navSlot === "talk"} class:on={navSlot === "talk"} onclick={() => setNavSlot("talk")}>Talk</button>
-    <button role="radio" aria-checked={navSlot === "stats"} class:on={navSlot === "stats"} onclick={() => setNavSlot("stats")}>Stats</button>
-  </div>
-  {#if navSlot === "talk" && companionEnabled === false}
-    <p class="muted small">The Companion is off, so the Talk button is hidden. Pick Stats to fill the spot.</p>
-  {:else if navSlot === "stats" && companionEnabled === true}
-    <p class="muted small">Talk moves up top: the speech bubble at the top of the screen.</p>
   {/if}
 
   <h3 class="sec">Without your computer</h3>
@@ -2213,10 +2077,6 @@
             <span class="live-dot" aria-hidden="true"></span>{hiding() ? "Live" : session.title || "Live trip report"}
           </button>
         {/if}
-        {#if !locked && navSlot === "stats" && companionEnabled === true}
-          <!-- Stats took Talk's spot in the bottom bar, so the Companion lives up here. -->
-          <button class="pill icon" class:on={view === "talk"} aria-current={view === "talk" ? "page" : undefined} onclick={() => goTo("talk")} aria-label="Talk to the Companion"><Icon name="talk" size={18} /></button>
-        {/if}
         {#if !locked && (isOther || !inTauri())}
           <button class="pill me" onclick={openMe} aria-label={isOther ? "Your journal and devices" : "Settings"}><Icon name="settings" size={18} /></button>
         {/if}
@@ -2233,7 +2093,7 @@
             <strong>Your computer can't be reached.</strong>
             {#if net.ready}
               Check, Look up and Help work on this phone. New doses, moments and entries save here and are sent when it's
-              back. Editing, Stats and Talk wait for it.
+              back. Editing and Stats wait for it.
             {:else}
               Help works on this phone. Check and Look up will too, once this phone has been connected long enough to save
               the dose reference. New entries still save here and are sent when it's back.
@@ -2806,66 +2666,6 @@
       {/if}
     {/if}
 
-    <!-- ================= TALK ================= -->
-    {#if view === "talk"}
-      <section class="pane">
-        <h1>Companion</h1>
-        {#if companionEnabled === false}
-          <p class="muted">The Companion isn't turned on. It's optional: turn it on in Settings on your server if you want it. Everything else works either way.</p>
-        {:else if net.offline}
-          <p class="muted">
-            Talk runs on your computer's local model, so it's unavailable until your computer can be reached. Help, Check and
-            Look up still work on this phone.
-          </p>
-          <button disabled={busy} onclick={loadAi}>Try again</button>
-        {:else if !ai}
-          <p class="muted">Couldn't ask the server about its local model.</p>
-          <button disabled={busy} onclick={loadAi}>Try again</button>
-        {:else if !ai.installed}
-          <p class="muted">
-            The Companion runs on a local model, and your server doesn't have one installed. Install it
-            there — it's a big download, not something to start from a phone.
-          </p>
-        {:else if !ai.running}
-          <p class="muted">The local model isn't running on your server right now. Everything else still works.</p>
-          <button class="primary" disabled={busy || waking} onclick={wakeAi}>{waking ? "Starting it…" : "Start it on the server"}</button>
-        {:else if !models.length}
-          <p class="muted">The model server is running, but no models are installed. Add one on your server.</p>
-          <button disabled={busy} onclick={loadAi}>Check again</button>
-        {:else}
-          {#if models.length > 1}
-            <label for="model">Model</label>
-            <select id="model" bind:value={model}>
-              {#each models as m}<option>{m}</option>{/each}
-            </select>
-          {/if}
-          {#if chatCrisis && chatCrisis.level !== "none"}
-            <div class="banner note" role="status">
-              <strong>{chatCrisis.headline}</strong>
-              {#if chatCrisis.presentation === "offer" && !chatCrisisShown}
-                <div class="pair">
-                  <button onclick={() => (chatCrisisShown = true)}>Show me some options</button>
-                  <button class="ghost" onclick={() => (chatCrisis = null)}>No thanks</button>
-                </div>
-              {:else}
-                {@render resourceList(chatCrisis.resources)}
-                <button class="ghost" onclick={() => (chatCrisis = null)}>Dismiss</button>
-              {/if}
-            </div>
-          {/if}
-          <div class="chat" aria-live="polite">
-            {#each chat as m}
-              <p class="msg {m.role}">{m.content}</p>
-            {/each}
-            {#if thinking}<p class="msg assistant muted">…</p>{/if}
-          </div>
-          <label class="sr" for="ask">Message</label>
-          <textarea id="ask" rows="2" placeholder="Say anything" bind:value={ask}></textarea>
-          <button class="primary" disabled={thinking || !ask.trim()} onclick={send}>Send</button>
-        {/if}
-      </section>
-    {/if}
-
     {/if}
 
     <!-- ================= messages: next to the thumb, announced ================= -->
@@ -2895,19 +2695,15 @@
     {#if !locked}
     <nav aria-label="Sections">
       <button class:on={view === "today"} aria-current={view === "today" ? "page" : undefined} onclick={() => goTo("today")}><Icon name="today" />Today</button>
-      <button class:on={view === "journal" && !(navSlot === "stats" && journalMode === "stats")} aria-current={view === "journal" ? "page" : undefined} onclick={() => {
+      <button class:on={view === "journal" && journalMode !== "stats"} aria-current={view === "journal" ? "page" : undefined} onclick={() => {
         // Tapped again while reading an entry: back to the list, like "‹ Journal".
         if (view === "journal" && open) { open = null; building = false; }
-        if (navSlot === "stats") journalMode = "entries";
+        journalMode = "entries";
         goTo("journal");
       }}><Icon name="journal" />Journal</button>
       <button class="plus" aria-label="New: log a dose, a moment, a trip report, or a note" onclick={() => (sheet = "new")}><span class="plus-glyph" aria-hidden="true">＋</span><span aria-hidden="true">New</span></button>
       <button class:on={view === "check"} aria-current={view === "check" ? "page" : undefined} onclick={() => goTo("check")}><Icon name="check" />Check</button>
-      {#if navSlot === "stats"}
-        <button class:on={view === "journal" && journalMode === "stats"} aria-current={view === "journal" && journalMode === "stats" ? "page" : undefined} onclick={goStats}><Icon name="stats" />Stats</button>
-      {:else if companionEnabled === true}
-        <button class:on={view === "talk"} aria-current={view === "talk" ? "page" : undefined} onclick={() => goTo("talk")}><Icon name="talk" />Talk</button>
-      {/if}
+      <button class:on={view === "journal" && journalMode === "stats"} aria-current={view === "journal" && journalMode === "stats" ? "page" : undefined} onclick={goStats}><Icon name="stats" />Stats</button>
     </nav>
     {/if}
 
@@ -3878,12 +3674,6 @@
   .call { display: inline-flex; align-items: center; min-height: var(--tap-min); color: var(--accent); font-weight: 700; font-size: var(--fs-h); }
   .receipt { border: 1px solid var(--ok); border-radius: 10px; padding: 0.6rem 0.8rem; margin-bottom: 0.8rem; }
   .receipt p { margin: 0 0 0.3rem; }
-
-  /* ---------- chat ---------- */
-  .chat { max-height: 50vh; overflow-y: auto; margin-bottom: 0.6rem; }
-  .msg { border-radius: 12px; padding: 0.6rem 0.75rem; margin: 0 0 0.5rem; white-space: pre-wrap; }
-  .msg.user { background: var(--surface-2); }
-  .msg.assistant { background: var(--note-bg); }
 
   /* ---------- the sticky action bar on an entry ---------- */
   .actionbar {
