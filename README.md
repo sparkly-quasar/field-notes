@@ -92,9 +92,12 @@ export need the installed app.
   days before, and drawn on the arcs chart. Add limits in your own words, and
   tick through an optional **Getting ready** list (tested what you have,
   regular medications, someone who knows where you'll be, who to call, water,
-  a way home, rest), plus items of your own. Afterwards, pick the trip report
-  a plan was for, or say it didn't happen, and see the plan beside what you
-  logged, substance by substance. Nothing planned ever counts as taken, and
+  a light meal beforehand, a way home, rest), plus items of your own. Tag
+  someone who shares your server under who'll be there and they're sent the
+  whole plan to add or decline. **Start trip report** from a plan when the
+  time comes, with its first dose filled in (not logged). Afterwards, pick
+  the trip report a plan was for, or say it didn't happen, and see the plan
+  beside what you logged, substance by substance. Nothing planned ever counts as taken, and
   discarding a plan leaves nothing of it in the journal file.
 - **Dose reference** — dose ranges, durations, and graded interaction data for
   hundreds of substances, bundled with the app and available offline. Search the

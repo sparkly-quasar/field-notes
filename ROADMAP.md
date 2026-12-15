@@ -21,7 +21,7 @@ most for the longer-term picture of community organisations hosting servers
 that members use from a mobile app. `docs/PRIVACY.md` is the plain-language
 account of where this stands; keep it true whenever anything here changes.
 
-### Phase 0: shorten the window (shipped on this branch)
+### Phase 0: shorten the window (shipped in v0.42.0)
 
 - **Lock my journal now,** from the person's own phone (`person_lock`, phones of
   people other than the owner only, answers while locked).
@@ -68,7 +68,7 @@ should be built so they can move to this without changing what people see.
 
 ---
 
-## Removed: the Companion and AI text import (owner's decision, 2026-12-15)
+## Removed in v0.42.0: the Companion and AI text import (owner's decision, 2026-12-15)
 
 The local AI is gone: the Companion chat (desktop Talk tab, phone Talk, the
 live screen's chat), AI "Import from text", Ollama install and model
@@ -397,7 +397,7 @@ learning is.
      phone or laptop that can't reach its computer says plans need it (no
      outbox: a plan only matters before it happens).
 2. **Start from a plan.** First set aside (2026-12-12), then asked for by the
-   owner (2026-12-15); built, not yet released. **Start trip report** at the
+   owner (2026-12-15); **shipped in v0.42.0.** **Start trip report** at the
    bottom of a plan (not shown once it's set beside a report or marked as not
    happened) saves the plan if it has changes, starts a live trip report now
    with the plan's name, intention and setting, and sets the plan beside it
@@ -437,10 +437,10 @@ learning is.
    be (Never Use Alone's number shows when the plan says "On my own"), who to
    call (Get help, Fireside Project), water and food, a way home that isn't
    driving, time to rest. Plus up to 20 of the person's own. Added 2026-12-15
-   (owner's request): eat a light meal 2-3 hours before dosing. Ticks save with
-   the plan. Nothing waits on them, and there's no count of how many are done.
-5. **Tag who'll be there.** Owner's idea and decisions (2026-12-15), built,
-   not yet released.
+   (owner's request, shipped in v0.42.0): eat a light meal 2-3 hours before
+   dosing. Ticks save with the plan. Nothing waits on them, and there's no count of how many are done.
+5. **Tag who'll be there.** Owner's idea and decisions (2026-12-15),
+   **shipped in v0.42.0.**
    - Under **Who'll be there**, unless the plan says "On my own", the person can
      tag someone who shares the server. The list is the one dose tagging uses:
      only people the two of them have each let the other tag (tagging.rs).

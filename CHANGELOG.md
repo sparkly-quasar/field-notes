@@ -11,7 +11,7 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
-## Unreleased
+## v0.42.0
 
 - **The Companion and AI import are gone.** Field Notes no longer has a chat
   or uses a local AI model, so the Talk tab, AI "Import" and the Companion
@@ -37,6 +37,21 @@ The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
   Settings.
 - **The live trip report is one column,** with the timeline and logging
   across the full width.
+- **Tag who'll be there in a plan.** Under **Who'll be there**, you can tag
+  someone who shares your server, from the same people you can tag in a dose.
+  When you save, they're sent the whole plan (intention, setting, every
+  planned dose with its amount and timing, limits and what's ticked on the
+  prep list) so they know what they'd be agreeing to. They can add it to
+  their own plans or decline, and you see which. Who else is tagged and how
+  it went stay with you. Save again and a tag still waiting gets the new
+  version; untag them or discard the plan and it's taken back.
+- **Start a trip report from a plan.** **Start trip report** at the bottom of
+  a plan starts a live trip report with the plan's name, intention and
+  setting, sets the plan beside it, and fills the first planned dose into the
+  dose form. It's filled in, not logged: you log it when you take it.
+- **Getting ready** adds "Eat a light meal 2-3 hours before dosing".
+- **Settings on the phone shows your server's version,** for everyone who
+  uses the server, even with a locked journal.
 
 ## v0.41.0
 
