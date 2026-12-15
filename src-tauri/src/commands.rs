@@ -1746,6 +1746,19 @@ pub fn set_phone_can_update(prefs: State<'_, Prefs>, allowed: bool) -> Result<Se
     prefs.update(|p| p.phone_can_update = allowed)
 }
 
+/// Say this server hosts a community (people.rs, rule 7): nobody else's password is
+/// kept here, and every journal locks when unused. Desktop only: never on the
+/// portal allowlist.
+#[tauri::command]
+pub fn set_community_hosting(
+    prefs: State<'_, Prefs>,
+    people: State<'_, crate::people::People>,
+    on: bool,
+) -> Result<ServerPrefs, String> {
+    people.set_community(on)?;
+    prefs.update(|p| p.community_hosting = on)
+}
+
 /// Let other people on this server install updates from their own devices.
 /// Desktop only: never on the portal allowlist.
 #[tauri::command]

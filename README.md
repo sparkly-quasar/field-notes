@@ -294,7 +294,9 @@ so updating never touches it.
 A Field Notes server can hold a journal for each person who uses it: partners,
 housemates, a group of friends. Each journal is encrypted with a password only
 its person knows, and the server's owner sees names, device counts and whether a
-journal is locked, never entries. It's reasonably safe for a small group who
+journal is locked, never entries. You are still trusting whoever runs it:
+[what the person running a server can and can't see](docs/PRIVACY.md) spells out
+what's protected and what isn't yet. It's reasonably safe for a small group who
 trust whoever runs the server, set up like this:
 
 - **Everyone uses their own Tailscale account.** Don't sign anyone in to yours:
@@ -306,7 +308,12 @@ trust whoever runs the server, set up like this:
 - **The owner is trusted.** Their journal lives on the owner's computer, and
   removing someone deletes their journal. While a journal is unlocked it's open
   in the program's memory, so someone with full control of that computer and the
-  skill to inspect a running program could reach it.
+  skill to inspect a running program could reach it. **Lock your journal** from
+  your phone when you're done; it also locks itself once it's gone unused for a
+  while (8 hours unless you choose 1 or 24).
+- **For a group or organisation, turn on "This server hosts a community"**
+  (Settings → Devices & sync → People). The server then never keeps anyone's
+  password and every journal locks when it isn't being used.
 - **Use a long password,** and leave "keep my journal unlocked on this server"
   off unless the server has to unlock itself after a reboot: it puts your
   password in the owner's system keychain.

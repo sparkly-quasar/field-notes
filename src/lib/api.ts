@@ -740,6 +740,10 @@ export interface DbStatus {
   remembered?: boolean;
   /** This device has a PIN it can unlock with (people.rs, rule 5). */
   pin?: boolean;
+  /** Minutes unused before the journal locks itself; 0 is only on a restart (rule 6). */
+  lock_after?: number;
+  /** The server hosts a community: it never keeps the password (rule 7). */
+  community?: boolean;
 }
 export const dbStatus = () => invoke<DbStatus>("db_status");
 export const unlockDb = (passphrase: string) => invoke<void>("unlock_db", { passphrase });
@@ -817,6 +821,9 @@ export interface ServerPrefs {
   discreet_available: boolean;
   /** Runs from the menu bar / system tray instead of the Dock / taskbar. */
   menu_bar: boolean;
+  /** This server hosts a community: nobody else's password is kept here, and every
+   *  journal locks when unused (people.rs, rule 7). */
+  community_hosting: boolean;
 }
 export interface KeychainStatus {
   /** The journal is encrypted, so there's a password to remember at all. */
@@ -928,6 +935,10 @@ export const personSetPin = (pin: string | null, password: string | null = null)
   invoke<{ status: DbStatus; sealed: string | null }>("person_set_pin", { pin, password });
 /** Unlock your journal with this device's PIN and the sealed copy it kept. */
 export const personPinUnlock = (pin: string, sealed: string) => invoke<DbStatus>("person_pin_unlock", { pin, sealed });
+/** Close this person's journal on the server now (people.rs, rule 6). */
+export const personLock = () => invoke<DbStatus>("person_lock");
+/** How soon, in minutes unused, it closes by itself; 0 is only on a restart. */
+export const personLockAfter = (minutes: number) => invoke<DbStatus>("person_lock_after", { minutes });
 export const myDevices = () => invoke<MyDevice[]>("my_devices");
 /** Pair another device of yours. `origin` is where this phone reached the server,
  *  so the returned QR code points at the same place. */
@@ -1016,6 +1027,8 @@ export const setMenuBar = (on: boolean) => invoke<ServerPrefs>("set_menu_bar", {
 export const setPhoneCanUpdate = (allowed: boolean) => invoke<ServerPrefs>("set_phone_can_update", { allowed });
 /** Desktop only: let other people's devices install updates here too. Not on the portal allowlist. */
 export const setOthersCanUpdate = (allowed: boolean) => invoke<ServerPrefs>("set_others_can_update", { allowed });
+/** Desktop only: say this server hosts a community (people.rs, rule 7). */
+export const setCommunityHosting = (on: boolean) => invoke<ServerPrefs>("set_community_hosting", { on });
 
 // ---- updating the server from a phone (see src-tauri/src/server_update.rs) ----
 export interface ServerUpdateStatus {

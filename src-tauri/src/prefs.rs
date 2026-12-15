@@ -50,6 +50,11 @@ pub struct ServerPrefs {
     /// Dock or taskbar; closing the window hides it. See `tray.rs`.
     #[serde(default)]
     pub menu_bar: bool,
+    /// This server hosts a community, not just a household: nobody else's password
+    /// is ever kept here, and every journal locks when it isn't being used
+    /// (`people.rs`, rule 7). Off by default; only settable at the computer.
+    #[serde(default)]
+    pub community_hosting: bool,
 }
 
 pub struct Prefs {

@@ -215,9 +215,20 @@ pub fn run() {
             // asked it to, in Settings, on this machine. See `portal.rs`.
             app.manage(portal::Portal::default());
             app.manage(devices::Devices::load(dir.join("devices.json")));
-            app.manage(people::People::load(&dir));
+            let prefs = prefs::Prefs::load(dir.join("server.json"));
+            let people = people::People::load(&dir);
+            if let Err(e) = people.set_community(prefs.get().community_hosting) {
+                eprintln!("community hosting: {e}");
+            }
+            app.manage(people);
             app.manage(tagging::Tagging::load(dir.join("tagging.json")));
-            app.manage(prefs::Prefs::load(dir.join("server.json")));
+            app.manage(prefs);
+            // Other people's journals close themselves when unused (people.rs, rule 6).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                handle.state::<people::People>().lock_idle(std::time::Instant::now());
+            });
             app.manage(owner_auth::OwnerAuth::new(dir.join("phone_pin.json")));
             // The built-in Tailscale: idle until the user connects this computer.
             app.manage(tailnet::Tailnet::new(&dir));
@@ -265,6 +276,7 @@ pub fn run() {
             commands::server_update_install,
             commands::set_phone_can_update,
             commands::set_others_can_update,
+            commands::set_community_hosting,
             commands::phone_pin_status,
             commands::set_phone_pin,
             commands::set_menu_bar,

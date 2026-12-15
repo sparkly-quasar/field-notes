@@ -87,6 +87,7 @@
     setServerPrefs,
     setPhoneCanUpdate,
     setOthersCanUpdate,
+    setCommunityHosting,
     phonePinStatus,
     setPhonePin,
     type PhonePinStatus,
@@ -367,7 +368,7 @@
   let removeTyped = $state("");
   // Serving for your other devices: start with the app, open at login, and the
   // opt-in keychain password so a reboot doesn't leave everything locked out.
-  let sprefs = $state<ServerPrefs>({ serve_on_launch: false, served_https: null, builtin_tailnet: false, tailscale_app: false, phone_can_update: false, others_can_update: false, discreet_available: false, menu_bar: false });
+  let sprefs = $state<ServerPrefs>({ serve_on_launch: false, served_https: null, builtin_tailnet: false, tailscale_app: false, phone_can_update: false, others_can_update: false, discreet_available: false, menu_bar: false, community_hosting: false });
   let loginStart = $state(false);
   let kc = $state<KeychainStatus>({ applicable: false, remembered: false });
   let kcPass = $state("");
@@ -2031,6 +2032,22 @@
     }
   }
 
+  async function toggleCommunityHosting() {
+    portalErr = null;
+    const on = !sprefs.community_hosting;
+    const kept = people.filter((p) => p.remembered).map((p) => p.name);
+    if (on && kept.length && !confirm(
+      `${kept.join(", ")} ${kept.length === 1 ? "keeps their" : "keep their"} journal unlocked on this computer. ` +
+      "Hosting a community forgets those passwords now, so after the next restart they'll need to unlock from their own devices. Continue?",
+    )) return;
+    try {
+      sprefs = await setCommunityHosting(on);
+      people = await peopleList();
+    } catch (e) {
+      portalErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   async function toggleLoginStart() {
     portalErr = null;
     try {
@@ -3668,6 +3685,22 @@
               They're still trusting you: their journal lives on this computer, and removing them deletes it. Each person
               joins with their own Tailscale account and you share just this computer with them; the steps show when
               you pair their first device.
+            </p>
+            <label class="share">
+              <input type="checkbox" checked={sprefs.community_hosting} onchange={toggleCommunityHosting} />
+              This server hosts a community
+            </label>
+            <p class="muted small">
+              {#if sprefs.community_hosting}
+                On. This computer never keeps anyone else's password, so nobody's journal opens by itself after a
+                restart, and every journal locks when it hasn't been used for a while (each person picks 1, 8 or 24
+                hours). Turn this on for a group, an organisation or anyone you don't share a home with.
+              {:else}
+                For a group or an organisation rather than a household. When it's on, this computer never keeps anyone
+                else's password (so "keep my journal unlocked on this server" goes away) and every journal locks when
+                it isn't being used. Either way, each person can lock their own journal from their phone.
+              {/if}
+              <a href="https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md" onclick={(e) => { e.preventDefault(); openUrl("https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md"); }}>What the person running a server can and can't see</a>
             </p>
             {#if people.length}
               <ul class="device-list">

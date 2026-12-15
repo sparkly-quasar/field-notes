@@ -31,9 +31,21 @@
 //!    the server forgets the key after [`PIN_TRIES`] wrong PINs. So the password
 //!    stays the only thing that can be guessed offline, and it stays long.
 //!
+//! 6. **An open journal closes itself.** A person can lock their journal from their
+//!    own device at any time, and it locks by itself once nobody has used it for a
+//!    while ([`LOCK_CHOICES`], their choice, [`DEFAULT_LOCK_MINS`] unless they pick
+//!    another). Only what reads or writes the journal counts as using it, not a
+//!    phone checking in. A journal kept unlocked here (rule 2) stays open, except
+//!    on a community server.
+//! 7. **On a community server the password is never kept.** The owner can say this
+//!    server hosts a community (`ServerPrefs::community_hosting`). Then nobody's
+//!    password goes in the keychain (any that were are forgotten at once), and
+//!    every journal locks when it isn't being used: "until a restart" isn't offered.
+//!
 //! The limit, said plainly in the app too: while a journal is unlocked it is open in
 //! this program's memory, so someone with full control of the computer and the
-//! skill to inspect a running process could reach it.
+//! skill to inspect a running process could reach it. Rules 6 and 7 shorten that
+//! window; only encryption on the person's own device would close it.
 
 use crate::{db, devices::OWNER, keychain, Db};
 use serde::{Deserialize, Serialize};
@@ -53,6 +65,12 @@ pub const MAX_PIN: usize = 12;
 /// Wrong PINs allowed on one device before the server forgets that device's PIN
 /// and only the password will do. Counted on disk, so a restart doesn't reset it.
 pub const PIN_TRIES: u32 = 5;
+/// How long a journal may sit open and unused before it locks itself, in minutes,
+/// as a person may choose it. 0 is "only when the server restarts".
+pub const LOCK_CHOICES: &[u32] = &[60, 8 * 60, 24 * 60, 0];
+/// Unless they choose otherwise: long enough to outlast most sits without asking
+/// for the password again, short enough that a journal doesn't stay open for days.
+pub const DEFAULT_LOCK_MINS: u32 = 8 * 60;
 
 /// One device's PIN (rule 5). `key` unseals the copy of the password that only that
 /// device holds; on its own it opens nothing.
@@ -73,6 +91,9 @@ struct Person {
     /// The password is kept in the keychain so the journal reopens after a restart.
     #[serde(default)]
     remembered: bool,
+    /// Their choice from [`LOCK_CHOICES`]; `None` is [`DEFAULT_LOCK_MINS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lock_after: Option<u32>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -106,6 +127,11 @@ pub struct PersonStatus {
     pub remembered: bool,
     /// The device asking has a PIN it can unlock with.
     pub pin: bool,
+    /// Minutes unused before the journal locks itself; 0 is only on a restart.
+    pub lock_after: u32,
+    /// This server hosts a community (rule 7): no keeping the password, no
+    /// "only on a restart".
+    pub community: bool,
 }
 
 struct Tries {
@@ -121,6 +147,10 @@ pub struct People {
     tries: Mutex<HashMap<u64, Tries>>,
     /// Held while `pins.json` is read and rewritten.
     pins: Mutex<()>,
+    /// When each open journal was last read or written (rule 6). Only in memory.
+    used: Mutex<HashMap<u32, Instant>>,
+    /// Rule 7. Mirrors `ServerPrefs::community_hosting`; set at launch and when it changes.
+    community: std::sync::atomic::AtomicBool,
 }
 
 fn now() -> u64 {
@@ -142,6 +172,8 @@ impl People {
             dbs: Mutex::new(HashMap::new()),
             tries: Mutex::new(HashMap::new()),
             pins: Mutex::new(()),
+            used: Mutex::new(HashMap::new()),
+            community: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -197,7 +229,7 @@ impl People {
             return Err(format!("There's already someone called {name}."));
         }
         reg.next_id = reg.next_id.max(OWNER) + 1;
-        let p = Person { id: reg.next_id, name, created_at: now(), remembered: false };
+        let p = Person { id: reg.next_id, name, created_at: now(), remembered: false, lock_after: None };
         reg.people.push(p.clone());
         self.save(&reg)?;
         drop(reg);
@@ -242,6 +274,7 @@ impl People {
             std::fs::remove_dir_all(&folder).map_err(|e| format!("Couldn't delete their journal: {e}"))?;
         }
         let _ = keychain::forget_person(id);
+        self.used.lock().unwrap().remove(&id);
         reg.people.retain(|p| p.id != id);
         self.save(&reg)
     }
@@ -279,7 +312,105 @@ impl People {
             person_name: p.name.clone(),
             remembered: p.remembered,
             pin: self.read_pins(id).contains_key(&device),
+            lock_after: self.lock_mins(p),
+            community: self.is_community(),
         })
+    }
+
+    // ---- locking (rules 6 and 7) ----
+
+    pub fn is_community(&self) -> bool {
+        self.community.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Rule 7. Turning it on forgets every kept password at once, so what the
+    /// owner sees in Settings ("passwords aren't kept") is true from that moment.
+    pub fn set_community(&self, on: bool) -> Result<(), String> {
+        self.community.store(on, std::sync::atomic::Ordering::SeqCst);
+        if !on {
+            return Ok(());
+        }
+        let mut reg = self.reg.lock().unwrap();
+        let mut changed = false;
+        for p in reg.people.iter_mut().filter(|p| p.remembered) {
+            let _ = keychain::forget_person(p.id);
+            p.remembered = false;
+            changed = true;
+        }
+        if changed {
+            self.save(&reg)?;
+        }
+        Ok(())
+    }
+
+    /// Minutes, as the person sees their choice. On a community server "only on a
+    /// restart" isn't allowed, so it reads as the default.
+    fn lock_mins(&self, p: &Person) -> u32 {
+        match p.lock_after.unwrap_or(DEFAULT_LOCK_MINS) {
+            0 if self.is_community() => DEFAULT_LOCK_MINS,
+            m => m,
+        }
+    }
+
+    /// How long this journal may sit unused, or `None` if it never locks itself.
+    fn idle_limit(&self, p: &Person) -> Option<Duration> {
+        if p.remembered && !self.is_community() {
+            return None; // They chose to keep it open here (rule 2).
+        }
+        match self.lock_mins(p) {
+            0 => None,
+            m => Some(Duration::from_secs(u64::from(m) * 60)),
+        }
+    }
+
+    /// Their choice of how soon it locks, from their own device.
+    pub fn set_lock_after(&self, id: u32, minutes: u32) -> Result<(), String> {
+        if !LOCK_CHOICES.contains(&minutes) {
+            return Err("That isn't one of the choices.".into());
+        }
+        if minutes == 0 && self.is_community() {
+            return Err("This server hosts a community, so journals always lock when they're not in use.".into());
+        }
+        let mut reg = self.reg.lock().unwrap();
+        let p = reg.people.iter_mut().find(|p| p.id == id).ok_or("No such person.")?;
+        p.lock_after = (minutes != DEFAULT_LOCK_MINS).then_some(minutes);
+        self.save(&reg)
+    }
+
+    /// Their journal was just read or written.
+    pub fn touch(&self, id: u32) {
+        self.touch_at(id, Instant::now());
+    }
+
+    fn touch_at(&self, id: u32, at: Instant) {
+        self.used.lock().unwrap().insert(id, at);
+    }
+
+    /// Close this person's journal now. Locking one that's already locked is fine.
+    pub fn lock(&self, id: u32) {
+        if let Some(db) = self.dbs.lock().unwrap().get(&id) {
+            *db.conn.lock().unwrap() = None;
+        }
+        self.used.lock().unwrap().remove(&id);
+    }
+
+    /// Lock every journal unused for longer than its person allows. Returns whose
+    /// were locked. Called once a minute (`lib.rs`).
+    pub fn lock_idle(&self, now: Instant) -> Vec<u32> {
+        let people = self.reg.lock().unwrap().people.clone();
+        let mut locked = Vec::new();
+        for p in &people {
+            let open = self.dbs.lock().unwrap().get(&p.id).is_some_and(|d| d.is_unlocked());
+            let Some(limit) = self.idle_limit(p).filter(|_| open) else { continue };
+            // Open with no use on record (kept unlocked, then that was turned
+            // off): the clock starts now rather than locking out of the blue.
+            let last = *self.used.lock().unwrap().entry(p.id).or_insert(now);
+            if now.saturating_duration_since(last) >= limit {
+                self.lock(p.id);
+                locked.push(p.id);
+            }
+        }
+        locked
     }
 
     /// How long this device must wait before another try, if at all.
@@ -333,6 +464,7 @@ impl People {
             *guard = Some(conn);
         }
         drop(guard);
+        self.touch(id);
         Ok(db)
     }
 
@@ -340,6 +472,9 @@ impl People {
     /// journal reopens by itself after a restart. Only from their own device.
     pub fn set_remember(&self, id: u32, device: u64, remember: bool, password: Option<&str>) -> Result<(), String> {
         let db = self.db(id).ok_or("No such person.")?;
+        if remember && self.is_community() {
+            return Err("This server hosts a community, so it never keeps anyone's password.".into());
+        }
         if remember {
             let pw = password.filter(|p| !p.is_empty()).ok_or("Type your password to keep it on the server.")?;
             if let Some(w) = self.wait(device) {
@@ -514,6 +649,7 @@ impl People {
             *guard = Some(conn);
         }
         drop(guard);
+        self.touch(id);
         Ok(db)
     }
 
@@ -536,6 +672,9 @@ impl People {
     /// At launch: reopen every journal whose person chose to keep it unlocked here.
     /// Returns the ones that opened, for the dose reference to be loaded into.
     pub fn open_remembered(&self) -> Vec<Arc<Db>> {
+        if self.is_community() {
+            return Vec::new(); // Rule 7; `set_community` already forgot them.
+        }
         let ids: Vec<u32> = self.reg.lock().unwrap().people.iter().filter(|p| p.remembered).map(|p| p.id).collect();
         let mut opened = Vec::new();
         for id in ids {
@@ -653,6 +792,84 @@ mod tests {
         assert!(!p.db(2).unwrap().is_unlocked());
         p.unlock(2, 7, "correct horse battery").unwrap();
         assert!(p.db(2).unwrap().is_unlocked());
+    }
+
+    #[test]
+    fn a_journal_left_unused_locks_itself_and_using_it_keeps_it_open() {
+        let p = people("idle");
+        p.add("Sam").unwrap();
+        p.unlock(2, 7, "correct horse battery").unwrap();
+        let t0 = Instant::now();
+        let hour = Duration::from_secs(3600);
+        p.touch_at(2, t0);
+        // Not yet: the default is eight hours.
+        assert!(p.lock_idle(t0 + 7 * hour).is_empty());
+        assert!(p.db(2).unwrap().is_unlocked());
+        // Used at seven hours, so eight hours after that it's still open...
+        p.touch_at(2, t0 + 7 * hour);
+        assert!(p.lock_idle(t0 + 14 * hour).is_empty());
+        // ...and at fifteen it locks, and says whose.
+        assert_eq!(p.lock_idle(t0 + 15 * hour), vec![2]);
+        assert!(!p.db(2).unwrap().is_unlocked());
+        assert_eq!(p.status(2, 7).unwrap().lock_after, DEFAULT_LOCK_MINS);
+    }
+
+    #[test]
+    fn each_person_chooses_how_soon_and_only_from_the_list() {
+        let p = people("choose");
+        p.add("Sam").unwrap();
+        p.unlock(2, 7, "correct horse battery").unwrap();
+        assert!(p.set_lock_after(2, 5).is_err(), "not a choice");
+        p.set_lock_after(2, 60).unwrap();
+        assert_eq!(p.status(2, 7).unwrap().lock_after, 60);
+        let t0 = Instant::now();
+        p.touch_at(2, t0);
+        assert_eq!(p.lock_idle(t0 + Duration::from_secs(61 * 60)), vec![2]);
+
+        // "Only on a restart": never by itself. The choice survives a reload.
+        p.unlock(2, 7, "correct horse battery").unwrap();
+        p.set_lock_after(2, 0).unwrap();
+        p.touch_at(2, t0);
+        assert!(p.lock_idle(t0 + Duration::from_secs(30 * 24 * 3600)).is_empty());
+        assert_eq!(People::load(&p.dir).status(2, 7).unwrap().lock_after, 0);
+    }
+
+    #[test]
+    fn locking_by_hand_closes_it_now_and_twice_is_fine() {
+        let p = people("lock");
+        p.add("Sam").unwrap();
+        p.unlock(2, 7, "correct horse battery").unwrap();
+        p.lock(2);
+        p.lock(2);
+        assert!(!p.db(2).unwrap().is_unlocked());
+        // Their PIN-free way back in is the password, as after a restart.
+        p.unlock(2, 7, "correct horse battery").unwrap();
+        assert!(p.db(2).unwrap().is_unlocked());
+    }
+
+    #[test]
+    fn a_community_server_keeps_no_password_and_always_locks() {
+        let p = people("community");
+        p.add("Sam").unwrap();
+        p.unlock(2, 7, "correct horse battery").unwrap();
+        p.set_lock_after(2, 0).unwrap();
+        // Kept unlocked here, as a household server allows. (Set directly: the
+        // keychain isn't there in tests.)
+        p.reg.lock().unwrap().people[0].remembered = true;
+        let t0 = Instant::now();
+        p.touch_at(2, t0);
+        assert!(p.lock_idle(t0 + Duration::from_secs(48 * 3600)).is_empty(), "kept open by their choice");
+
+        p.set_community(true).unwrap();
+        let st = p.status(2, 7).unwrap();
+        assert!(st.community);
+        assert!(!st.remembered, "turning it on forgets kept passwords at once");
+        assert_eq!(st.lock_after, DEFAULT_LOCK_MINS, "'only on a restart' reads as the default");
+        assert!(!People::load(&p.dir).list()[0].remembered, "and that's saved");
+        assert!(p.set_remember(2, 7, true, Some("correct horse battery")).unwrap_err().contains("community"));
+        assert!(p.set_lock_after(2, 0).unwrap_err().contains("community"));
+        assert!(p.open_remembered().is_empty());
+        assert_eq!(p.lock_idle(t0 + Duration::from_secs(9 * 3600)), vec![2]);
     }
 
     #[test]

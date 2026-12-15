@@ -227,6 +227,14 @@ fn api<R: Runtime>(app: &AppHandle<R>, paired: &AtomicBool, command: &str, mut r
             ));
             return;
         }
+        // Reading or writing their journal is using it (people.rs, rule 6). A phone
+        // checking in, Help and the checker hold no journal data and don't count,
+        // or an idle phone left open would keep the journal open forever.
+        if !locked && !LOCKED_OK.contains(&command) {
+            if let Some(p) = people.as_ref() {
+                p.touch(who.person);
+            }
+        }
     }
 
     let mut body = String::new();
@@ -504,6 +512,10 @@ pub const EXPOSED: &[&str] = &[
     "unpair_my_device",
     "person_change_password",
     "export_my_journal",
+    // Closing their own journal on this server now, and choosing how soon it closes
+    // by itself when unused (people.rs, rules 6 and 7).
+    "person_lock",
+    "person_lock_after",
     // The owner's phone, managing the owner's own devices: listing is free, but
     // pairing or un-pairing asks for the journal's password or the phone PIN
     // (owner_auth.rs, owner's request 2026-10-03). This says which to ask for.
@@ -541,6 +553,8 @@ fn others_may_update<R: Runtime>(app: &AppHandle<R>) -> bool {
 /// as it always has. (The owner may pair from a phone, but only with the journal's
 /// password or the phone PIN: see `owner_auth.rs`.)
 pub const OTHERS_ONLY: &[&str] = &[
+    "person_lock",
+    "person_lock_after",
     "person_unlock",
     "person_remember",
     "person_set_pin",
@@ -554,6 +568,8 @@ pub const OTHERS_ONLY: &[&str] = &[
 /// password.
 pub const LOCKED_OK: &[&str] = &[
     "db_status",
+    // Locking an already locked journal is a no-op, and must never be refused.
+    "person_lock",
     "person_unlock",
     "person_pin_unlock",
     "check_combo",
@@ -770,6 +786,16 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
             people
                 .set_remember(who.person, who.device, remember, password.as_deref())
                 .map_err(DispatchError::Failed)?;
+            ok(people.status(who.person, who.device))
+        }
+        "person_lock" => {
+            let people = app.state::<People>();
+            people.lock(who.person);
+            ok(people.status(who.person, who.device))
+        }
+        "person_lock_after" => {
+            let people = app.state::<People>();
+            people.set_lock_after(who.person, arg(&args, "minutes")?).map_err(DispatchError::Failed)?;
             ok(people.status(who.person, who.device))
         }
         "person_change_password" => {
@@ -1050,6 +1076,36 @@ mod tests {
         let handle = app.handle().clone();
         let port = start(&handle).expect("portal starts").port.unwrap();
         (handle, port, owner_token, sam_token)
+    }
+
+    /// Someone closes their own journal from their phone; the owner can't do it
+    /// for them, and locking needs no password, so a phone that's about to be
+    /// handed over can always do it.
+    #[test]
+    fn a_person_locks_their_own_journal_from_their_phone() {
+        let (app, port, owner, sam) = serving_two();
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        assert_eq!(post(port, "list_experiences", Some(&sam), json!({})).0, 200);
+
+        assert_eq!(post(port, "person_lock", Some(&owner), json!({})).0, 403, "not the owner's to lock");
+        let (status, body) = post(port, "person_lock", Some(&sam), json!({}));
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["unlocked"], false);
+        let (status, body) = post(port, "list_experiences", Some(&sam), json!({}));
+        assert_eq!(status, 503, "{body}");
+        assert!(body.contains("\"locked\":true"), "{body}");
+        assert_eq!(post(port, "person_lock", Some(&sam), json!({})).0, 200, "locking a locked journal is fine");
+        assert_eq!(post(port, "emergency_resources", Some(&sam), json!({})).0, 200, "Help never waits");
+
+        // How soon it locks by itself: their choice, from the list.
+        assert_eq!(post(port, "person_lock_after", Some(&sam), json!({ "minutes": 60 })).0, 503, "needs the journal open");
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        assert_eq!(post(port, "person_lock_after", Some(&sam), json!({ "minutes": 7 })).0, 400);
+        let (status, body) = post(port, "person_lock_after", Some(&sam), json!({ "minutes": 60 }));
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["lock_after"], 60);
+        assert_eq!(post(port, "person_lock_after", Some(&owner), json!({ "minutes": 60 })).0, 403);
+        drop(app);
     }
 
     fn new_session(title: &str) -> Value {

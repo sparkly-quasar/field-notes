@@ -45,6 +45,8 @@
     personSetPin,
     personPinUnlock,
     personRemember,
+    personLock,
+    personLockAfter,
     myDevices,
     pairOwnDevice,
     unpairMyDevice,
@@ -858,6 +860,27 @@
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       backedUp = true;
       dismissBackupNudge();
+    });
+
+  /** Close the journal on the server now (people.rs, rule 6). Needs no password,
+   *  so it's always one tap, say before handing the phone to someone. */
+  const lockNow = () =>
+    run("lock", async () => {
+      me = await personLock();
+      open = null;
+      building = false;
+      closeSheet();
+    });
+
+  const LOCK_LABELS: [number, string][] = [
+    [60, "1 hour"],
+    [8 * 60, "8 hours"],
+    [24 * 60, "24 hours"],
+    [0, "Only on a restart"],
+  ];
+  const setLockAfter = (minutes: number) =>
+    run("lockafter", async () => {
+      me = await personLockAfter(minutes);
     });
 
   const setRemember = (on: boolean) =>
@@ -3139,6 +3162,33 @@
             <p>
               <strong>Your journal is yours.</strong> Nobody else who uses this server can see it, and the person who runs
               the server can't read it without your password.
+              <a href="https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">What they can and can't see</a>
+            </p>
+            <button class="primary" disabled={busy} onclick={lockNow}>{busyKey === "lock" ? "Locking…" : "Lock my journal now"}</button>
+            <p class="muted small">
+              Closes it on the server straight away, for all your devices. Open it again with your password{canPin ? " or PIN" : ""}.
+              Help and Check keep working while it's locked.
+            </p>
+
+            <h3 class="sec">Lock it when I'm not using it</h3>
+            <div class="seg" role="radiogroup" aria-label="Lock my journal after it's unused for">
+              {#each LOCK_LABELS.filter(([m]) => m !== 0 || !me?.community) as [m, label] (m)}
+                <button role="radio" aria-checked={me?.lock_after === m} class:on={me?.lock_after === m}
+                  disabled={busy} onclick={() => setLockAfter(m)}>{label}</button>
+              {/each}
+            </div>
+            <p class="muted small">
+              {#if me?.lock_after === 0}
+                Your journal stays open on the server until it restarts or you lock it.
+              {:else}
+                After this long without you reading or writing anything, your journal locks on the server by itself.
+              {/if}
+              {#if me?.remembered}
+                While you keep it unlocked on this server (below), it doesn't lock by itself.
+              {/if}
+              {#if me?.community}
+                This server hosts a community, so journals always lock when they aren't being used.
+              {/if}
             </p>
           {/if}
 
@@ -3280,7 +3330,12 @@
           {/if}
 
           <h3 class="sec">Keep my journal unlocked on this server</h3>
-          {#if me.remembered}
+          {#if me.community}
+            <p>
+              <strong>Not available here.</strong> This server hosts a community, so it never keeps anyone's password.
+              When it restarts, your journal stays locked until you open it from one of your devices.
+            </p>
+          {:else if me.remembered}
             <p>
               <strong>On.</strong> Your password is kept in the server computer's keychain, so your journal opens by
               itself after a restart. Anyone who can log in to that computer could open it too.
@@ -3311,7 +3366,8 @@
           <p class="muted small">
             While your journal is unlocked it is open in the server's memory, so someone with full control of that
             computer and the skill to inspect a running program could reach it. This protects you from other people who
-            share the server, not from a determined person who controls the machine.
+            share the server, not from a determined person who controls the machine. Locking it when you're done keeps
+            that window short.
           </p>
           {/if}
         {:else if sheet === "help"}

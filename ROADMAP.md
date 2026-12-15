@@ -13,6 +13,61 @@ sibling project **`sparkly-quasar/cairn`**.
 
 ---
 
+## Data trust: the host can't read anyone else's journal (owner's goal, 2026-12-15)
+
+The aim, in the owner's words: the server host can't read anyone else's journal
+unless it's something shared (a tag, or future social features). It matters
+most for the longer-term picture of community organisations hosting servers
+that members use from a mobile app. `docs/PRIVACY.md` is the plain-language
+account of where this stands; keep it true whenever anything here changes.
+
+### Phase 0: shorten the window (shipped on this branch)
+
+- **Lock my journal now,** from the person's own phone (`person_lock`, phones of
+  people other than the owner only, answers while locked).
+- **Idle auto-lock** (people.rs rule 6): a journal nobody has read or written for
+  `lock_after` minutes locks itself, checked every minute. Each person picks 1,
+  8 or 24 hours or "only on a restart"; 8 hours unless they choose. Pings and
+  other `LOCKED_OK` calls don't count as use. A journal kept unlocked in the
+  keychain stays open, except on a community server.
+- **Community hosting** (`ServerPrefs::community_hosting`, people.rs rule 7): no
+  password is ever kept in the keychain (turning it on forgets any that were),
+  and "only on a restart" isn't offered.
+- **`docs/PRIVACY.md`,** linked from the README and from People in Settings.
+
+Considered and left out: making a community server refuse the operator their
+own journal. It doesn't change what the operator can read of anyone else's, and
+it would change the desktop app throughout. Revisit if operators asking for it
+turns out to be a real thing.
+
+### Phase 1: decrypt only on the person's device (design, needs the signed app)
+
+What Phase 0 can't fix all comes from decrypting on the server: the password
+reaches it, the open journal sits in its memory, and the phone page it serves
+could be modified. The fix is end-to-end encryption: the phone holds the key,
+the server stores and syncs ciphertext and never sees the password.
+
+- **Prerequisite: a signed mobile app** from an app store, so the code that
+  decrypts doesn't come from the server. Doing E2E inside the served `/m` page
+  would be theatre, since the server could serve a page that leaks the key.
+- **What moves to the phone:** the journal (or an encrypted log of changes the
+  server relays), stats, search and the checks that read history. The wasm core
+  already runs the checks on the phone, which makes this less of a rewrite than
+  it sounds.
+- **Open questions:** sync and conflict model across a person's devices; how a
+  laptop joins (it would hold the key too); recovery (still none without the
+  password, which has to be said plainly); what the operator's own journal does.
+- **Metadata stays visible** to the server even then (who, when, how much).
+  Reduce what's stored, and say so in PRIVACY.md, rather than promise otherwise.
+
+### Phase 2: sharing on public keys (after Phase 1)
+
+Tags, shared trip reports and sitter handoffs encrypted to the recipients'
+public keys rather than readable by the server. The social features above
+should be built so they can move to this without changing what people see.
+
+---
+
 ## Removed: the Companion and AI text import (owner's decision, 2026-12-15)
 
 The local AI is gone: the Companion chat (desktop Talk tab, phone Talk, the
