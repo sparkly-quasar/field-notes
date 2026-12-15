@@ -279,6 +279,93 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Planned: preparation and integration (owner's request, 2026-12-10)
+
+Plan (v0.40.0, below) now covers the practical side of preparing, and its
+**How it went** comparison is the first piece of looking back. What's still
+missing is the reflective side: questions that help someone prepare inwardly
+before a session, and integrate what happened in the days and weeks after.
+**Nothing here is decided yet** unless it says so.
+
+**What exists today:**
+
+- **Before, in Plan:** title and time, intention, setting, who'll be there
+  (with tagging, built but not released), planned doses with ranges and the
+  timed check, free-text **Limits**, and the **Getting ready** list: eight
+  practical items (`PREP` in `plan.ts`) plus up to 20 of the person's own,
+  never a gate and never counted.
+- **Before, without a plan:** the optional "What's your intention?" when a
+  live session starts (v0.16.0), and the entry's intention and setting fields.
+  **Start trip report** from a plan (built, not released) carries the plan's
+  intention and setting into the live session.
+- **After:** a free-text write-up that opens with "You set out to: …", then a
+  rating; write-ups asked for only by kind (v0.22.1); "a reflection is never
+  owed". A plan linked through **How it went** shows planned beside taken
+  (`PlanCompare.svelte`), and the trip report shows it as **Planned ahead**
+  (`PlanForEntry.svelte`). It ends "Something to notice, not a score."
+- **Export:** the entry PDF's picker has set and setting, moments, write-up and
+  rating. It doesn't include the plan.
+- **Gone:** the Companion was removed on 2026-12-15, so its support-style
+  picker and "talk a past session through" are no longer part of this. Any
+  prompting here is written text, not a conversation.
+
+**What's missing:**
+
+- **Reflective preparation.** Beyond intention: expectations, worries going in,
+  what's going on in life right now, how hard material will be met, what
+  support is wanted from a sitter, plans for the day after.
+- **Integration prompts** after the write-up: what stood out, what's being
+  carried forward, what to do with it.
+- **Later look-backs** (for example the next day, a week and a month after)
+  that return to the session and ask what has changed since.
+- **Any standard measure.** Candidates: the Emotional Breakthrough Inventory
+  (EBI; Roseman et al., 2019), the Challenging Experience Questionnaire (CEQ;
+  Barrett et al., 2016), the revised Mystical Experience Questionnaire (MEQ-30;
+  Barrett, Johnson & Griffiths, 2015), the Psychological Insight Scale (Peill
+  et al., 2022).
+
+**Constraints already binding (from earlier decisions):**
+
+- **Never owed.** Every prep and integration question is optional, and the
+  whole set can be skipped, like a write-up and like Getting ready.
+- **The app doesn't reach out.** The 2026-07-14 decision (no alerts on its
+  own) and dropping "Gentle periodic check-ins" (v0.9.1) mean later look-backs
+  can only be quiet items waiting in a list, like "To write up", never
+  notifications, unless the owner decides otherwise.
+- **No scores as judgement.** If a measure is scored, the score is shown
+  descriptively, never coloured good or bad, never a streak or goal; the same
+  stance as Stats and How it went.
+- **Never scanned.** Journal writing was never scanned and still isn't (see
+  the Companion's removal above). Answers are journal text like a write-up.
+- **Asked by kind.** Prompts follow the kinds write-ups are asked for
+  (v0.22.1); a dose of 1,4-butanediol doesn't get an integration set.
+
+**Open questions (owner to decide):**
+
+1. **Plain prompts, validated measures, or both?** Plain-language prompts fit
+   the "field notebook, not a dashboard" tone. Validated measures make sessions
+   comparable over time and are useful to bring to a clinician, but carry
+   licensing and scoring rules to check instrument by instrument, and can feel
+   clinical. A middle path: plain prompts by default, measures as an opt-in in
+   Settings.
+2. **Which prompts.** The wording of the prep set and the integration set,
+   written or approved by the owner.
+3. **Where reflective prep lives.** The likely home is Plan, as its own part
+   next to Getting ready. But a plan tag sends **the whole plan** to the person
+   tagged (decision of 2026-12-15), so reflective answers there would go to
+   them too. Options: keep reflective answers out of what a tag sends, or ask
+   them only on the person's own copy. And for sessions started without a
+   plan, whether the live session's intention prompt grows a few optional
+   questions.
+4. **Where integration lives.** On the trip report below the write-up, or
+   under How it went beside the plan, or both. Later look-backs: which
+   intervals, and whether they show at all unless switched on.
+5. **Export.** Whether the PDF picker gets "Planned ahead", "Preparation" and
+   "Integration" as choices, so a person can bring them to a therapist or an
+   integration circle.
+
+---
+
 ## Shipped in v0.41.0: journal search on the desktop (owner's request, 2026-12-14)
 
 - **Search above the journal list**, by title, write-up or substance. The phone
