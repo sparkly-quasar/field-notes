@@ -6,7 +6,7 @@
 // reference's ranges and says where an amount the person chose falls. Nothing
 // here proposes an amount, a tier to aim for or a time to redose.
 
-import type { Dose, Experience, PlannedDose, Plan, PlanIn, PlanPrep, PwInfo, PwRange, PwRoa, TimedDose } from "./api";
+import type { Dose, Experience, IncomingPlanTag, PlannedDose, Plan, PlanIn, PlanPrep, PwInfo, PwRange, PwRoa, SentPlanTag, TaggedPlan, TimedDose } from "./api";
 import { comparable, tierOf, type Tier } from "./arcs.ts";
 import { clockTime } from "./clock.ts";
 import { CACTUS_RANGES_FROM, inUnit, isCactus, isMassUnit, isMushroom, isTruffle, measure, potencyOf, psilocybinTier } from "./dosedetail.ts";
@@ -58,6 +58,7 @@ export function blankPlan(start = nextHour()): PlanIn {
     setting: "",
     company: "",
     people: [],
+    share: { copy: false, amounts: false },
     limits: "",
     doses: [],
     prep: { done: [], own: [] },
@@ -429,4 +430,75 @@ export function compare(
     plannedSpan: span(planned.map((d) => plannedAt(plan, d))),
     takenSpan: span(taken.map((d) => Date.parse(d.taken_at))),
   };
+}
+
+// ---------- tagging someone in a plan (tagging.rs) ----------
+
+export type PlanTagState = "none" | "waiting" | "accepted" | "declined";
+
+/** What became of the newest tag of plan `planId` to `person` (`sent` is newest first). */
+export function planTagState(sent: Pick<SentPlanTag, "to" | "plan_id" | "status">[], planId: number | null | undefined, person: number): PlanTagState {
+  if (planId == null) return "none";
+  return sent.find((s) => s.plan_id === planId && s.to === person)?.status ?? "none";
+}
+
+/** Who a save sends the plan to: people tagged since it was opened, anyone whose
+ *  tag is still waiting (so they get this version), anyone the person asked to
+ *  tag again after declining, and anyone a failed send left over. Never someone
+ *  who added it already, and only people who can be tagged now. Someone already
+ *  in the plan when it was opened isn't sent it again on every save: that's
+ *  also how the person who tagged *you* stays named in your copy without being
+ *  sent it back. */
+export function planSendTo(opts: {
+  planId: number;
+  tagged: number[];
+  before: number[];
+  partners: number[];
+  sent: Pick<SentPlanTag, "to" | "plan_id" | "status">[];
+  again?: number[];
+  retry?: number[];
+}): number[] {
+  const { planId, tagged, before, partners, sent, again = [], retry = [] } = opts;
+  return tagged.filter((id) => {
+    if (!partners.includes(id)) return false;
+    const s = planTagState(sent, planId, id);
+    if (s === "accepted") return false;
+    if (s === "waiting" || again.includes(id) || retry.includes(id)) return true;
+    return s === "none" && !before.includes(id);
+  });
+}
+
+/** Whether a save has to tell the server anything: someone to send to, or a
+ *  waiting tag to take back from someone untagged. */
+export function planTagsToSync(planId: number, to: number[], sent: Pick<SentPlanTag, "to" | "plan_id" | "status">[]): boolean {
+  return to.length > 0 || sent.some((s) => s.plan_id === planId && s.status === "waiting");
+}
+
+/** Your own copy of a plan someone tagged you in: what they sent, with them
+ *  named under "Who'll be there". Everything else is yours to fill in. */
+export function fromTagged(t: Pick<IncomingPlanTag, "from" | "from_name" | "plan">): PlanIn {
+  return {
+    ...blankPlan(),
+    starts_at: t.plan.starts_at,
+    title: t.plan.title,
+    setting: t.plan.setting,
+    company: "others",
+    people: [{ id: t.from, name: t.from_name }],
+    doses: t.plan.doses.map((d) => ({
+      substance_name: d.substance_name,
+      amount: t.plan.amounts ? d.amount ?? null : null,
+      unit: t.plan.amounts ? d.unit : "",
+      route: d.route,
+      offset_min: d.offset_min,
+      note: "",
+    })),
+  };
+}
+
+/** One line per planned dose in a tag: "LSD, 100 µg, at the start". */
+export function taggedDoseLines(plan: Pick<TaggedPlan, "doses" | "amounts">, shown: (n: string) => string = (n) => n): string[] {
+  return plan.doses.map((d) => {
+    const amt = plan.amounts && d.amount != null ? `, ${d.amount}${d.unit ? ` ${d.unit}` : ""}` : "";
+    return `${shown(d.substance_name)}${amt}, ${d.offset_min === 0 ? "at the start" : `at ${offsetText(d.offset_min)}`}`;
+  });
 }

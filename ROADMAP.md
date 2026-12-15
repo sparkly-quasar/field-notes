@@ -354,17 +354,31 @@ learning is.
    call (Get help, Fireside Project), water and food, a way home that isn't
    driving, time to rest. Plus up to 20 of the person's own. Ticks save with
    the plan. Nothing waits on them, and there's no count of how many are done.
-5. **Tag who'll be there.** Owner's idea (2026-12-15), built, not yet released.
-   Under **Who'll be there**, unless the plan says "On my own", the person can
-   tag someone who shares the server. The list is the one dose tagging uses:
-   only people the two of them have each let the other tag (tagging.rs). Their
-   server id and the name they went by are saved in the plan (`people` in
-   plans.rs), in the person's own journal, and the plan list shows "With Sam".
-   **Nothing is sent to them**: the screen says so under the chips. Choosing
-   "On my own" clears whoever was tagged, and the server keeps a solo plan
-   untagged too. Sending a tagged person a heads-up, or a copy of the plan, is
-   not built: it would share more than one dose and needs the owner's call
-   against the social-feature decisions.
+5. **Tag who'll be there.** Owner's idea and decisions (2026-12-15), built,
+   not yet released.
+   - Under **Who'll be there**, unless the plan says "On my own", the person can
+     tag someone who shares the server. The list is the one dose tagging uses:
+     only people the two of them have each let the other tag (tagging.rs).
+     Their server id and the name they went by are saved in the plan (`people`
+     in plans.rs), and the plan list shows "With Sam".
+   - **What they get is the sender's choice** (owner's decision: a blend of a
+     heads-up and an opt-in copy, with amounts optional). By default a
+     **heads-up**: the plan's name and when it starts. Opting in sends **a
+     copy of the plan**: also the setting, and each substance with its route
+     and timing. **Include amounts** is a further opt-in, only with a copy.
+     Saved per plan (`share`). The intention, limits, prep list, dose notes,
+     who else is tagged, and how it went never travel (`plans::shared`, with a
+     test that checks each stays home).
+   - Sent when the plan is saved, to people newly tagged. Saving again gives a
+     tag still waiting the new version, never a second one. Untagging someone,
+     or discarding the plan, takes back a tag they haven't answered. One they
+     added is theirs to keep. A decline shows as "declined", with **Tag again**.
+   - The person tagged sees it on Today (phone) or the Journal (computer), and
+     in Plan, with **Add to my plans** or **Decline**. Adding saves a plan of
+     their own, the sender named under Who'll be there (and not sent it back),
+     amounts left empty unless shared, everything else theirs to fill in.
+   - Same rules as dose tags: a pending plan tag is only in memory on the
+     server, and the sender learns accepted or declined, nothing more.
 
 **Open questions:**
 

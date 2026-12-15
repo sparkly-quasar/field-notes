@@ -529,8 +529,11 @@ pub fn link_plan_in(db: &Db, id: i64, outcome: crate::plans::Outcome) -> Result<
 
 /// Discard a plan, leaving nothing of it in the journal file (`plans::delete`).
 #[tauri::command]
-pub fn delete_plan(db: State<'_, Db>, id: i64) -> Result<(), String> {
-    delete_plan_in(&db, id)
+pub fn delete_plan(db: State<'_, Db>, tagging: State<'_, Tagging>, id: i64) -> Result<(), String> {
+    delete_plan_in(&db, id)?;
+    // Anyone tagged who hasn't answered yet: the plan is gone, so is the tag.
+    tagging.withdraw_plan(OWNER, id);
+    Ok(())
 }
 
 /// [`delete_plan`] against any person's journal (the portal picks it by device).
@@ -2813,7 +2816,7 @@ pub fn contribution_save(db: State<'_, Db>, id: i64, path: String) -> Result<(),
 // server sends them there instead (`remote::ROUTED`).
 
 use crate::devices::OWNER;
-use crate::tagging::{IncomingTag, SentTag, TagPerson, Tagging};
+use crate::tagging::{IncomingPlanTag, IncomingTag, SentPlanTag, SentTag, TagPerson, Tagging};
 
 #[tauri::command]
 pub fn tag_people(app: AppHandle, tagging: State<'_, Tagging>) -> serde_json::Value {
@@ -2859,6 +2862,37 @@ pub fn tag_answer(tagging: State<'_, Tagging>, id: u64, accept: bool) -> Result<
 #[tauri::command]
 pub fn tag_sent(app: AppHandle, tagging: State<'_, Tagging>) -> Vec<SentTag> {
     tagging.sent(OWNER, |id| portal::name_of(&app, id))
+}
+
+/// What a plan tag carries, read from the sender's own journal by id: what
+/// travels is the plan as saved, as its share setting says (`plans::shared`).
+pub fn plan_to_share_in(db: &Db, plan_id: i64) -> Result<crate::tagging::TaggedPlan, String> {
+    db.with(|c| crate::plans::get(c, plan_id))?
+        .map(|p| crate::plans::shared(&p))
+        .ok_or_else(|| "That plan isn't in your journal. Save it first.".to_string())
+}
+
+/// Tag `to` in a saved plan, and take back a waiting tag from anyone left out
+/// (tagging.rs, `send_plan`).
+#[tauri::command]
+pub fn tag_plan(db: State<'_, Db>, tagging: State<'_, Tagging>, plan_id: i64, to: Vec<u32>) -> Result<usize, String> {
+    let plan = plan_to_share_in(&db, plan_id)?;
+    tagging.send_plan(OWNER, &to, plan_id, plan)
+}
+
+#[tauri::command]
+pub fn tag_plan_inbox(app: AppHandle, tagging: State<'_, Tagging>) -> Vec<IncomingPlanTag> {
+    tagging.plan_inbox(OWNER, |id| portal::name_of(&app, id))
+}
+
+#[tauri::command]
+pub fn tag_plan_answer(tagging: State<'_, Tagging>, id: u64, accept: bool) -> Result<(), String> {
+    tagging.plan_answer(OWNER, id, accept)
+}
+
+#[tauri::command]
+pub fn tag_plan_sent(app: AppHandle, tagging: State<'_, Tagging>) -> Vec<SentPlanTag> {
+    tagging.plan_sent(OWNER, |id| portal::name_of(&app, id))
 }
 
 // ---------- suggesting reference data (suggest.rs) ----------

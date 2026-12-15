@@ -32,6 +32,7 @@
     tagSetMyName,
     tagSend,
     tagInbox,
+    tagPlanInbox,
     tagAnswer,
     tagSent,
     type TagPerson,
@@ -557,6 +558,8 @@
   let tagOwnerName = $state("");
   let tagOwnerDraft = $state("");
   let tagIn = $state<IncomingTag[]>([]);
+  /** Plans someone tagged you in: answered in Plan, pointed to from Today. */
+  let planTagIn = $state<{ id: number; from_name: string; plan: { title: string } }[]>([]);
   let tagOut = $state<SentTag[]>([]);
   /** The tag the dose sheet was opened from, to accept once it's saved. */
   let fromTag = $state<IncomingTag | null>(null);
@@ -570,6 +573,7 @@
       tagOwnerName = r.owner_name;
       tagIn = await tagInbox();
       tagOut = await tagSent();
+      planTagIn = await tagPlanInbox().catch(() => []);
     } catch {
       /* offline or an older server */
     }
@@ -2354,6 +2358,18 @@
     {:else}
     <!-- ================= TODAY ================= -->
     {#if view === "today"}
+      {#if planTagIn.length}
+        <section class="pane" role="status">
+          <p>
+            {#if planTagIn.length === 1}
+              <strong>{planTagIn[0].from_name} tagged you in a plan</strong>{planTagIn[0].plan.title.trim() ? ` · ${planTagIn[0].plan.title.trim()}` : ""}
+            {:else}
+              <strong>You've been tagged in {planTagIn.length} plans</strong>
+            {/if}
+          </p>
+          <button class="primary" onclick={() => { planTagIn = []; checkMode = "plan"; goTo("check"); }}>See it in Plan</button>
+        </section>
+      {/if}
       {#each tagIn as t (t.id)}
         <section class="pane" role="status">
           <p>

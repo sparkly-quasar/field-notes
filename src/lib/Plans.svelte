@@ -26,9 +26,15 @@
     pwLookup,
     savePlan,
     tagPeople,
+    tagPlan,
+    tagPlanAnswer,
+    tagPlanInbox,
+    tagPlanSent,
     type Dose,
     type ExperienceDetail,
     type ExperienceSummary,
+    type IncomingPlanTag,
+    type SentPlanTag,
     type Plan,
     type PlanOutcome,
     type PlanCompany,
@@ -50,6 +56,11 @@
     candidates,
     checkInput,
     fromLocalInput,
+    fromTagged,
+    planSendTo,
+    planTagState,
+    planTagsToSync,
+    taggedDoseLines,
     hasRanges,
     heavyText,
     isPast,
@@ -106,11 +117,22 @@
   const partners = $derived(tagWho.filter((p) => p.you_allow && p.they_allow));
   /** Their name now if the server knows it, else the one saved with the plan. */
   const personName = (w: PlanPerson) => tagWho.find((p) => p.id === w.id)?.name || w.name;
+  /** Plan tags you sent (newest first), and plans you were tagged in. */
+  let planSent = $state<SentPlanTag[]>([]);
+  let planIn = $state<IncomingPlanTag[]>([]);
+  /** Quietly: no server, or one that can't be reached, means nobody to tag. */
+  async function loadTags() {
+    try {
+      tagWho = (await tagPeople()).people;
+      if (!tagWho.length) return;
+      [planSent, planIn] = await Promise.all([tagPlanSent(), tagPlanInbox()]);
+    } catch {
+      /* nothing to tag with right now */
+    }
+  }
   onMount(() => {
     void load();
-    tagPeople()
-      .then((r) => (tagWho = r.people))
-      .catch(() => {});
+    void loadTags();
     listExperiences()
       .then((all) => {
         entries = all;
@@ -141,17 +163,92 @@
       p.setting,
       p.company,
       (p.people ?? []).map((w) => w.id).sort((a, b) => a - b),
+      [!!p.share?.copy, !!p.share?.amounts],
       p.limits,
       p.doses.filter((d) => d.substance_name.trim()).map(tidy),
       [...(p.prep?.done ?? [])].sort(),
       (p.prep?.own ?? []).filter((o) => o.text.trim()).map((o) => [o.text.trim(), o.done]),
     ]);
-  const dirty = $derived(!!draft && snapshot(draft) !== savedAs);
+
+  // ---- tagging people in this plan (tagging.rs): sent when the plan is saved
+  /** Who was in the plan when it was opened or last saved: they aren't sent it
+   *  again on every save (planSendTo). */
+  let peopleBefore = $state<number[]>([]);
+  /** Declined, and the person tapped "Tag again". */
+  let again = $state<number[]>([]);
+  /** A send that failed, to try again on the next save. */
+  let retry = $state<number[]>([]);
+  /** Unsaved changes, or someone to tag again: leaving would lose them. */
+  const dirty = $derived(!!draft && (snapshot(draft) !== savedAs || again.length > 0));
+  let tagErr = $state("");
+  /** Who the next save sends this plan to. */
+  const willSend = $derived(
+    draft
+      ? planSendTo({
+          planId: draft.id ?? -1,
+          tagged: draft.people.map((w) => w.id),
+          before: peopleBefore,
+          partners: partners.map((p) => p.id),
+          sent: planSent,
+          again,
+          retry,
+        })
+      : [],
+  );
+  /** What a tagged person's chip says about their tag. */
+  function tagNote(id: number): string {
+    if (!draft) return "";
+    const st = planTagState(planSent, draft.id, id);
+    if (st === "waiting") return dirty ? "gets your changes when you save" : "waiting";
+    if (willSend.includes(id)) return "sent when you save";
+    if (st === "accepted") return "added it";
+    if (st === "declined") return "declined";
+    return "";
+  }
+  /** Something is, or will be, sent to someone in this plan: only then is there a
+   *  choice of what they get. Someone named in your copy of a plan they tagged
+   *  you in isn't sent it back. */
+  const sharing = $derived(
+    !!draft && draft.people.some((w) => willSend.includes(w.id) || planTagState(planSent, draft?.id, w.id) !== "none"),
+  );
+  const anyAdded = $derived(!!draft && draft.people.some((w) => planTagState(planSent, draft?.id, w.id) === "accepted"));
+
+  /** After a save: send to whoever should get it, take back a waiting tag from
+   *  anyone untagged. A failure leaves the plan saved and says so. */
+  async function syncTags(p: Plan): Promise<string> {
+    const to = willSend;
+    const tagged = p.people.map((w) => w.id);
+    let said = "";
+    if (tagWho.length && planTagsToSync(p.id, to, planSent)) {
+      const fresh = to.filter((id) => planTagState(planSent, p.id, id) !== "waiting");
+      const refreshed = to.filter((id) => !fresh.includes(id));
+      const names = (ids: number[]) => ids.map((id) => personName(p.people.find((w) => w.id === id)!)).join(", ");
+      try {
+        await tagPlan(p.id, to);
+        retry = [];
+        const what = p.share.copy ? (p.share.amounts ? "a copy, with amounts," : "a copy") : "a heads-up";
+        if (fresh.length) said += ` Sent ${what} to ${names(fresh)}.`;
+        if (refreshed.length) said += ` ${names(refreshed)} will see this version.`;
+      } catch (e) {
+        retry = to;
+        tagErr = `Your plan is saved, but the tag didn't go: ${e} Save again to try once more.`;
+      }
+      planSent = await tagPlanSent().catch(() => planSent);
+    }
+    again = [];
+    peopleBefore = tagged;
+    return said;
+  }
 
   function open(p: PlanIn) {
     draft = structuredClone($state.snapshot(p)) as PlanIn;
     draft.prep ??= blankPrep();
     draft.people ??= [];
+    draft.share ??= { copy: false, amounts: false };
+    peopleBefore = draft.people.map((w) => w.id);
+    again = [];
+    retry = [];
+    tagErr = "";
     newOwn = "";
     outcomeErr = "";
     changing = false;
@@ -300,8 +397,10 @@
       draft.id = p.id;
       draft.doses = keep ?? p.doses;
       draft.prep = structuredClone(p.prep);
+      draft.share = { ...p.share };
       savedAs = snapshot(p);
-      saveMsg = "Saved.";
+      tagErr = "";
+      saveMsg = "Saved." + (await syncTags(p));
     } catch (e) {
       saveErr = String(e);
     } finally {
@@ -390,6 +489,36 @@
   }
   function untag(id: number) {
     if (draft) draft.people = draft.people.filter((w) => w.id !== id);
+    again = again.filter((x) => x !== id);
+  }
+  function setShare(copy: boolean) {
+    if (draft) draft.share = { copy, amounts: copy && draft.share.amounts };
+  }
+
+  // ---- plans you were tagged in
+  let inErr = $state("");
+  let inBusy = $state(false);
+  /** Save your own copy first, then say yes: if saying yes fails (they took it
+   *  back meanwhile), your copy is still yours. */
+  async function acceptTag(t: IncomingPlanTag) {
+    inErr = "";
+    inBusy = true;
+    try {
+      const p = await savePlan(fromTagged(t));
+      await tagPlanAnswer(t.id, true).catch(() => {});
+      planIn = planIn.filter((x) => x.id !== t.id);
+      await load();
+      open(p);
+    } catch (e) {
+      inErr = String(e);
+    } finally {
+      inBusy = false;
+    }
+  }
+  async function declineTag(t: IncomingPlanTag) {
+    inErr = "";
+    await tagPlanAnswer(t.id, false).catch(() => {});
+    planIn = planIn.filter((x) => x.id !== t.id);
   }
 
   const COMPANY: [PlanCompany, string][] = [
@@ -413,6 +542,37 @@
       <p class="muted small">Plans are kept apart from your journal. Nothing planned counts as taken.</p>
       <button type="button" class="primary" onclick={newPlan}>New plan</button>
     </section>
+
+    {#if planIn.length}
+      <!-- Plans someone else here tagged you in: add your own copy, or decline. -->
+      <section class="inbox" aria-label="Plans you were tagged in">
+        {#each planIn as t (t.id)}
+          <div class="tagged-plan">
+            <p class="small"><strong>{t.from_name}</strong> tagged you in a plan</p>
+            <p class="row-title">{t.plan.title.trim() || "Untitled plan"}</p>
+            <p class="row-when">{when(t.plan.starts_at)}</p>
+            {#if t.plan.copy}
+              {#if t.plan.setting.trim()}<p class="small">Where: {t.plan.setting}</p>{/if}
+              {#if t.plan.doses.length}
+                <ul class="tagged-doses">
+                  {#each taggedDoseLines(t.plan, nameShown) as line}<li>{line}</li>{/each}
+                </ul>
+                {#if !t.plan.amounts}<p class="muted small">{t.from_name} didn't share amounts.</p>{/if}
+              {/if}
+            {/if}
+            <div class="actions">
+              <button type="button" class="primary" disabled={inBusy} onclick={() => acceptTag(t)}>Add to my plans</button>
+              <button type="button" class="ghost" disabled={inBusy} onclick={() => declineTag(t)}>Decline</button>
+            </div>
+          </div>
+        {/each}
+        <p class="muted small">
+          Adding it makes a plan of your own that you can change. {planIn.length === 1 ? "They'll" : "Each will"} see whether
+          you added it or declined, nothing more.
+        </p>
+        {#if inErr}<p class="err" role="alert">{inErr}</p>{/if}
+      </section>
+    {/if}
 
     {#if loadErr}<p class="err" role="alert">{loadErr}</p>{/if}
     {#if plans === null}
@@ -508,13 +668,45 @@
           {#if draft.people.length || untagged.length}
             <div class="choices" role="group" aria-labelledby="plan-people">
               {#each draft.people as w (w.id)}
-                <button type="button" class="on" aria-pressed="true" onclick={() => untag(w.id)}>✓ {personName(w)}</button>
+                {@const note = tagNote(w.id)}
+                <button type="button" class="on" aria-pressed="true" title="Untag {personName(w)}" onclick={() => untag(w.id)}>
+                  ✓ {personName(w)}{#if note}<span class="tag-note">&nbsp;· {note}</span>{/if}
+                </button>
+                {#if planTagState(planSent, draft.id, w.id) === "declined" && !again.includes(w.id) && partners.some((p) => p.id === w.id)}
+                  <button type="button" class="link" onclick={() => (again = [...again, w.id])}>Tag {personName(w)} again</button>
+                {/if}
               {/each}
               {#each untagged as p (p.id)}
                 <button type="button" aria-pressed="false" onclick={() => tag(p)}>Tag {p.name}</button>
               {/each}
             </div>
-            <p class="muted small">Only named in your plan. Nothing is sent to them.</p>
+            {#if sharing}
+              <div class="share">
+                <span id="plan-share">What they get</span>
+                <div class="choices" role="radiogroup" aria-labelledby="plan-share">
+                  <button type="button" role="radio" aria-checked={!draft.share.copy} class:on={!draft.share.copy} onclick={() => setShare(false)}>A heads-up</button>
+                  <button type="button" role="radio" aria-checked={draft.share.copy} class:on={draft.share.copy} onclick={() => setShare(true)}>A copy of the plan</button>
+                </div>
+                <p class="muted small">
+                  {draft.share.copy
+                    ? `The plan's name, when it starts, where, and what's planned when${draft.share.amounts ? ", with amounts" : ". Amounts stay with you unless you include them"}.`
+                    : "The plan's name and when it starts."}
+                </p>
+                {#if draft.share.copy}
+                  <label class="tick">
+                    <input type="checkbox" bind:checked={draft.share.amounts} />
+                    <span class="tick-label">Include amounts</span>
+                  </label>
+                {/if}
+                <p class="muted small">
+                  Your intention, limits, prep list and notes stay with you. They can add it to their own plans or decline,
+                  and you'll see which.{anyAdded ? " Anyone who added it already keeps the copy they have." : ""}
+                </p>
+              </div>
+            {:else}
+              <p class="muted small">Named in your plan only. Nothing is sent to {draft.people.length === 1 ? "them" : "anyone"}.</p>
+            {/if}
+            {#if tagErr}<p class="err" role="alert">{tagErr}</p>{/if}
           {:else}
             <p class="muted small">
               Someone shows up here once you've each let the other tag you. That's under Tagging.
@@ -893,6 +1085,15 @@
     padding: 0.35rem 0.85rem; min-height: var(--p-tap);
   }
   .choices button.on { border-color: var(--p-accent); color: var(--p-accent); font-weight: 600; }
+  .choices button.link {
+    border: none; padding-left: 0.2rem; color: var(--p-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em;
+  }
+  .tag-note { font-weight: 400; color: var(--p-muted); }
+  .share { margin-top: 0.7rem; display: grid; gap: 0.35rem; }
+  .inbox { display: grid; gap: 0.6rem; margin: 0.4rem 0 1rem; }
+  .tagged-plan { border: 1px solid var(--p-accent); border-radius: 12px; padding: 0.7rem 0.8rem; display: grid; gap: 0.15rem; }
+  .tagged-plan p { margin: 0; }
+  .tagged-doses { margin: 0.2rem 0; padding-left: 1.1rem; }
 
   .doses { list-style: none; padding: 0; margin: 0.6rem 0; display: flex; flex-direction: column; gap: 0.7rem; }
   .dose { border: 1px solid var(--p-line); border-radius: 12px; padding: 0.65rem 0.75rem; }

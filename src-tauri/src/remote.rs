@@ -94,6 +94,10 @@ pub const ROUTED: &[&str] = &[
     "tag_inbox",
     "tag_answer",
     "tag_sent",
+    "tag_plan",
+    "tag_plan_inbox",
+    "tag_plan_answer",
+    "tag_plan_sent",
 ];
 
 /// Writes that may wait in the outbox. Only ever *new* things (plus ending a

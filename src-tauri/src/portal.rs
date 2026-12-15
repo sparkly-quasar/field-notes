@@ -613,6 +613,11 @@ pub const EXPOSED: &[&str] = &[
     "tag_inbox",
     "tag_answer",
     "tag_sent",
+    // Tagging someone in a plan: a heads-up, or a copy if the sender opts in.
+    "tag_plan",
+    "tag_plan_inbox",
+    "tag_plan_answer",
+    "tag_plan_sent",
 ];
 
 /// Exposed to the owner's devices only.
@@ -768,7 +773,15 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "delete_unit_kind" => done(commands::delete_unit_kind_in(db, arg(&args, "id")?)),
         "list_plans" => done(commands::list_plans_in(db)),
         "save_plan" => done(commands::save_plan_in(db, arg(&args, "plan")?)),
-        "delete_plan" => done(commands::delete_plan_in(db, arg(&args, "id")?)),
+        "delete_plan" => {
+            let id: i64 = arg(&args, "id")?;
+            commands::delete_plan_in(db, id).map_err(DispatchError::Failed)?;
+            // Anyone tagged who hasn't answered: the plan is gone, so is the tag.
+            if let Ok(t) = tagging(app) {
+                t.withdraw_plan(who.person, id);
+            }
+            ok(())
+        }
         "link_plan" => done(commands::link_plan_in(db, arg(&args, "id")?, arg(&args, "outcome")?)),
         "set_bedtime" => done(commands::set_bedtime_in(db, arg(&args, "value")?)),
         "sleep_checkin" => done(commands::sleep_checkin_in(db, arg(&args, "night")?)),
@@ -976,6 +989,16 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "tag_inbox" => ok(tagging(app)?.inbox(who.person, |id| name_of(app, id))),
         "tag_answer" => done(tagging(app)?.answer(who.person, arg(&args, "id")?, arg(&args, "accept")?)),
         "tag_sent" => ok(tagging(app)?.sent(who.person, |id| name_of(app, id))),
+        "tag_plan" => {
+            // Read from the sender's own journal, by id, as its share setting says.
+            let plan_id: i64 = arg(&args, "planId")?;
+            let plan = commands::plan_to_share_in(db, plan_id).map_err(DispatchError::Failed)?;
+            let to: Vec<u32> = arg(&args, "to")?;
+            done(tagging(app)?.send_plan(who.person, &to, plan_id, plan))
+        }
+        "tag_plan_inbox" => ok(tagging(app)?.plan_inbox(who.person, |id| name_of(app, id))),
+        "tag_plan_answer" => done(tagging(app)?.plan_answer(who.person, arg(&args, "id")?, arg(&args, "accept")?)),
+        "tag_plan_sent" => ok(tagging(app)?.plan_sent(who.person, |id| name_of(app, id))),
         "owner_device_auth" => ok(owner_auth(app)?.method(&owner_db.path)),
         "pair_own_device" => {
             if is_owner {
@@ -1352,6 +1375,57 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_tag_carries_only_what_the_sender_chose() {
+        let (_app, port, owner, sam) = serving_two();
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        assert_eq!(post(port, "tag_allow", Some(&owner), json!({ "other": 2, "allow": true })).0, 200);
+        assert_eq!(post(port, "tag_allow", Some(&sam), json!({ "other": 1, "allow": true })).0, 200);
+        let plan = |share: Value, id: Value| json!({ "plan": {
+            "id": id, "title": "Forest walk", "starts_at": "2026-12-19T20:00:00Z", "intention": "OWNERINTENT",
+            "setting": "The pines", "company": "others", "limits": "OWNERLIMIT",
+            "people": [{ "id": 2, "name": "Sam" }], "share": share,
+            "doses": [{ "substance_name": "LSD", "amount": 100.0, "unit": "µg", "route": "oral", "offset_min": 0, "note": "OWNERNOTE" }] } });
+
+        // A heads-up by default: the name and when, nothing else.
+        let (_, body) = post(port, "save_plan", Some(&owner), plan(json!({}), Value::Null));
+        let id = serde_json::from_str::<Value>(&body).unwrap()["id"].clone();
+        let (status, body) = post(port, "tag_plan", Some(&owner), json!({ "planId": id, "to": [2] }));
+        assert_eq!(status, 200, "{body}");
+        let (_, inbox) = post(port, "tag_plan_inbox", Some(&sam), json!({}));
+        assert!(inbox.contains("Forest walk") && inbox.contains("2026-12-19"), "{inbox}");
+        assert!(!inbox.contains("pines") && !inbox.contains("LSD"), "{inbox}");
+
+        // Opted in to a copy, not amounts: saving again refreshes the waiting tag.
+        post(port, "save_plan", Some(&owner), plan(json!({ "copy": true }), id.clone()));
+        post(port, "tag_plan", Some(&owner), json!({ "planId": id, "to": [2] }));
+        let (_, inbox) = post(port, "tag_plan_inbox", Some(&sam), json!({}));
+        let tags: Value = serde_json::from_str(&inbox).unwrap();
+        assert_eq!(tags.as_array().unwrap().len(), 1, "{inbox}");
+        assert!(inbox.contains("pines") && inbox.contains("LSD"), "{inbox}");
+        assert!(!inbox.contains("100") && !inbox.contains("µg"), "{inbox}");
+        for private in ["OWNERINTENT", "OWNERLIMIT", "OWNERNOTE"] {
+            assert!(!inbox.contains(private), "{private}: {inbox}");
+        }
+
+        // Only Sam answers, and Sam's journal is untouched: their device saves the copy.
+        assert_eq!(post(port, "tag_plan_answer", Some(&owner), json!({ "id": tags[0]["id"], "accept": true })).0, 400);
+        assert_eq!(post(port, "tag_plan", Some(&sam), json!({ "planId": id, "to": [1] })).0, 400, "not Sam's plan");
+        assert_eq!(post(port, "tag_plan_answer", Some(&sam), json!({ "id": tags[0]["id"], "accept": true })).0, 200);
+        let (_, sent) = post(port, "tag_plan_sent", Some(&owner), json!({}));
+        assert!(sent.contains("accepted") && sent.contains(&format!("\"plan_id\":{id}")), "{sent}");
+        let (_, theirs) = post(port, "list_plans", Some(&sam), json!({}));
+        assert_eq!(theirs.trim(), "[]");
+
+        // Discarding takes back a tag nobody has answered.
+        let (_, body) = post(port, "save_plan", Some(&owner), plan(json!({}), Value::Null));
+        let other = serde_json::from_str::<Value>(&body).unwrap()["id"].clone();
+        post(port, "tag_plan", Some(&owner), json!({ "planId": other, "to": [2] }));
+        assert_eq!(post(port, "delete_plan", Some(&owner), json!({ "id": other })).0, 200);
+        let (_, inbox) = post(port, "tag_plan_inbox", Some(&sam), json!({}));
+        assert_eq!(inbox.trim(), "[]");
+    }
+
+    #[test]
     fn everyone_names_themselves_and_nobody_else() {
         let (app, port, owner, sam) = serving_two();
         let (status, body) = post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" }));
@@ -1547,6 +1621,23 @@ mod tests {
     /// Not a test: a real portal on a throwaway journal, for driving the phone UI by
     /// hand or with a headless browser. Serves until killed. Prints the port and a
     /// device token. `cargo test --lib portal::tests::dev_portal -- --ignored --nocapture`
+    /// Like `dev_portal`, with a second person: the owner and Sam, each letting
+    /// the other tag them, Sam already unlocked. For trying tagging on two
+    /// phones. Prints both tokens.
+    #[test]
+    #[ignore]
+    fn dev_portal_two() {
+        let (app, port, owner, sam) = serving_two();
+        let subs = crate::pw::parse_slim(include_str!("../resources/dosewiki.json")).unwrap();
+        app.state::<Db>().with_mut(|c| crate::db::pw_replace_all(c, &subs)).unwrap();
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        assert_eq!(post(port, "tag_allow", Some(&owner), json!({ "other": 2, "allow": true })).0, 200);
+        assert_eq!(post(port, "tag_allow", Some(&sam), json!({ "other": 1, "allow": true })).0, 200);
+        let secs = std::env::var("FN_DEV_PORTAL_SECS").ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(3600);
+        println!("DEV_PORTAL_TWO port={port} owner={owner} sam={sam} secs={secs}");
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+    }
+
     #[test]
     #[ignore]
     fn dev_portal() {

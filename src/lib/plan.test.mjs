@@ -4,6 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  fromTagged,
+  planSendTo,
+  planTagState,
+  planTagsToSync,
+  taggedDoseLines,
   OFFSETS,
   OFFSET_MAX,
   PREP,
@@ -183,4 +188,54 @@ test("the prep list is a reminder, worded as one", () => {
   assert.equal(new Set(PREP.map((p) => p.key)).size, PREP.length);
   for (const p of PREP) assert.doesNotMatch(`${p.label} ${p.hint}`, /\b(must|required|before you can)\b/i);
   assert.match(PREP.find((p) => p.key === "people").solo, /800-484-3731/);
+});
+
+test("a plan tag goes to whoever is newly tagged, waiting, or asked again, never twice", () => {
+  const sent = [
+    { to: 2, plan_id: 4, status: "waiting" },
+    { to: 3, plan_id: 4, status: "accepted" },
+    { to: 5, plan_id: 4, status: "declined" },
+    { to: 6, plan_id: 9, status: "accepted" },
+  ];
+  assert.equal(planTagState(sent, 4, 2), "waiting");
+  assert.equal(planTagState(sent, 4, 6), "none", "another plan's tag");
+  assert.equal(planTagState(sent, null, 2), "none", "an unsaved plan has none");
+  const base = { planId: 4, partners: [2, 3, 5, 6, 7, 8], sent };
+  // 2 waiting (refreshed), 3 added it (skipped), 5 declined (left alone),
+  // 6 new to this plan, 7 was already in it when opened (the one who tagged me).
+  assert.deepEqual(planSendTo({ ...base, tagged: [2, 3, 5, 6, 7], before: [2, 3, 5, 7] }), [2, 6]);
+  assert.deepEqual(planSendTo({ ...base, tagged: [5], before: [5], again: [5] }), [5], "Tag again");
+  assert.deepEqual(planSendTo({ ...base, tagged: [7], before: [7], retry: [7] }), [7], "a send that failed");
+  // Someone who can't be tagged now never is.
+  assert.deepEqual(planSendTo({ ...base, partners: [2], tagged: [2, 6], before: [] }), [2]);
+  // Untagging someone still waiting still needs telling the server.
+  assert.equal(planTagsToSync(4, [], sent), true);
+  assert.equal(planTagsToSync(9, [], sent), false);
+});
+
+test("your copy of a tagged plan holds what was sent, and names who sent it", () => {
+  const plan = {
+    title: "Forest walk",
+    starts_at: "2026-12-19T20:00:00.000Z",
+    copy: true,
+    amounts: false,
+    setting: "The pines",
+    doses: [{ substance_name: "LSD", amount: null, unit: "", route: "oral", offset_min: 0, note: "" }],
+  };
+  const mine = fromTagged({ from: 2, from_name: "Sam", plan });
+  assert.equal(mine.id, undefined, "a new plan of my own");
+  assert.equal(mine.title, "Forest walk");
+  assert.equal(mine.starts_at, plan.starts_at);
+  assert.equal(mine.setting, "The pines");
+  assert.equal(mine.company, "others");
+  assert.deepEqual(mine.people, [{ id: 2, name: "Sam" }]);
+  assert.deepEqual(mine.share, { copy: false, amounts: false }, "sending it on is my choice");
+  assert.equal(mine.intention, "");
+  assert.deepEqual(taggedDoseLines(plan), ["LSD, at the start"]);
+  const withAmounts = { ...plan, amounts: true, doses: [{ ...plan.doses[0], amount: 100, unit: "µg", offset_min: 90 }] };
+  assert.deepEqual(taggedDoseLines(withAmounts), ["LSD, 100 µg, at T+1:30"]);
+  assert.equal(fromTagged({ from: 2, from_name: "Sam", plan: withAmounts }).doses[0].amount, 100);
+  // A heads-up: just the name and time.
+  const headsUp = fromTagged({ from: 2, from_name: "Sam", plan: { ...plan, copy: false, setting: "", doses: [] } });
+  assert.deepEqual(headsUp.doses, []);
 });

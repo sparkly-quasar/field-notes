@@ -135,6 +135,7 @@
     tagSetMyName,
     tagSend,
     tagInbox,
+    tagPlanInbox,
     tagAnswer,
     relaunchAfterUpdate,
     tagSent,
@@ -459,6 +460,8 @@
   /** Connected to a server: the name saved there just now, shown as the placeholder. */
   let myTagName = $state("");
   let tagIn = $state<IncomingTag[]>([]);
+  /** Plans someone tagged you in: answered in Plan, pointed to from the journal. */
+  let planTagIn = $state<{ id: number; from_name: string; plan: { title: string } }[]>([]);
   let tagOut = $state<SentTag[]>([]);
   let tagErr = $state("");
   /** The tag the quick log was filled in from, to accept once it's logged. */
@@ -474,6 +477,7 @@
       if (!tagWho.length) return;
       tagIn = await tagInbox();
       tagOut = await tagSent();
+      planTagIn = await tagPlanInbox().catch(() => []);
     } catch {
       /* nothing to tag with right now */
     }
@@ -2909,6 +2913,20 @@
               </span>
             </div>
           {/each}
+        </section>
+      {/if}
+      {#if !selected && planTagIn.length}
+        <section class="card tag-inbox" aria-label="Tagged in a plan">
+          <div class="tag-row">
+            <span>
+              {#if planTagIn.length === 1}
+                <strong>{planTagIn[0].from_name}</strong> tagged you in a plan{planTagIn[0].plan.title.trim() ? `: ${planTagIn[0].plan.title.trim()}` : ""}
+              {:else}
+                You've been tagged in {planTagIn.length} plans
+              {/if}
+            </span>
+            <button class="primary small-btn" onclick={() => { planTagIn = []; tab = "plans"; }}>See it in Plan</button>
+          </div>
         </section>
       {/if}
       {#if !selected && !remote.connected}

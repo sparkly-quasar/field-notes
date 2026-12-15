@@ -26,6 +26,17 @@
 //!
 //! Who allows whom *is* saved (`tagging.json`), as pairs of person ids and nothing
 //! else, so the setting survives a restart.
+//!
+//! ## Plans
+//!
+//! The same two people can tag each other in a plan (owner's decision,
+//! 2026-12-15), under the same rules: in memory only, and the sender learns
+//! accepted or declined. What travels is chosen per plan ([`TaggedPlan`]): a
+//! heads-up (its name and when it starts) unless the sender opts in to a copy
+//! (also the setting, and what's planned when), and amounts only if they opt in
+//! to those too. The intention, limits, prep list, notes and how it went never
+//! travel. Untagging someone, or discarding the plan, takes back a tag they
+//! haven't answered. One they added is theirs to keep.
 
 use crate::db::DoseDetail;
 use serde::{Deserialize, Serialize};
@@ -61,6 +72,57 @@ impl From<&crate::db::Dose> for TaggedDose {
             detail: d.detail.clone(),
         }
     }
+}
+
+/// A plan, as it travels. Built from the sender's saved plan by
+/// [`crate::plans::shared`], never from what a request says it was.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TaggedPlan {
+    pub title: String,
+    pub starts_at: String,
+    /// A copy, not only a heads-up: `setting` and `doses` are filled in.
+    pub copy: bool,
+    /// The copy includes amounts.
+    pub amounts: bool,
+    pub setting: String,
+    pub doses: Vec<crate::plans::PlannedDose>,
+}
+
+struct PendingPlan {
+    id: u64,
+    from: u32,
+    to: u32,
+    plan: TaggedPlan,
+}
+
+struct SentPlan {
+    id: u64,
+    from: u32,
+    to: u32,
+    /// The sender's plan, in the sender's journal.
+    plan_id: i64,
+    at: u64,
+    status: TagStatus,
+}
+
+/// A plan tag waiting for me. `from` is their id, to tag them back in my copy.
+#[derive(Serialize, Debug)]
+pub struct IncomingPlanTag {
+    pub id: u64,
+    pub from: u32,
+    pub from_name: String,
+    pub plan: TaggedPlan,
+}
+
+/// A plan tag I sent, and what became of it.
+#[derive(Serialize, Debug)]
+pub struct SentPlanTag {
+    pub id: u64,
+    pub to: u32,
+    pub to_name: String,
+    pub plan_id: i64,
+    pub at: u64,
+    pub status: TagStatus,
 }
 
 struct Pending {
@@ -138,6 +200,8 @@ pub struct Tagging {
     saved: Mutex<Saved>,
     pending: Mutex<Vec<Pending>>,
     sent: Mutex<Vec<Sent>>,
+    plan_pending: Mutex<Vec<PendingPlan>>,
+    plan_sent: Mutex<Vec<SentPlan>>,
     next: Mutex<u64>,
 }
 
@@ -157,7 +221,15 @@ impl Tagging {
         // Ids only need to be unique while the server runs; start somewhere a
         // guess from an earlier run won't land on.
         let seed = now().wrapping_mul(1000);
-        Tagging { file, saved: Mutex::new(saved), pending: Mutex::new(vec![]), sent: Mutex::new(vec![]), next: Mutex::new(seed) }
+        Tagging {
+            file,
+            saved: Mutex::new(saved),
+            pending: Mutex::new(vec![]),
+            sent: Mutex::new(vec![]),
+            plan_pending: Mutex::new(vec![]),
+            plan_sent: Mutex::new(vec![]),
+            next: Mutex::new(seed),
+        }
     }
 
     fn save(&self, s: &Saved) -> Result<(), String> {
@@ -227,6 +299,13 @@ impl Tagging {
                 ids
             };
             self.mark(&dropped, TagStatus::Declined);
+            let dropped: Vec<u64> = {
+                let mut p = self.plan_pending.lock().unwrap();
+                let ids = p.iter().filter(|t| t.from == other && t.to == me).map(|t| t.id).collect();
+                p.retain(|t| !(t.from == other && t.to == me));
+                ids
+            };
+            self.mark_plans(&dropped, TagStatus::Declined);
         }
         Ok(())
     }
@@ -361,6 +440,125 @@ impl Tagging {
         drop(s);
         self.pending.lock().unwrap().retain(|t| t.from != id && t.to != id);
         self.sent.lock().unwrap().retain(|t| t.from != id && t.to != id);
+        self.plan_pending.lock().unwrap().retain(|t| t.from != id && t.to != id);
+        self.plan_sent.lock().unwrap().retain(|t| t.from != id && t.to != id);
+    }
+
+    // ---------- plans ----------
+
+    /// Tag `to` in my plan `plan_id`: everyone in `to` must be linked. Someone
+    /// whose tag is still waiting gets this version in its place; someone who
+    /// added it already is skipped; someone who declined gets a new one (the
+    /// screen only asks for that when the person taps "Tag again"). A waiting tag
+    /// to anyone *not* in `to` is taken back: they were untagged. Returns how
+    /// many were sent or refreshed.
+    pub fn send_plan(&self, from: u32, to: &[u32], plan_id: i64, plan: TaggedPlan) -> Result<usize, String> {
+        if to.iter().any(|t| !self.linked(from, *t)) {
+            return Err("You can only tag someone who has also let you tag them.".into());
+        }
+        let mut pending = self.plan_pending.lock().unwrap();
+        let mut sent = self.plan_sent.lock().unwrap();
+        let mut next = self.next.lock().unwrap();
+        let gone: Vec<u64> = sent
+            .iter()
+            .filter(|s| s.from == from && s.plan_id == plan_id && s.status == TagStatus::Waiting && !to.contains(&s.to))
+            .map(|s| s.id)
+            .collect();
+        pending.retain(|p| !gone.contains(&p.id));
+        sent.retain(|s| !gone.contains(&s.id));
+
+        let (mut n, mut full) = (0, 0);
+        let mut seen = vec![];
+        for &t in to {
+            if seen.contains(&t) {
+                continue;
+            }
+            seen.push(t);
+            if let Some(s) = sent.iter().find(|s| s.from == from && s.to == t && s.plan_id == plan_id) {
+                match s.status {
+                    TagStatus::Accepted => continue,
+                    TagStatus::Waiting => {
+                        if let Some(p) = pending.iter_mut().find(|p| p.id == s.id) {
+                            p.plan = plan.clone();
+                            n += 1;
+                            continue;
+                        }
+                    }
+                    TagStatus::Declined => {}
+                }
+            }
+            if pending.iter().filter(|p| p.to == t).count() >= MAX_PENDING {
+                full += 1;
+                continue;
+            }
+            *next += 1;
+            pending.push(PendingPlan { id: *next, from, to: t, plan: plan.clone() });
+            sent.insert(0, SentPlan { id: *next, from, to: t, plan_id, at: now(), status: TagStatus::Waiting });
+            n += 1;
+        }
+        // Keep the newest few answered ones per sender; a waiting one stays, so
+        // it can still be refreshed or taken back.
+        let mut per: std::collections::HashMap<u32, usize> = Default::default();
+        sent.retain(|s| {
+            let c = per.entry(s.from).or_default();
+            *c += 1;
+            s.status == TagStatus::Waiting || *c <= MAX_SENT
+        });
+        if full > 0 && n == 0 {
+            return Err("They have too many tags waiting already.".into());
+        }
+        Ok(n)
+    }
+
+    /// My plan was discarded: take back every tag of it still waiting, and
+    /// forget what became of the rest.
+    pub fn withdraw_plan(&self, from: u32, plan_id: i64) {
+        let mut sent = self.plan_sent.lock().unwrap();
+        let ids: Vec<u64> = sent.iter().filter(|s| s.from == from && s.plan_id == plan_id).map(|s| s.id).collect();
+        sent.retain(|s| !ids.contains(&s.id));
+        self.plan_pending.lock().unwrap().retain(|p| !ids.contains(&p.id));
+    }
+
+    /// Plans waiting for me, from people I still allow.
+    pub fn plan_inbox(&self, me: u32, name: impl Fn(u32) -> Option<String>) -> Vec<IncomingPlanTag> {
+        let p = self.plan_pending.lock().unwrap();
+        p.iter()
+            .filter(|t| t.to == me)
+            .filter_map(|t| Some(IncomingPlanTag { id: t.id, from: t.from, from_name: name(t.from)?, plan: t.plan.clone() }))
+            .collect()
+    }
+
+    /// Accept or decline a plan tag. Accepting means my device has already saved
+    /// my own copy, in my own journal; nothing here touches it.
+    pub fn plan_answer(&self, me: u32, id: u64, accept: bool) -> Result<(), String> {
+        let mut p = self.plan_pending.lock().unwrap();
+        let before = p.len();
+        p.retain(|t| !(t.id == id && t.to == me));
+        if p.len() == before {
+            return Err("That tag is no longer waiting.".into());
+        }
+        drop(p);
+        self.mark_plans(&[id], if accept { TagStatus::Accepted } else { TagStatus::Declined });
+        Ok(())
+    }
+
+    fn mark_plans(&self, ids: &[u64], status: TagStatus) {
+        for s in self.plan_sent.lock().unwrap().iter_mut().filter(|s| ids.contains(&s.id)) {
+            s.status = status;
+        }
+    }
+
+    /// Plan tags I sent, and what became of each.
+    pub fn plan_sent(&self, me: u32, name: impl Fn(u32) -> Option<String>) -> Vec<SentPlanTag> {
+        self.plan_sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.from == me)
+            .filter_map(|s| {
+                Some(SentPlanTag { id: s.id, to: s.to, to_name: name(s.to)?, plan_id: s.plan_id, at: s.at, status: s.status })
+            })
+            .collect()
     }
 }
 
@@ -499,6 +697,102 @@ mod tests {
         let again = Tagging::load(t.file.clone());
         assert!(again.linked(1, 2));
         assert!(again.inbox(2, name).is_empty());
+    }
+
+    fn forest(copy: bool, amounts: bool) -> TaggedPlan {
+        TaggedPlan {
+            title: "Forest walk".into(),
+            starts_at: "2026-12-19T20:00:00Z".into(),
+            copy,
+            amounts,
+            setting: String::new(),
+            doses: vec![],
+        }
+    }
+
+    fn linked_three(name: &str) -> Tagging {
+        let t = fresh(name);
+        let all = everyone();
+        for (a, b) in [(1, 2), (2, 1), (1, 3), (3, 1)] {
+            t.allow(a, b, true, &all).unwrap();
+        }
+        t
+    }
+
+    #[test]
+    fn a_plan_tag_needs_both_to_say_yes_and_reaches_only_its_recipient() {
+        let t = fresh("plan-mutual");
+        let all = everyone();
+        assert!(t.send_plan(1, &[2], 4, forest(false, false)).is_err());
+        t.allow(2, 1, true, &all).unwrap();
+        assert!(t.send_plan(1, &[2], 4, forest(false, false)).is_err(), "one side isn't enough");
+        t.allow(1, 2, true, &all).unwrap();
+        assert_eq!(t.send_plan(1, &[2], 4, forest(false, false)).unwrap(), 1);
+        assert!(t.plan_inbox(3, name).is_empty());
+        let inbox = t.plan_inbox(2, name);
+        assert_eq!((inbox.len(), inbox[0].from, inbox[0].from_name.as_str()), (1, 1, "Owner"));
+        assert!(t.plan_answer(3, inbox[0].id, true).is_err(), "only Sam can answer");
+        t.plan_answer(2, inbox[0].id, true).unwrap();
+        let sent = t.plan_sent(1, name);
+        assert_eq!((sent[0].plan_id, sent[0].status), (4, TagStatus::Accepted));
+        assert!(t.plan_sent(2, name).is_empty());
+        // Dose tags and plan tags are separate.
+        assert!(t.inbox(2, name).is_empty());
+    }
+
+    #[test]
+    fn saving_a_plan_again_refreshes_untags_and_never_doubles_up() {
+        let t = linked_three("plan-edit");
+        t.send_plan(1, &[2, 3], 4, forest(false, false)).unwrap();
+        // Saved again as a copy: both waiting tags now hold the copy, not a second.
+        assert_eq!(t.send_plan(1, &[2, 3], 4, forest(true, false)).unwrap(), 2);
+        assert_eq!(t.plan_inbox(2, name).len(), 1);
+        assert!(t.plan_inbox(2, name)[0].plan.copy);
+        // Kit untagged: their waiting tag is taken back, and forgotten.
+        t.send_plan(1, &[2], 4, forest(true, false)).unwrap();
+        assert!(t.plan_inbox(3, name).is_empty());
+        assert_eq!(t.plan_sent(1, name).iter().map(|s| s.to).collect::<Vec<_>>(), [2]);
+        // Sam added it: not sent again, and untagging can't take it back.
+        let id = t.plan_inbox(2, name)[0].id;
+        t.plan_answer(2, id, true).unwrap();
+        assert_eq!(t.send_plan(1, &[2], 4, forest(true, true)).unwrap(), 0);
+        t.send_plan(1, &[], 4, forest(true, true)).unwrap();
+        assert_eq!(t.plan_sent(1, name)[0].status, TagStatus::Accepted);
+        // Kit declined a new one; asked again, they get another.
+        t.send_plan(1, &[3], 4, forest(false, false)).unwrap();
+        let kit = t.plan_inbox(3, name)[0].id;
+        t.plan_answer(3, kit, false).unwrap();
+        assert_eq!(t.send_plan(1, &[3], 4, forest(false, false)).unwrap(), 1);
+        // Another plan is another tag.
+        assert_eq!(t.send_plan(1, &[2], 5, forest(false, false)).unwrap(), 1);
+    }
+
+    #[test]
+    fn discarding_a_plan_or_withdrawing_permission_takes_back_what_was_waiting() {
+        let t = linked_three("plan-withdraw");
+        t.send_plan(1, &[2, 3], 4, forest(false, false)).unwrap();
+        t.withdraw_plan(1, 4);
+        assert!(t.plan_inbox(2, name).is_empty() && t.plan_inbox(3, name).is_empty());
+        assert!(t.plan_sent(1, name).is_empty());
+
+        t.send_plan(1, &[2], 4, forest(false, false)).unwrap();
+        t.allow(2, 1, false, &everyone()).unwrap();
+        assert!(t.plan_inbox(2, name).is_empty());
+        assert_eq!(t.plan_sent(1, name)[0].status, TagStatus::Declined);
+        assert!(t.send_plan(1, &[2], 4, forest(false, false)).is_err());
+
+        t.send_plan(1, &[3], 4, forest(false, false)).unwrap();
+        t.forget(3);
+        assert!(t.plan_inbox(3, name).is_empty());
+    }
+
+    #[test]
+    fn a_plan_tag_is_never_written_to_disk() {
+        let t = linked_three("plan-saved");
+        t.send_plan(1, &[2], 4, forest(true, true)).unwrap();
+        let on_disk = std::fs::read_to_string(&t.file).unwrap();
+        assert!(!on_disk.contains("Forest") && !on_disk.contains("2026"), "{on_disk}");
+        assert!(Tagging::load(t.file.clone()).plan_inbox(2, name).is_empty());
     }
 
     #[test]
