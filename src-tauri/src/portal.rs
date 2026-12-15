@@ -500,6 +500,9 @@ pub const EXPOSED: &[&str] = &[
     // Whether to offer the discreet-mode toggle. Read only; the switch itself,
     // `set_discreet_available`, lives in Settings on the computer.
     "discreet_available",
+    // Which version the server runs, for the phone's Settings. Everyone may read
+    // it: unlike `server_update_status`, it offers nothing to install.
+    "server_version",
     "create_experience",
     "end_experience",
     "log_dose",
@@ -655,6 +658,7 @@ pub const LOCKED_OK: &[&str] = &[
     "offline_corpus",
     "discreet_available",
     "companion_enabled",
+    "server_version",
 ];
 
 /// Commands whose answer is a whole bundled file, sent as it is rather than
@@ -730,6 +734,7 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         },
         "companion_enabled" => ok(app.state::<Portal>().companion_enabled()),
         "discreet_available" => ok(app.state::<crate::prefs::Prefs>().get().discreet_available),
+        "server_version" => ok(app.package_info().version.to_string()),
 
         // --- writing to the journal: the whole point of the portal ---
         "create_experience" => done(commands::create_experience_in(db, arg(&args, "input")?)),
@@ -1839,6 +1844,16 @@ mod tests {
         assert!(!EXPOSED.contains(&"set_companion_enabled"));
         assert!(EXPOSED.contains(&"discreet_available"));
         assert!(!EXPOSED.contains(&"set_discreet_available"));
+    }
+
+    /// Settings on every phone says which version the server runs, so anyone
+    /// paired may ask, even with their journal locked. Installing stays guarded.
+    #[test]
+    fn every_phone_can_read_the_server_version() {
+        assert!(EXPOSED.contains(&"server_version"));
+        assert!(LOCKED_OK.contains(&"server_version"));
+        assert!(!OWNER_UNLESS_ALLOWED.contains(&"server_version"));
+        assert!(OWNER_UNLESS_ALLOWED.contains(&"server_update_install"));
     }
 
     /// Both halves of the job flow must be on the allowlist, and the blocking call

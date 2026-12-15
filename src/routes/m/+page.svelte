@@ -38,6 +38,7 @@
     type IncomingTag,
     type SentTag,
     serverUpdateStatus,
+    serverVersion,
     serverUpdateInstall,
     type ServerUpdateStatus,
     dbStatus,
@@ -545,6 +546,7 @@
     const first = refresh();
     loadAi();
     loadServerUpdate();
+    loadServerVersion();
     loadTags();
     return first;
   }
@@ -790,6 +792,7 @@
     keptCleared = false;
     if (!isOther) ownerDeviceAuth().then((m) => (ownerAuth = m)).catch(() => (ownerAuth = null));
     loadServerUpdate();
+    loadServerVersion();
     pairedNew = null;
     unpairAsk = null;
     rememberAsk = false;
@@ -916,6 +919,14 @@
   let srvUpdStage = $state<"idle" | "confirm" | "installing" | "restarting" | "done">("idle");
   let srvUpdHidden = $state(false);
   let srvUpdTarget = $state("");
+  /** The version the server runs, for Settings. Asked of the server itself, so it
+   *  shows for everyone, including people who can't install updates. */
+  let srvVersion = $state("");
+  function loadServerVersion() {
+    serverVersion()
+      .then((v) => (srvVersion = v))
+      .catch(() => {}); // out of reach or an older server: keep what we knew
+  }
 
   /** The server checks in the background and answers with what it last knew;
    *  when it says it's still checking, ask again shortly. `fresh` is "Check
@@ -1983,22 +1994,27 @@
 
 <!-- Settings that belong to this phone, for the owner and for anyone else alike. -->
 {#snippet thisPhone()}
-  {#if !isOther || srvUpd}
-    {@const where = isOther ? "the server" : "your computer"}
+  {#if !isOther || srvUpd || srvVersion}
+    {@const current = srvUpd?.current || srvVersion}
     <h3 class="sec">Updates</h3>
     {#if srvUpd?.available}
       <p>
-        <strong>Field Notes v{srvUpd.available.version}</strong> is ready to install on {where} (it's on
-        v{srvUpd.current}).
+        <strong>Field Notes v{srvUpd.available.version}</strong> is ready to install on your server (it's on version
+        {srvUpd.current}).
       </p>
       <button onclick={() => { srvUpdHidden = false; srvUpdStage = "confirm"; closeSheet(); goTo("today"); }}>Install on {isOther ? "the server" : "the computer"}…</button>
     {:else if srvUpd}
       <p class="muted small">
-        {isOther ? "The server" : "Your computer"} is on v{srvUpd.current}{srvUpd.checking ? ", checking for a newer one…" : srvUpd.error ? `. ${srvUpd.error}` : ", the newest version."}
+        Your server is on version {srvUpd.current}{srvUpd.checking ? ", checking for a newer one…" : srvUpd.error ? `. ${srvUpd.error}` : ", the newest version."}
       </p>
       <button class="small" disabled={srvUpd.checking} onclick={() => loadServerUpdate(4, true)}>Check again</button>
+    {:else if current}
+      <!-- Someone who can't install updates still sees which version they're on. -->
+      <p class="muted small">
+        Your server is on version {current}.{isOther ? "" : " Couldn't check for a newer one right now."}
+      </p>
     {:else}
-      <p class="muted small">Couldn't ask your computer about updates right now.</p>
+      <p class="muted small">Couldn't ask your server about updates right now.</p>
     {/if}
   {/if}
 

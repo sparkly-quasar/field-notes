@@ -2676,6 +2676,13 @@ pub fn server_update_install(
     crate::server_update::install(&app, crate::devices::OWNER, anyway.unwrap_or(false))
 }
 
+/// The version of Field Notes this computer runs. Read by phones, whose Settings
+/// say which version their server is on. Holds no journal data.
+#[tauri::command]
+pub fn server_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 /// Is discreet mode offered? Read by the phone, so enabling it in Settings on the
 /// computer brings the toggle to every paired device.
 #[tauri::command]

@@ -1197,6 +1197,8 @@ export interface ServerUpdateStatus {
  *  reusing a check from the last 15 minutes. */
 export const serverUpdateStatus = (fresh = false) =>
   invoke<ServerUpdateStatus>("server_update_status", fresh ? { fresh } : {});
+/** The version the server runs. Any paired device may ask, locked or not. */
+export const serverVersion = () => invoke<string>("server_version");
 export const serverUpdateInstall = (anyway = false) => invoke<ServerUpdateStatus>("server_update_install", { anyway });
 export const keychainStatus = () => invoke<KeychainStatus>("keychain_status");
 export const keychainRemember = (passphrase: string) =>

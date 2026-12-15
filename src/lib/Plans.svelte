@@ -527,8 +527,8 @@
     <section class="block">
       <h3>What, how much, and when</h3>
       <p class="muted small">
-        Each substance shows the reference's ranges once you've named it. The amount is yours to choose; the plan says
-        where it falls.
+        Name a substance and you'll see its usual dose ranges. You pick the amount, and the plan shows you where it
+        lands.
       </p>
       <ol class="doses">
         {#each draft.doses as d, i}
@@ -628,7 +628,7 @@
                     {#each assumptions(d.substance_name) as line}<p class="assume">{line}</p>{/each}
                     {#if info.interactions.length}
                       <details class="listed">
-                        <summary>What the reference lists it interacting with ({info.interactions.length})</summary>
+                        <summary><span>What the reference lists it interacting with ({info.interactions.length})</span></summary>
                         <ul>
                           {#each info.interactions as x}
                             <li class={x.severity}>
@@ -926,7 +926,17 @@
   .phone .timings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .assume { font-size: 0.88em; color: var(--p-muted); border-left: 2px solid var(--p-accent); padding-left: 0.55rem; margin-top: 0.5rem; }
   .listed { margin-top: 0.5rem; }
-  .listed summary { cursor: pointer; min-height: var(--p-tap); display: flex; align-items: center; }
+  /* Reads as a link, so it's plain there's more behind it. */
+  .listed summary {
+    cursor: pointer; min-height: var(--p-tap); display: flex; align-items: center; gap: 0.35rem; list-style: none;
+    color: var(--p-accent); font-weight: 600;
+  }
+  .listed summary span { text-decoration: underline; text-underline-offset: 0.2em; }
+  .listed summary::-webkit-details-marker { display: none; }
+  .listed summary::before { content: "▸"; flex: none; transition: transform 0.15s; }
+  .listed[open] summary::before { transform: rotate(90deg); }
+  .listed summary:hover span { text-decoration-thickness: 2px; }
+  .listed summary:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; border-radius: 4px; }
   .listed ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
   .listed li { margin: 0.2rem 0; }
   .listed li.danger strong { color: var(--p-danger); }

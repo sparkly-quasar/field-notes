@@ -47,6 +47,7 @@ const NO_JOURNAL = [
   "knowledge_status",
   "discreet_available",
   "companion_enabled",
+  "server_version",
 ];
 
 const TALK = ["companion_chat", "companion_chat_start", "companion_chat_poll", "companion_warm", "ai_status", "ai_start", "compute_status"];

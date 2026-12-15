@@ -255,6 +255,7 @@ pub fn run() {
             commands::usage_stats,
             commands::set_writeup_skipped,
             commands::discreet_available,
+            commands::server_version,
             commands::set_discreet_available,
             commands::server_update_status,
             commands::server_update_install,
