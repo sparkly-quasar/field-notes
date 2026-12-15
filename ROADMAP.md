@@ -351,7 +351,7 @@ learning is.
 4. **Optional prep list.** Tested what you have, a sitter or Never Use Alone,
    water, a way home, regular medications checked. A reminder, never a gate.
    **Owner approved (2026-12-12); shipped in v0.40.0:**
-   **Getting ready** on every plan. Seven items of its own (`PREP` in plan.ts,
+   **Getting ready** on every plan. Eight items of its own (`PREP` in plan.ts,
    `PREP_KEYS` in plans.rs, kept in step by a test), each with a line of why:
    tested what I have (a test says what, not how strong), regular medications
    (add them to the plan so the check covers them), someone knows where I'll
