@@ -56,6 +56,7 @@
     type DbStatus,
     type MyDevice,
     listExperiences,
+    type PlannedDose,
     getExperience,
     createExperience,
     endExperience,
@@ -1218,6 +1219,24 @@
     else if (!into.ended_at) dWhen = nowLocalInput();
     else dWhen = isoToLocalInput(lastAt(into));
     sheet = "dose";
+  }
+
+  /** "Start trip report" on a plan: show the new report live on Today, with the
+   *  dose sheet open and the plan's first dose filled in, to log once it's taken. */
+  async function startFromPlan({ experienceId, dose }: { experienceId: number; dose: PlannedDose | null }) {
+    await refresh();
+    goTo("today");
+    if (!dose) return;
+    const into = session?.id === experienceId ? session : await getExperience(experienceId).catch(() => null);
+    if (!into) return;
+    startDose(into);
+    dSub = dose.substance_name;
+    applyRemembered();
+    if (dose.unit) dUnit = dose.unit;
+    // Only a route the sheet offers: the reference names a few this list lacks.
+    const route = ROUTES.find((r) => r.toLowerCase() === dose.route.trim().toLowerCase());
+    if (route) dRoute = route;
+    dAmt = dose.amount == null ? "" : String(dose.amount);
   }
 
   function pickSubstance(name: string) {
@@ -2760,7 +2779,7 @@
         {:else if checkMode === "plan"}
           <!-- Plans (Plans.svelte): their own section, reached from Check on the
                phone so the bottom bar keeps four places. -->
-          <Plans variant="phone" />
+          <Plans variant="phone" onStart={startFromPlan} />
         {:else}
           <label for="ref">Substance</label>
           <input id="ref" placeholder="e.g. ketamine" bind:value={refQuery} autocapitalize="none" enterkeyhint="search" onkeydown={(ev) => ev.key === "Enter" && lookUp()} />

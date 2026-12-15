@@ -21,6 +21,7 @@
     deletePlan,
     getExperience,
     linkPlan,
+    createExperience,
     listExperiences,
     listPlans,
     pwLookup,
@@ -83,7 +84,15 @@
   import DateTimeField from "$lib/DateTimeField.svelte";
   import PlanCompare from "$lib/PlanCompare.svelte";
 
-  let { variant = "desk" }: { variant?: "desk" | "phone" } = $props();
+  let {
+    variant = "desk",
+    onStart,
+  }: {
+    variant?: "desk" | "phone";
+    /** "Start trip report": the page opens the new report's live view, with the
+     *  first planned dose filled in to log once it's taken. Without it, no button. */
+    onStart?: (started: { experienceId: number; dose: PlannedDose | null }) => void | Promise<void>;
+  } = $props();
 
   // ---- the list
   let plans = $state<Plan[] | null>(null);
@@ -407,6 +416,41 @@
       saving = false;
     }
   }
+  // ---- starting the trip report this plan is for (owner's decision, 2026-12-15)
+  let starting = $state(false);
+  let startErr = $state("");
+  /** Save the plan if it needs it, start a live trip report now with its name,
+   *  intention and setting, and set the plan beside it. The first planned dose
+   *  is handed to the page to fill in, never logged: it's logged when it's taken. */
+  async function startReport() {
+    if (!draft || !onStart) return;
+    starting = true;
+    startErr = "";
+    try {
+      if (dirty || draft.id == null) {
+        await save();
+        if (saveErr || draft.id == null) return;
+      }
+      const id = draft.id!;
+      const e = await createExperience({
+        title: draft.title.trim(),
+        intention: draft.intention,
+        setting: draft.setting,
+        started_at: new Date().toISOString(),
+      });
+      // Their pick: starting from this plan says which report it's for.
+      await linkPlan(id, { kind: "was", experience_id: e.id }).catch(() => {});
+      const first = draft.doses.find((d) => d.substance_name.trim()) ?? null;
+      draft = null;
+      void load();
+      await onStart({ experienceId: e.id, dose: first ? tidy(first) : null });
+    } catch (e) {
+      startErr = String(e);
+    } finally {
+      starting = false;
+    }
+  }
+
   async function discard() {
     if (!draft) return;
     if (draft.id != null) {
@@ -719,8 +763,8 @@
     <section class="block">
       <h3>What, how much, and when</h3>
       <p class="muted small">
-        Name a substance and you'll see its usual dose ranges. You pick the amount, and the plan shows you where it
-        lands.
+        Name a substance and you'll see its usual dose ranges. Enter a planned dose amount, and the plan shows you what the
+        expected intensity might be.
       </p>
       <ol class="doses">
         {#each draft.doses as d, i}
@@ -969,6 +1013,22 @@
       <button type="button" class="link danger-link" onclick={() => (confirmDiscard = true)}>Discard plan</button>
     </div>
     {#if saveErr}<p class="err" role="alert">{saveErr}</p>{/if}
+    {#if onStart && draft.experience_id == null && !draft.not_happened}
+      {@const first = draft.doses.find((d) => d.substance_name.trim())}
+      <div class="start">
+        <button type="button" class="primary" disabled={starting || saving} onclick={startReport}>
+          {starting ? "Starting…" : "Start trip report"}
+        </button>
+        <p class="muted small">
+          Starts a live trip report now, with this plan's name, intention and setting{dirty ? ", and saves the plan first" : ""}.
+          {#if first}
+            {nameShown(first.substance_name)}{first.amount != null ? `, ${first.amount}${first.unit ? ` ${first.unit}` : ""}` : ""} is
+            filled in, ready to log when you take it.
+          {/if}
+        </p>
+        {#if startErr}<p class="err" role="alert">{startErr}</p>{/if}
+      </div>
+    {/if}
     {#if confirmDiscard}
       <div class="confirm" role="alertdialog" aria-label="Discard this plan?">
         <p>
@@ -1090,6 +1150,8 @@
   }
   .tag-note { font-weight: 400; color: var(--p-muted); }
   .share { margin-top: 0.7rem; display: grid; gap: 0.35rem; }
+  .start { border-top: 1px solid var(--p-divider); margin-top: 0.9rem; padding-top: 0.9rem; display: grid; gap: 0.3rem; justify-items: start; }
+  .start p { margin: 0; }
   .inbox { display: grid; gap: 0.6rem; margin: 0.4rem 0 1rem; }
   .tagged-plan { border: 1px solid var(--p-accent); border-radius: 12px; padding: 0.7rem 0.8rem; display: grid; gap: 0.15rem; }
   .tagged-plan p { margin: 0; }

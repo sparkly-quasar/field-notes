@@ -317,12 +317,17 @@ learning is.
    - **Not in this step:** plans aren't copied by "Sync journal to server", and a
      phone or laptop that can't reach its computer says plans need it (no
      outbox: a plan only matters before it happens).
-2. ~~**Start from a plan.**~~ **Not for now (owner's decision, 2026-12-12).**
-   Plans stay a planning tool on their own; a trip report is started the usual
-   way. What was proposed, kept for if it's picked up again: "Start" opens a
-   live trip report with the intention and setting filled in; planned doses
-   show as ghosts on the arcs, and each becomes a real dose with one tap when
-   taken (amount and time editable then).
+2. **Start from a plan.** First set aside (2026-12-12), then asked for by the
+   owner (2026-12-15); built, not yet released. **Start trip report** at the
+   bottom of a plan (not shown once it's set beside a report or marked as not
+   happened) saves the plan if it has changes, starts a live trip report now
+   with the plan's name, intention and setting, and sets the plan beside it
+   (the same link "How it went" makes, since starting from it is the person's
+   pick). The live view opens with the first planned substance and its amount,
+   unit and route filled into the dose form (the quick log on the computer,
+   the dose sheet on the phone). It is **filled in, not logged**: a dose is
+   logged when it's taken, by the person. The rest of the plan's doses stay in
+   the plan. Ghost doses on the arcs are still only an idea.
 3. **Plan against what happened.** A factual note in the write-up ("planned one
    redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
    never a score, in keeping with Stats' no-streaks rule. A pattern in Stats

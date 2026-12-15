@@ -15,10 +15,12 @@
 //!   rather than left in free pages, and the write-ahead log is checkpointed
 //!   after a discard. Plans aren't part of Obsidian export or PDFs.
 //!
-//! - **A plan never starts a trip report** (owner's decision, 2026-12-12). After
-//!   the fact, the person can say which trip report a plan was for, or that it
-//!   didn't happen ([`link`]); the screen then sets the two side by side. It's
-//!   their pick, never matched by time.
+//! - **A trip report is never matched to a plan by time.** The person says
+//!   which trip report a plan was for, or that it didn't happen ([`link`]); the
+//!   screen then sets the two side by side. Since 2026-12-15 (owner's decision)
+//!   "Start trip report" on a plan starts one and links it the same way: their
+//!   pick again. The first planned dose is filled in on the live view, never
+//!   logged: nothing here or there records a dose that wasn't taken.
 //! - **The prep list is a reminder, never a gate.** Ticks are saved with the plan
 //!   and nothing waits on them.
 //! - **Tagging someone in a plan** (owner's decisions, 2026-12-15). Under

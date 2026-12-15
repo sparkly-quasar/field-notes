@@ -7,6 +7,7 @@
     listExperiences,
     listSubstances,
     usageBySubstance,
+    type PlannedDose,
     getExperience,
     createExperience,
     endExperience,
@@ -1862,6 +1863,21 @@
     showHelp = true;
   }
 
+  /** "Start trip report" on a plan: open the new report live, with the plan's
+   *  first dose filled into the quick log to log once it's taken. */
+  async function startFromPlan({ experienceId, dose }: { experienceId: number; dose: PlannedDose | null }) {
+    await loadJournal();
+    tab = "journal";
+    await openExperience(experienceId);
+    startLiveSession();
+    qNote = "";
+    qDetail = {};
+    qSub = dose?.substance_name ?? "";
+    qAmt = dose?.amount == null ? "" : String(dose.amount);
+    if (dose?.unit) qUnit = dose.unit;
+    if (dose?.route) qRoute = dose.route;
+  }
+
   // ---- live session ----
   function startLiveSession() {
     if (!selected) return;
@@ -3642,7 +3658,7 @@ Peak was intense and connected; gentle comedown by 1am. Drank lots of water, no 
     <!-- ============ PLAN ============ -->
     {#if tab === "plans"}
       <section class="card">
-        <Plans />
+        <Plans onStart={startFromPlan} />
       </section>
     {/if}
 
