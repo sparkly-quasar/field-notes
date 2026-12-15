@@ -21,6 +21,12 @@
 //!   their pick, never matched by time.
 //! - **The prep list is a reminder, never a gate.** Ticks are saved with the plan
 //!   and nothing waits on them.
+//! - **Tagging someone in a plan only names them in it** (owner's idea,
+//!   2026-12-15). Under "Who'll be there", the person can tag someone who shares
+//!   the server, from the same list dose tagging uses: only people who have each
+//!   let the other tag them (tagging.rs). Their server id and the name they went
+//!   by are saved in this plan, in this journal, and nothing is sent to them.
+//!   Planning to be on your own leaves nobody tagged.
 //!
 //! Nothing here judges an amount: the frontend shows each substance's reference
 //! ranges and says where the entered amount falls. No amount is ever suggested.
@@ -41,6 +47,8 @@ CREATE TABLE IF NOT EXISTS plans (
     limits      TEXT NOT NULL DEFAULT '',
     doses       TEXT NOT NULL DEFAULT '[]',
     prep        TEXT NOT NULL DEFAULT '{}',
+    -- People tagged as being there: [{"id": server person id, "name": ...}].
+    people      TEXT NOT NULL DEFAULT '[]',
     -- The trip report the person said this plan was for (their pick), or that
     -- it didn't happen. Never both.
     experience_id INTEGER REFERENCES experiences(id) ON DELETE SET NULL,
@@ -57,6 +65,7 @@ pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         ("prep", "TEXT NOT NULL DEFAULT '{}'"),
         ("experience_id", "INTEGER REFERENCES experiences(id) ON DELETE SET NULL"),
         ("not_happened", "INTEGER NOT NULL DEFAULT 0"),
+        ("people", "TEXT NOT NULL DEFAULT '[]'"),
     ] {
         let has: i64 = conn.query_row(
             "SELECT COUNT(*) FROM pragma_table_info('plans') WHERE name = ?1",
@@ -106,6 +115,17 @@ pub const OFFSET_MAX: i64 = 24 * 60;
 const MAX_TEXT: usize = 4000;
 const MAX_NAME: usize = 120;
 
+/// Most people one plan tags.
+pub const MAX_PEOPLE: usize = 20;
+
+/// Someone who shares the server, tagged as being there. `name` is the name they
+/// went by when tagged, so the plan still reads right with no server to ask.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PlanPerson {
+    pub id: u32,
+    pub name: String,
+}
+
 /// One planned dose: a substance, an amount the person chose, and when, as
 /// minutes from the plan's start.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -132,6 +152,8 @@ pub struct Plan {
     pub intention: String,
     pub setting: String,
     pub company: String,
+    /// People who share the server, tagged as being there.
+    pub people: Vec<PlanPerson>,
     /// Limits the person is setting for themselves, in their own words
     /// ("no redose after T+2h").
     pub limits: String,
@@ -160,6 +182,8 @@ pub struct PlanIn {
     #[serde(default)]
     pub company: String,
     #[serde(default)]
+    pub people: Vec<PlanPerson>,
+    #[serde(default)]
     pub limits: String,
     #[serde(default)]
     pub doses: Vec<PlannedDose>,
@@ -179,6 +203,24 @@ pub fn clean(mut p: PlanIn) -> Result<PlanIn, String> {
     if !COMPANY.contains(&p.company.as_str()) {
         return Err(format!("Not a choice for who'll be there: {}", p.company));
     }
+    // On your own means nobody else is there to tag.
+    if p.company == "solo" {
+        p.people.clear();
+    }
+    let mut people: Vec<PlanPerson> = Vec::new();
+    for mut who in std::mem::take(&mut p.people) {
+        who.name = who.name.trim().to_string();
+        if who.name.is_empty() || who.name.chars().count() > MAX_NAME {
+            return Err("Someone tagged in this plan has no name Field Notes can show.".into());
+        }
+        if !people.iter().any(|x| x.id == who.id) {
+            people.push(who);
+        }
+    }
+    if people.len() > MAX_PEOPLE {
+        return Err(format!("A plan tags at most {MAX_PEOPLE} people."));
+    }
+    p.people = people;
     for (what, s) in [("title", &p.title), ("intention", &p.intention), ("setting", &p.setting), ("limits", &p.limits)] {
         if s.chars().count() > MAX_TEXT {
             return Err(format!("The {what} is too long to save. Try a shorter one."));
@@ -234,6 +276,7 @@ pub fn clean(mut p: PlanIn) -> Result<PlanIn, String> {
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
     let doses: String = r.get(7)?;
     let prep: String = r.get(10)?;
+    let people: String = r.get(13)?;
     Ok(Plan {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -241,6 +284,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
         intention: r.get(3)?,
         setting: r.get(4)?,
         company: r.get(5)?,
+        people: serde_json::from_str(&people).unwrap_or_default(),
         limits: r.get(6)?,
         // A row that won't parse shows as a plan with no doses, not an error
         // that hides every other plan.
@@ -254,7 +298,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
 }
 
 const COLS: &str =
-    "id, title, starts_at, intention, setting, company, limits, doses, created_at, updated_at, prep, experience_id, not_happened";
+    "id, title, starts_at, intention, setting, company, limits, doses, created_at, updated_at, prep, experience_id, not_happened, people";
 
 /// Every plan, the soonest start first.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Plan>> {
@@ -282,14 +326,15 @@ fn securely<T>(conn: &Connection, f: impl FnOnce() -> rusqlite::Result<T>) -> ru
 pub fn save(conn: &Connection, p: &PlanIn) -> rusqlite::Result<Option<Plan>> {
     let doses = serde_json::to_string(&p.doses).unwrap_or_else(|_| "[]".into());
     let prep = serde_json::to_string(&p.prep).unwrap_or_else(|_| "{}".into());
+    let people = serde_json::to_string(&p.people).unwrap_or_else(|_| "[]".into());
     securely(conn, || {
         let id = match p.id {
             Some(id) => {
                 let n = conn.execute(
                     "UPDATE plans SET title = ?2, starts_at = ?3, intention = ?4, setting = ?5, company = ?6,
-                         limits = ?7, doses = ?8, prep = ?9, updated_at = datetime('now')
+                         limits = ?7, doses = ?8, prep = ?9, people = ?10, updated_at = datetime('now')
                      WHERE id = ?1",
-                    params![id, p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep],
+                    params![id, p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep, people],
                 )?;
                 if n == 0 {
                     return Ok(None);
@@ -298,9 +343,9 @@ pub fn save(conn: &Connection, p: &PlanIn) -> rusqlite::Result<Option<Plan>> {
             }
             None => {
                 conn.execute(
-                    "INSERT INTO plans (title, starts_at, intention, setting, company, limits, doses, prep)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep],
+                    "INSERT INTO plans (title, starts_at, intention, setting, company, limits, doses, prep, people)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep, people],
                 )?;
                 conn.last_insert_rowid()
             }
@@ -401,6 +446,7 @@ mod tests {
             intention: "Rest".into(),
             setting: "Home".into(),
             company: "sitter".into(),
+            people: vec![],
             limits: "No redose after T+2h".into(),
             doses,
             prep: Prep::default(),
@@ -548,6 +594,44 @@ mod tests {
         let old = &list(&c).unwrap()[0];
         assert_eq!((old.title.as_str(), old.experience_id, old.not_happened), ("old", None, false));
         assert_eq!(old.prep, Prep::default());
+        assert!(old.people.is_empty());
+    }
+
+    fn who(id: u32, name: &str) -> PlanPerson {
+        PlanPerson { id, name: name.into() }
+    }
+
+    #[test]
+    fn people_tagged_in_a_plan_are_kept_with_it() {
+        let c = conn();
+        let mut p = plan(vec![]);
+        p.people = vec![who(3, "  Sam "), who(5, "Ash"), who(3, "Sam again")];
+        let saved = save(&c, &clean(p).unwrap()).unwrap().unwrap();
+        // Trimmed, and someone tagged twice is kept once.
+        assert_eq!(saved.people, vec![who(3, "Sam"), who(5, "Ash")]);
+
+        // Untagging someone is saved like any other change.
+        let mut p = plan(vec![]);
+        p.id = Some(saved.id);
+        p.people = vec![who(5, "Ash")];
+        assert_eq!(save(&c, &clean(p).unwrap()).unwrap().unwrap().people, vec![who(5, "Ash")]);
+
+        // On your own leaves nobody tagged.
+        let mut p = plan(vec![]);
+        p.id = Some(saved.id);
+        p.company = "solo".into();
+        p.people = vec![who(5, "Ash")];
+        assert!(save(&c, &clean(p).unwrap()).unwrap().unwrap().people.is_empty());
+    }
+
+    #[test]
+    fn tagging_refuses_what_it_cant_show() {
+        let mut p = plan(vec![]);
+        p.people = vec![who(3, "   ")];
+        assert!(clean(p).is_err());
+        let mut p = plan(vec![]);
+        p.people = (0..=MAX_PEOPLE as u32).map(|i| who(i, "x")).collect();
+        assert!(clean(p).is_err());
     }
 
     #[test]

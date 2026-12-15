@@ -60,6 +60,8 @@ test("a new plan starts empty, at the next whole hour", () => {
   assert.equal(Date.parse(p.starts_at), START + H);
   assert.deepEqual(p.doses, []);
   assert.equal(p.intention, "");
+  // Nobody is tagged until the person tags them.
+  assert.deepEqual(p.people, []);
 });
 
 test("planned times read from the start", () => {

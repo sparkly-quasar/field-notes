@@ -219,6 +219,12 @@ globalThis.FNDemoJournal = (snapshot, engine, now = () => Date.now()) => {
         intention: text(p.intention),
         setting: text(p.setting),
         company: text(p.company),
+        people:
+          p.company === "solo"
+            ? []
+            : (p.people ?? [])
+                .map((w) => ({ id: w.id, name: text(w.name).trim() }))
+                .filter((w, i, all) => w.name && all.findIndex((x) => x.id === w.id) === i),
         limits: text(p.limits),
         doses: (p.doses ?? [])
           .filter((d) => low(d.substance_name))

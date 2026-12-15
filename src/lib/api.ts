@@ -325,6 +325,9 @@ export interface Plan {
   intention: string;
   setting: string;
   company: PlanCompany;
+  /** People who share the server, tagged as being there. Only named in the plan:
+   *  nothing is sent to them. Empty when the plan is solo. */
+  people: PlanPerson[];
   /** Limits the person is setting, in their own words. */
   limits: string;
   doses: PlannedDose[];
@@ -337,6 +340,12 @@ export interface Plan {
   not_happened: boolean;
   created_at: string;
   updated_at: string;
+}
+/** Someone tagged in a plan: their id on the server and the name they went by
+ *  when tagged (shown when the server can't be asked for a newer one). */
+export interface PlanPerson {
+  id: number;
+  name: string;
 }
 export interface PlanPrep {
   done: string[];

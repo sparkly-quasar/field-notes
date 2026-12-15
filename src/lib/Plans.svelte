@@ -25,6 +25,7 @@
     listPlans,
     pwLookup,
     savePlan,
+    tagPeople,
     type Dose,
     type ExperienceDetail,
     type ExperienceSummary,
@@ -32,8 +33,10 @@
     type PlanOutcome,
     type PlanCompany,
     type PlanIn,
+    type PlanPerson,
     type PlannedDose,
     type PwInfo,
+    type TagPerson,
     type Warning,
   } from "$lib/api";
   import {
@@ -95,8 +98,19 @@
   let recent = $state<Dose[]>([]);
   /** The journal's entries, for picking the trip report a plan was for. */
   let entries = $state<ExperienceSummary[]>([]);
+  /** Everyone else on the server, for tagging under "Who'll be there". Empty with
+   *  no server, or one that can't be reached: then there's nobody to tag. */
+  let tagWho = $state<TagPerson[]>([]);
+  /** Who can be tagged now: the same people dose tagging offers, those you and
+   *  they have each let the other tag. */
+  const partners = $derived(tagWho.filter((p) => p.you_allow && p.they_allow));
+  /** Their name now if the server knows it, else the one saved with the plan. */
+  const personName = (w: PlanPerson) => tagWho.find((p) => p.id === w.id)?.name || w.name;
   onMount(() => {
     void load();
+    tagPeople()
+      .then((r) => (tagWho = r.people))
+      .catch(() => {});
     listExperiences()
       .then((all) => {
         entries = all;
@@ -126,6 +140,7 @@
       p.intention,
       p.setting,
       p.company,
+      (p.people ?? []).map((w) => w.id).sort((a, b) => a - b),
       p.limits,
       p.doses.filter((d) => d.substance_name.trim()).map(tidy),
       [...(p.prep?.done ?? [])].sort(),
@@ -136,6 +151,7 @@
   function open(p: PlanIn) {
     draft = structuredClone($state.snapshot(p)) as PlanIn;
     draft.prep ??= blankPrep();
+    draft.people ??= [];
     newOwn = "";
     outcomeErr = "";
     changing = false;
@@ -363,6 +379,19 @@
   const entryLabel = (e: Pick<ExperienceSummary, "title" | "started_at"> & { substances?: string[] }) =>
     `${e.title.trim() || (e.substances?.length ? e.substances.map(nameShown).join(" + ") : "Untitled")} · ${when(e.started_at)}`;
 
+  /** On your own means nobody else to tag: picking it clears whoever was. */
+  function pickCompany(k: PlanCompany) {
+    if (!draft) return;
+    draft.company = draft.company === k ? "" : k;
+    if (draft.company === "solo") draft.people = [];
+  }
+  function tag(p: TagPerson) {
+    if (draft && !draft.people.some((w) => w.id === p.id)) draft.people = [...draft.people, { id: p.id, name: p.name }];
+  }
+  function untag(id: number) {
+    if (draft) draft.people = draft.people.filter((w) => w.id !== id);
+  }
+
   const COMPANY: [PlanCompany, string][] = [
     ["solo", "On my own"],
     ["sitter", "With a sitter"],
@@ -402,6 +431,9 @@
                   <span class="row-when">{when(p.starts_at)}</span>
                   {#if p.title.trim() && substancesOf(p).length}
                     <span class="row-subs">{substancesOf(p).map(nameShown).join(" + ")}</span>
+                  {/if}
+                  {#if p.people?.length}
+                    <span class="row-subs">With {p.people.map(personName).join(", ")}</span>
                   {/if}
                   {#if p.experience_id != null}
                     <span class="row-out">Set beside its trip report</span>
@@ -465,10 +497,31 @@
               role="radio"
               aria-checked={draft.company === k}
               class:on={draft.company === k}
-              onclick={() => draft && (draft.company = draft.company === k ? "" : k)}>{label}</button>
+              onclick={() => pickCompany(k)}>{label}</button>
           {/each}
         </div>
       </div>
+      {#if draft.company !== "solo" && (draft.people.length || tagWho.length)}
+        {@const untagged = partners.filter((p) => !draft?.people.some((w) => w.id === p.id))}
+        <div class="field">
+          <span id="plan-people">Tag someone who shares the server</span>
+          {#if draft.people.length || untagged.length}
+            <div class="choices" role="group" aria-labelledby="plan-people">
+              {#each draft.people as w (w.id)}
+                <button type="button" class="on" aria-pressed="true" onclick={() => untag(w.id)}>✓ {personName(w)}</button>
+              {/each}
+              {#each untagged as p (p.id)}
+                <button type="button" aria-pressed="false" onclick={() => tag(p)}>Tag {p.name}</button>
+              {/each}
+            </div>
+            <p class="muted small">Only named in your plan. Nothing is sent to them.</p>
+          {:else}
+            <p class="muted small">
+              Someone shows up here once you've each let the other tag you. That's under Tagging.
+            </p>
+          {/if}
+        </div>
+      {/if}
     </section>
 
     <section class="block">

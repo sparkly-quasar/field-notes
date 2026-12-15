@@ -57,6 +57,7 @@ export function blankPlan(start = nextHour()): PlanIn {
     intention: "",
     setting: "",
     company: "",
+    people: [],
     limits: "",
     doses: [],
     prep: { done: [], own: [] },

@@ -354,6 +354,17 @@ learning is.
    call (Get help, Fireside Project), water and food, a way home that isn't
    driving, time to rest. Plus up to 20 of the person's own. Ticks save with
    the plan. Nothing waits on them, and there's no count of how many are done.
+5. **Tag who'll be there.** Owner's idea (2026-12-15), built, not yet released.
+   Under **Who'll be there**, unless the plan says "On my own", the person can
+   tag someone who shares the server. The list is the one dose tagging uses:
+   only people the two of them have each let the other tag (tagging.rs). Their
+   server id and the name they went by are saved in the plan (`people` in
+   plans.rs), in the person's own journal, and the plan list shows "With Sam".
+   **Nothing is sent to them**: the screen says so under the chips. Choosing
+   "On my own" clears whoever was tagged, and the server keeps a solo plan
+   untagged too. Sending a tagged person a heads-up, or a copy of the plan, is
+   not built: it would share more than one dose and needs the owner's call
+   against the social-feature decisions.
 
 **Open questions:**
 
