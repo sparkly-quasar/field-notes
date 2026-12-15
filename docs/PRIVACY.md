@@ -39,6 +39,12 @@ impossible yet.
 - **Tags between people stay out of storage.** A dose someone tags you in waits
   only in the program's memory, never on disk, so the owner can't look up who
   tagged whom with what. Who allows whom to tag them is saved, as pairs of ids.
+- **Shared trip reports stay out of storage until they're accepted.** A trip
+  report someone shares with you, or the record a sitter sends you, waits only in
+  the program's memory and is gone after a restart. Once you accept it, it's in
+  your own journal, locked with your password. The sender's journal notes who
+  they sent which entry to and what you did with it, never the content. Who lets
+  whom share is saved, as pairs of ids.
 
 ## Community servers
 
@@ -81,6 +87,11 @@ keep the entries that would hurt you most out of a shared one for now.
   unreachable (until the server confirms them) and the doses you have in progress,
   so combination checks still work offline. Locking your journal doesn't clear
   them. Lock your phone's screen.
+- **A shared report set to disappear can still be copied.** Field Notes deletes
+  it from your journal on the day, overwriting it in the file, and leaves it out
+  of backups. It can't stop a screenshot, a photo, or someone copying the text
+  while it's there. A journal left locked past that day keeps it, still locked
+  with your password, until it's next opened.
 - **Tailscale, which connects your phone to the server,** knows device names and
   when they connect, though not what they send.
 - **The owner decides whether you stay.** Removing someone from a server deletes

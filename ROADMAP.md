@@ -122,59 +122,81 @@ too, where power between people is less even and coercion is a real risk.
 - **The server owner sees no content.** Anything waiting to be accepted is kept
   only in memory, as tags are.
 
-### 1. Share a trip report (build first)
+### 1. Share a trip report (built on `claude/magical-mayer-ytjbuf`, not yet released)
 
-From a finished experience, **Share with…** picks one person on the server who
-has allowed it ("People can share trip reports with me", its own consent,
-separate from tagging; saved as pairs of person ids, like `tagging.json`).
+From a finished experience, **Share with someone here…** picks one person on the
+server who has allowed it ("Let {name} share trip reports with me", its own
+consent, separate from tagging; saved as pairs of person ids in `sharing.json`).
 
-- **Choose what goes.** Reuse the PDF picker: intention and setting, moments,
-  write-up, rating, and **doses (unticked by default)**. A preview shows exactly
-  what they'll see.
-- **A line about other people,** shown once per share before it's sent: "Anyone
-  named in this will be visible to {name}."
-- **Waiting copies live only in memory** (cap per person, like `MAX_PENDING`). A
-  restart drops them, and the sender's list says "not delivered, send again".
-  The sender can withdraw one until it's accepted.
-- **Accepting** saves it under **Shared with me**, a separate table in the
-  recipient's journal (`shared_reports`), never an experience: that's what keeps
-  it out of Stats, checks and the Companion by construction rather than by
-  filter. They can delete it whenever they like. Declining keeps nothing.
+- **Choose what goes.** The PDF picker's parts (intention and setting, moments,
+  write-up, rating) plus **doses, unticked by default**. **Preview** shows exactly
+  what they'll see: the server builds it from the sender's journal with the same
+  function that builds what's sent (`sharing::build`), and the screen renders it
+  with the same component the recipient reads it in.
+- **A line about other people,** on the preview, every time: "Anyone named in
+  this will be visible to {name}."
+- **Waiting copies live only in memory** (`MAX_PENDING` 20 per person). The
+  sender's own journal keeps a content-free line per send (`shares_sent`: who,
+  which entry, when, status), so after a restart their list says "Not delivered:
+  the server restarted before they answered. Send again?" A waiting one can be
+  taken back, and deleting the entry takes back anything of it still waiting.
+- **Accepting** saves it under **Shared with me**, the `shared_reports` table in
+  the recipient's journal, never an experience. They can delete it whenever they
+  like (securely, as below). Declining keeps nothing.
 
-**Expiry ("self-destruct"), owner's request.** The sender can choose, per share,
-for it to be removed from the recipient's Field Notes a while after they accept
-it: **1 day, 1 week or 30 days** (default: kept).
+**Expiry ("self-destruct"), owner's request.** 1 day, 1 week or 30 days after
+accepting (default: kept). Built as designed:
 
-- **Said honestly, on both ends.** The sender reads: "It disappears from their
-  Field Notes on that day. It can't stop them copying, screenshotting or
-  photographing it while it's there." The recipient sees it will be removed and
-  when, from the moment it's offered: an expiry is never hidden, and they can
-  decline knowing it.
-- **Enforced by the recipient's own journal.** Each row has `expires_at`; reads
-  never return an expired row, and expired rows are deleted when that journal
-  is unlocked and on reads, with `secure_delete` on and a WAL checkpoint after,
-  so the text doesn't linger in free pages. A journal left locked keeps the row
-  until it's next opened, still encrypted under their password.
-- **No back doors while it's there.** An expiring report is left out of
-  Obsidian export, entry export and PDF, and "Sync journal to server". Backups
-  copy the journal, so a backup has expiring rows deleted from the copy before
-  it's written out.
-- **Open questions:** a "view once" option (leaning no: it pressures reading at
-  a bad moment); "unsend" after acceptance, which would need a message that
-  survives a restart, unlike today's in-memory waiting list.
+- **Said on both ends.** The sender reads "It disappears from their Field Notes
+  on that day. It can't stop them copying, screenshotting or photographing it
+  while it's there." The recipient sees "If you accept it, it disappears from
+  your Field Notes 1 week later" on the offer, and a countdown once kept.
+- **Enforced by the recipient's journal:** `expires_at` per row; reads never
+  return an expired row; expired rows are deleted on every `db::open` (which is
+  every unlock) and every read, with `secure_delete` and a truncating WAL
+  checkpoint. A test reads the file's bytes to check the text is gone.
+- **No back doors:** shared reports aren't experiences, so Obsidian export,
+  entry export, PDF and "Sync journal to server" never see them. `db::backup_to`
+  (both the desktop backup and a person's downloaded backup) deletes every
+  expiring row from the copy, securely, and vacuums it before handing it over.
 
-### 2. Sitter handoff (build second)
+**Calls made while building (owner to confirm):**
+
+- **Consent is one-way.** Sam allowing Ari lets Ari send to Sam, not the reverse.
+  Tagging is mutual because a tag asks something of both; a share is only received.
+- **The consent toggles live under Journal → Shared** (phone segment, desktop
+  toolbar), with the inbox and the kept reports, not in Settings.
+- **Only finished trip reports go.** Not live ones, and not plain notes.
+- **A sit can't be shared on as a report,** only handed to the person sat for:
+  its doses are someone else's.
+- **No PDF or export of a shared report at all,** expiring or not. Simpler than
+  excluding only the expiring ones, and it's someone else's writing.
+
+**Still open:** a "view once" option (not built; leaning no, it pressures reading
+at a bad moment); "unsend" after acceptance (not built: it needs a message that
+survives a restart). Also: an expired row lingers in the file until the journal
+is next opened or the list is read; a minute timer like `lock_idle` could purge
+open journals too.
+
+### 2. Sitter handoff (built on `claude/magical-mayer-ytjbuf`, not yet released)
 
 A trip report kept while sitting for someone holds their doses as theirs. When
-that person is on the server and allows shares, **Send to {name}** offers them
-the record: their doses, its moments and the sitter's notes, marked as the
-sitter's. Accepting reviews it like a tag (they can change anything) and saves a
-finished experience in their own journal, which is theirs from then on: no
-expiry. For someone not on the server, the entry's PDF already covers it.
+that person is on the server and allows shares, **Send to the person you sat
+for** offers them the record, through the same picker and preview: their doses,
+its moments, intention and setting, and the sitter's notes. **Doses are ticked
+here** (owner's decision, 2026-12-09). For someone not on the server, the entry's
+PDF already covers it.
 
-- **Doses are ticked here** (owner's decision, 2026-12-09): they're the point of
-  a handoff and they're the recipient's own. The "unticked by default" rule is
-  for trip reports shared with other people, not this.
+- **Accepting** shows the whole record first; they can untick doses, moments,
+  intention and setting or the sitter's notes, and change the title. It's saved
+  as a finished experience in their own journal (`sharing::save_handoff`, one
+  transaction), not marked as sat-for, so its doses count as theirs. No expiry.
+  It then opens like any entry, to change anything.
+- **The sitter's notes are marked as theirs** in the write-up: "{name} sat for
+  you and kept this record. Their notes: …".
+- **The sitter's rating never goes:** how it went is the person's to say.
+- Nothing in the sitter's journal changes; the sitter learns only "Added to
+  their journal".
 
 ### 3. Shared experience (later)
 

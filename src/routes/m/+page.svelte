@@ -33,6 +33,8 @@
     tagSend,
     tagInbox,
     tagPlanInbox,
+    shareInbox,
+    type IncomingShare,
     tagAnswer,
     tagSent,
     type TagPerson,
@@ -136,6 +138,8 @@
   import ComboTool from "$lib/ComboTool.svelte";
   import MushroomPotency from "$lib/MushroomPotency.svelte";
   import Plans from "$lib/Plans.svelte";
+  import ShareReport from "$lib/ShareReport.svelte";
+  import SharedWithMe from "$lib/SharedWithMe.svelte";
   import PlanForEntry from "$lib/PlanForEntry.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import { discreet, hiding, setDiscreet, shown as nameShown } from "$lib/discreet.svelte";
@@ -179,6 +183,7 @@
     | "more"
     | "paste"
     | "pdf"
+    | "share"
     | "me"
     | "sitterNote";
 
@@ -344,7 +349,7 @@
   };
   const matchedCombo = $derived(comboMatch(comboText));
   /** Journal tab: the list, or usage stats (roadmap #2). */
-  let journalMode = $state<"entries" | "stats">("entries");
+  let journalMode = $state<"entries" | "stats" | "shared">("entries");
   let comboWarnings = $state<Warning[] | null>(null);
   let substances = $state<Substance[]>([]);
   let refQuery = $state("");
@@ -527,6 +532,8 @@
   /** Plans someone tagged you in: answered in Plan, pointed to from Today. */
   let planTagIn = $state<{ id: number; from_name: string; plan: { title: string } }[]>([]);
   let tagOut = $state<SentTag[]>([]);
+  /** Trip reports and sitters' records offered to you (sharing.rs), answered under Journal, Shared. */
+  let shareIn = $state<IncomingShare[]>([]);
   /** The tag the dose sheet was opened from, to accept once it's saved. */
   let fromTag = $state<IncomingTag | null>(null);
   const tagPartners = $derived(tagWho.filter((p) => p.you_allow && p.they_allow));
@@ -540,9 +547,17 @@
       tagIn = await tagInbox();
       tagOut = await tagSent();
       planTagIn = await tagPlanInbox().catch(() => []);
+      shareIn = await shareInbox().catch(() => []);
     } catch {
       /* offline or an older server */
     }
+  }
+
+  function goShared() {
+    open = null;
+    building = false;
+    journalMode = "shared";
+    goTo("journal");
   }
 
   async function setTagAllow(p: TagPerson, allow: boolean) {
@@ -2272,6 +2287,18 @@
           <button class="primary" onclick={() => { planTagIn = []; checkMode = "plan"; goTo("check"); }}>See it in Plan</button>
         </section>
       {/if}
+      {#if shareIn.length}
+        <section class="pane" role="status">
+          <p>
+            {#if shareIn.length === 1}
+              <strong>{shareIn[0].kind === "handoff" ? `${shareIn[0].from_name} sent you the record of a time they sat for you` : `${shareIn[0].from_name} shared a trip report with you`}</strong>
+            {:else}
+              <strong>{shareIn.length} trip reports are waiting for you to accept or decline</strong>
+            {/if}
+          </p>
+          <button class="primary" onclick={goShared}>See it</button>
+        </section>
+      {/if}
       {#each tagIn as t (t.id)}
         <section class="pane" role="status">
           <p>
@@ -2565,9 +2592,20 @@
           <div class="seg" role="tablist" aria-label="Journal view">
             <button role="tab" aria-selected={journalMode === "entries"} class:on={journalMode === "entries"} onclick={() => (journalMode = "entries")}>Entries</button>
             <button role="tab" aria-selected={journalMode === "stats"} class:on={journalMode === "stats"} onclick={() => (journalMode = "stats")}>Stats</button>
+            {#if tagWho.length}
+              <button role="tab" aria-selected={journalMode === "shared"} class:on={journalMode === "shared"} style="white-space: nowrap" onclick={() => (journalMode = "shared")}>Shared{shareIn.length ? ` (${shareIn.length})` : ""}</button>
+            {/if}
           </div>
         </section>
-        {#if journalMode === "stats"}
+        {#if journalMode === "shared"}
+          <section class="pane">
+            <SharedWithMe
+              variant="phone"
+              onChange={() => shareInbox().then((s) => (shareIn = s)).catch(() => {})}
+              onOpenEntry={async (id) => { journalMode = "entries"; await refresh(); openEntry(id); }}
+            />
+          </section>
+        {:else if journalMode === "stats"}
           <section class="pane bare">
             <UsageStats
               onOpen={(id) => { journalMode = "entries"; openEntry(id); }}
@@ -3150,6 +3188,13 @@
             <button class="primary" disabled={busy} onclick={saveEnd}>{busyKey === "end" ? "Saving…" : open.ended_at ? "Finish" : "End trip report"}</button>
           </div>
 
+        {:else if sheet === "share" && open}
+          <div class="sheet-head">
+            <h2 id="sheet-title">{open.sitting ? "Send to the person you sat for" : "Share this trip report"}</h2>
+            <button class="ghost small" onclick={closeSheet}>Close</button>
+          </div>
+          <ShareReport entry={open} variant="phone" onClose={closeSheet} />
+
         {:else if sheet === "pdf" && open}
           <div class="sheet-head">
             <h2 id="sheet-title">Share as PDF</h2>
@@ -3177,6 +3222,15 @@
           <ul class="menu">
             <li><button onclick={startDetails}><strong>Edit details</strong><span class="muted">Title, times{open.kind === "session" ? ", rating, intention, setting" : ""}</span></button></li>
             <li><button onclick={() => startWriteup(open)}><strong>{open.kind === "note" ? "Edit the note" : "Edit the write-up"}</strong></button></li>
+            {#if tagWho.length && open.kind === "session" && open.ended_at}
+              <li><button onclick={() => (sheet = "share")}>
+                {#if open.sitting}
+                  <strong>Send to the person you sat for</strong><span class="muted">If they're on this server: it goes into their own journal, doses included</span>
+                {:else}
+                  <strong>Share with someone here…</strong><span class="muted">One person who allows it, with what you choose in it</span>
+                {/if}
+              </button></li>
+            {/if}
             <li><button onclick={startPdf}><strong>Share as PDF</strong><span class="muted">A tidy report to send to someone, with what you choose in it</span></button></li>
             <li><button onclick={exportOpen}><strong>Export as Markdown</strong><span class="muted">Downloads to this phone</span></button></li>
           </ul>

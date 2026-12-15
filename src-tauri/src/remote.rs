@@ -90,6 +90,16 @@ pub const ROUTED: &[&str] = &[
     "tag_plan_inbox",
     "tag_plan_answer",
     "tag_plan_sent",
+    "share_people",
+    "share_allow",
+    "share_preview",
+    "share_send",
+    "share_sent",
+    "share_withdraw",
+    "share_inbox",
+    "share_answer",
+    "shared_reports",
+    "shared_report_delete",
 ];
 
 /// Writes that may wait in the outbox. Only ever *new* things (plus ending a

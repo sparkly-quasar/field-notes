@@ -541,6 +541,19 @@ pub const EXPOSED: &[&str] = &[
     "tag_plan_inbox",
     "tag_plan_answer",
     "tag_plan_sent",
+    // Sharing a trip report with one person who allowed it, and a sitter handing
+    // a sit's record to the person sat for (sharing.rs). What's sent is built from
+    // the sender's own journal; accepting writes only into the caller's own.
+    "share_people",
+    "share_allow",
+    "share_preview",
+    "share_send",
+    "share_sent",
+    "share_withdraw",
+    "share_inbox",
+    "share_answer",
+    "shared_reports",
+    "shared_report_delete",
 ];
 
 /// Exposed to the owner's devices only.
@@ -690,7 +703,15 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "update_timeline_event" => {
             done(commands::update_timeline_event_in(db, arg(&args, "id")?, arg(&args, "update")?))
         }
-        "delete_experience" => done(commands::delete_experience_in(db, arg(&args, "id")?)),
+        "delete_experience" => {
+            let id: i64 = arg(&args, "id")?;
+            commands::delete_experience_in(db, id).map_err(DispatchError::Failed)?;
+            // Anything of it shared and not yet answered goes with it.
+            if let Some(s) = app.try_state::<crate::sharing::Sharing>() {
+                s.withdraw_experience(who.person, id);
+            }
+            ok(())
+        }
         "delete_dose" => done(commands::delete_dose_in(db, arg(&args, "id")?)),
         "list_unit_kinds" => done(commands::list_unit_kinds_in(db, arg(&args, "substance")?)),
         "list_strains" => done(commands::list_strains_in(db, arg(&args, "substance")?)),
@@ -867,6 +888,45 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
         "tag_plan_inbox" => ok(tagging(app)?.plan_inbox(who.person, |id| name_of(app, id))),
         "tag_plan_answer" => done(tagging(app)?.plan_answer(who.person, arg(&args, "id")?, arg(&args, "accept")?)),
         "tag_plan_sent" => ok(tagging(app)?.plan_sent(who.person, |id| name_of(app, id))),
+        // --- sharing a trip report, and a sitter's handoff (sharing.rs) ---
+        "share_people" => {
+            let s = app.try_state::<crate::sharing::Sharing>().ok_or_else(|| DispatchError::Failed("Sharing isn't available.".into()))?;
+            ok(s.people(who.person, &everyone(app)))
+        }
+        "share_allow" => {
+            let s = app.try_state::<crate::sharing::Sharing>().ok_or_else(|| DispatchError::Failed("Sharing isn't available.".into()))?;
+            let all = everyone(app);
+            s.allow(who.person, arg(&args, "other")?, arg(&args, "allow")?, &all).map_err(DispatchError::Failed)?;
+            ok(s.people(who.person, &all))
+        }
+        "share_preview" => done(commands::share_build_in(db, arg(&args, "experienceId")?, arg(&args, "kind")?, &arg(&args, "picks")?)),
+        "share_send" => done(commands::share_send_in(
+            app,
+            who.person,
+            db,
+            arg(&args, "experienceId")?,
+            arg(&args, "to")?,
+            arg(&args, "kind")?,
+            &arg(&args, "picks")?,
+            arg(&args, "expiresDays")?,
+        )),
+        "share_sent" => done(commands::share_sent_in(app, who.person, db, arg(&args, "experienceId")?)),
+        "share_withdraw" => done(commands::share_withdraw_in(app, who.person, db, arg(&args, "id")?)),
+        "share_inbox" => {
+            let s = app.try_state::<crate::sharing::Sharing>().ok_or_else(|| DispatchError::Failed("Sharing isn't available.".into()))?;
+            ok(s.inbox(who.person, |id| name_of(app, id)))
+        }
+        "share_answer" => done(commands::share_answer_in(
+            app,
+            who.person,
+            db,
+            arg(&args, "id")?,
+            arg(&args, "accept")?,
+            arg(&args, "keep")?,
+            arg(&args, "title")?,
+        )),
+        "shared_reports" => done(commands::shared_reports_in(db)),
+        "shared_report_delete" => done(commands::shared_report_delete_in(db, arg(&args, "id")?)),
         "owner_device_auth" => ok(owner_auth(app)?.method(&owner_db.path)),
         "pair_own_device" => {
             if is_owner {
@@ -1097,6 +1157,7 @@ mod tests {
         let sam = people.add("Sam").unwrap();
         app.manage(people);
         app.manage(crate::tagging::Tagging::load(dir.join("tagging.json")));
+        app.manage(crate::sharing::Sharing::load(dir.join("sharing.json")));
         let devices = Devices::load(dir.join("devices.json"));
         let (_, owner_token) = devices.pair("Owner phone").unwrap();
         let (_, sam_token) = devices.pair_for("Sam phone", sam.id).unwrap();
@@ -1264,6 +1325,113 @@ mod tests {
         assert_eq!(theirs.trim(), "[]");
         // Only the owner names the owner.
         assert_eq!(post(port, "tag_set_owner_name", Some(&sam), json!({ "name": "x" })).0, 403);
+    }
+
+    /// A finished trip report in the owner's journal, over the portal: a dose,
+    /// a moment and a write-up. `sitting` makes it a sit kept for someone else.
+    fn finished_report(port: u16, token: &str, sitting: bool) -> Value {
+        let (_, body) = post(port, "create_experience", Some(token), json!({ "input": {
+            "title": "Cabin night", "intention": "OWNERINTENT", "started_at": "2026-12-01T20:00:00Z", "sitting": sitting } }));
+        let exp: Value = serde_json::from_str(&body).unwrap();
+        post(port, "log_dose", Some(token), json!({ "input": {
+            "experience_id": exp["id"], "substance_name": "psilocybin mushrooms", "amount": 2.0, "unit": "g",
+            "route": "oral", "taken_at": "2026-12-01T20:05:00Z", "note": "" } }));
+        post(port, "add_timeline_event", Some(token), json!({ "input": {
+            "experience_id": exp["id"], "at": "2026-12-01T21:00:00Z", "note": "MOMENTNOTE", "mood": "", "intensity": null } }));
+        let (status, body) = post(port, "end_experience", Some(token), json!({
+            "id": exp["id"], "endedAt": "2026-12-02T02:00:00Z", "rating": 8, "notes": "WRITEUPTEXT" }));
+        assert_eq!(status, 200, "{body}");
+        exp["id"].clone()
+    }
+
+    /// Sharing a trip report, end to end: Sam has to allow it, only what was
+    /// ticked travels, the preview is what arrives, and accepting keeps it in
+    /// Sam's journal apart from Sam's entries.
+    #[test]
+    fn a_shared_report_carries_only_what_was_ticked_and_is_never_an_entry() {
+        let (_app, port, owner, sam) = serving_two();
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        let id = finished_report(port, &owner, false);
+        let picks = json!({ "writeup": true, "moments": false, "intention": false, "rating": false, "doses": false });
+        let send = json!({ "experienceId": id, "to": 2, "kind": "report", "picks": picks, "expiresDays": 7 });
+
+        let (status, body) = post(port, "share_send", Some(&owner), send.clone());
+        assert_eq!(status, 400, "Sam hasn't allowed it: {body}");
+        assert_eq!(post(port, "share_allow", Some(&sam), json!({ "other": 1, "allow": true })).0, 200);
+        let (status, preview) = post(port, "share_preview", Some(&owner), json!({ "experienceId": id, "kind": "report", "picks": picks }));
+        assert_eq!(status, 200, "{preview}");
+        let (status, body) = post(port, "share_send", Some(&owner), send.clone());
+        assert_eq!(status, 200, "{body}");
+        let share_id: u64 = body.trim().parse().unwrap();
+
+        let (_, inbox) = post(port, "share_inbox", Some(&sam), json!({}));
+        assert!(inbox.contains("WRITEUPTEXT") && inbox.contains("\"expires_days\":7"), "{inbox}");
+        for secret in ["OWNERINTENT", "MOMENTNOTE", "psilocybin"] {
+            assert!(!inbox.contains(secret), "{secret} wasn't ticked: {inbox}");
+        }
+        let offered: Value = serde_json::from_str(&inbox).unwrap();
+        let previewed: Value = serde_json::from_str(&preview).unwrap();
+        assert_eq!(offered[0]["report"], previewed, "the preview is what arrives");
+
+        // Nobody else answers it, sends Sam's, or withdraws the owner's.
+        assert_eq!(post(port, "share_answer", Some(&owner), json!({ "id": share_id, "accept": true })).0, 400);
+        assert_eq!(post(port, "share_send", Some(&sam), json!({ "experienceId": 999, "to": 1, "kind": "report", "picks": {} })).0, 400);
+        assert_eq!(post(port, "share_withdraw", Some(&sam), json!({ "id": share_id })).0, 400);
+
+        let (status, body) = post(port, "share_answer", Some(&sam), json!({ "id": share_id, "accept": true }));
+        assert_eq!(status, 200, "{body}");
+        let (_, kept) = post(port, "shared_reports", Some(&sam), json!({}));
+        let kept: Value = serde_json::from_str(&kept).unwrap();
+        assert_eq!((kept[0]["from_name"].as_str(), kept[0]["expires_at"].is_string()), (Some("Server owner"), true));
+        let (_, theirs) = post(port, "list_experiences", Some(&sam), json!({}));
+        assert_eq!(theirs.trim(), "[]", "never an entry");
+        let (_, sent) = post(port, "share_sent", Some(&owner), json!({ "experienceId": id }));
+        assert!(sent.contains("accepted") && sent.contains("Sam"), "{sent}");
+        assert!(!sent.contains("WRITEUPTEXT"), "the sender's list holds no content: {sent}");
+
+        assert_eq!(post(port, "shared_report_delete", Some(&sam), json!({ "id": kept[0]["id"] })).0, 200);
+        assert_eq!(post(port, "shared_reports", Some(&sam), json!({})).1.trim(), "[]");
+    }
+
+    /// A sitter hands over a sit: the doses go by default, and accepting makes
+    /// a finished experience of Sam's own.
+    #[test]
+    fn a_handoff_becomes_an_entry_in_the_journal_of_the_person_sat_for() {
+        let (_app, port, owner, sam) = serving_two();
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        assert_eq!(post(port, "share_allow", Some(&sam), json!({ "other": 1, "allow": true })).0, 200);
+        let own = finished_report(port, &owner, false);
+        let all = json!({ "writeup": true, "moments": true, "intention": true, "rating": true, "doses": true });
+        let (status, _) = post(port, "share_send", Some(&owner), json!({ "experienceId": own, "to": 2, "kind": "handoff", "picks": all }));
+        assert_eq!(status, 400, "only a sit is handed over");
+        let sat = finished_report(port, &owner, true);
+        let (status, _) = post(port, "share_send", Some(&owner), json!({ "experienceId": sat, "to": 2, "kind": "report", "picks": all }));
+        assert_eq!(status, 400, "a sit isn't shared on as a report");
+        let (status, body) = post(port, "share_send", Some(&owner), json!({ "experienceId": sat, "to": 2, "kind": "handoff", "picks": all }));
+        assert_eq!(status, 200, "{body}");
+        let share_id: u64 = body.trim().parse().unwrap();
+
+        let (status, body) = post(port, "share_answer", Some(&sam), json!({ "id": share_id, "accept": true, "title": "Mine now" }));
+        assert_eq!(status, 200, "{body}");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        let (_, e) = post(port, "get_experience", Some(&sam), json!({ "id": v["experience_id"] }));
+        let e: Value = serde_json::from_str(&e).unwrap();
+        assert_eq!((e["title"].as_str(), e["sitting"].as_bool(), e["rating"].is_null()), (Some("Mine now"), Some(false), true));
+        assert_eq!((e["doses"].as_array().unwrap().len(), e["timeline"].as_array().unwrap().len()), (1, 1));
+        assert!(e["notes"].as_str().unwrap().contains("Server owner sat for you"), "{e}");
+        let (_, stats) = post(port, "usage_by_substance", Some(&sam), json!({}));
+        assert!(stats.contains("psilocybin"), "the doses count as Sam's own: {stats}");
+        let (_, sent) = post(port, "share_sent", Some(&owner), json!({}));
+        assert!(sent.contains("handoff") && sent.contains("accepted"), "{sent}");
+
+        // Withdrawing works until it's answered, and deleting the entry takes it back.
+        let (_, body) = post(port, "share_send", Some(&owner), json!({ "experienceId": sat, "to": 2, "kind": "handoff", "picks": all }));
+        let again: u64 = body.trim().parse().unwrap();
+        assert_eq!(post(port, "share_withdraw", Some(&owner), json!({ "id": again })).0, 200);
+        assert_eq!(post(port, "share_inbox", Some(&sam), json!({})).1.trim(), "[]");
+        post(port, "share_send", Some(&owner), json!({ "experienceId": sat, "to": 2, "kind": "handoff", "picks": all }));
+        assert_eq!(post(port, "delete_experience", Some(&owner), json!({ "id": sat })).0, 200);
+        assert_eq!(post(port, "share_inbox", Some(&sam), json!({})).1.trim(), "[]");
     }
 
     #[test]
