@@ -62,6 +62,7 @@
     planTagState,
     planTagsToSync,
     taggedDoseLines,
+    taggedPrepDone,
     hasRanges,
     heavyText,
     isPast,
@@ -172,7 +173,6 @@
       p.setting,
       p.company,
       (p.people ?? []).map((w) => w.id).sort((a, b) => a - b),
-      [!!p.share?.copy, !!p.share?.amounts],
       p.limits,
       p.doses.filter((d) => d.substance_name.trim()).map(tidy),
       [...(p.prep?.done ?? [])].sort(),
@@ -235,8 +235,7 @@
       try {
         await tagPlan(p.id, to);
         retry = [];
-        const what = p.share.copy ? (p.share.amounts ? "a copy, with amounts," : "a copy") : "a heads-up";
-        if (fresh.length) said += ` Sent ${what} to ${names(fresh)}.`;
+        if (fresh.length) said += ` Sent to ${names(fresh)}.`;
         if (refreshed.length) said += ` ${names(refreshed)} will see this version.`;
       } catch (e) {
         retry = to;
@@ -253,7 +252,6 @@
     draft = structuredClone($state.snapshot(p)) as PlanIn;
     draft.prep ??= blankPrep();
     draft.people ??= [];
-    draft.share ??= { copy: false, amounts: false };
     peopleBefore = draft.people.map((w) => w.id);
     again = [];
     retry = [];
@@ -406,7 +404,6 @@
       draft.id = p.id;
       draft.doses = keep ?? p.doses;
       draft.prep = structuredClone(p.prep);
-      draft.share = { ...p.share };
       savedAs = snapshot(p);
       tagErr = "";
       saveMsg = "Saved." + (await syncTags(p));
@@ -535,9 +532,6 @@
     if (draft) draft.people = draft.people.filter((w) => w.id !== id);
     again = again.filter((x) => x !== id);
   }
-  function setShare(copy: boolean) {
-    if (draft) draft.share = { copy, amounts: copy && draft.share.amounts };
-  }
 
   // ---- plans you were tagged in
   let inErr = $state("");
@@ -591,19 +585,25 @@
       <!-- Plans someone else here tagged you in: add your own copy, or decline. -->
       <section class="inbox" aria-label="Plans you were tagged in">
         {#each planIn as t (t.id)}
+          {@const company = COMPANY.find(([k]) => k === t.plan.company)?.[1]}
+          {@const ready = taggedPrepDone(t.plan.prep)}
           <div class="tagged-plan">
             <p class="small"><strong>{t.from_name}</strong> tagged you in a plan</p>
             <p class="row-title">{t.plan.title.trim() || "Untitled plan"}</p>
             <p class="row-when">{when(t.plan.starts_at)}</p>
-            {#if t.plan.copy}
-              {#if t.plan.setting.trim()}<p class="small">Where: {t.plan.setting}</p>{/if}
+            <dl class="tagged-whole">
+              {#if t.plan.intention.trim()}<div><dt>Why</dt><dd>{t.plan.intention}</dd></div>{/if}
+              {#if t.plan.setting.trim()}<div><dt>Where</dt><dd>{t.plan.setting}</dd></div>{/if}
+              {#if company}<div><dt>Who'll be there</dt><dd>{company}</dd></div>{/if}
               {#if t.plan.doses.length}
-                <ul class="tagged-doses">
-                  {#each taggedDoseLines(t.plan, nameShown) as line}<li>{line}</li>{/each}
-                </ul>
-                {#if !t.plan.amounts}<p class="muted small">{t.from_name} didn't share amounts.</p>{/if}
+                <div>
+                  <dt>What, how much, and when</dt>
+                  <dd><ul class="tagged-doses">{#each taggedDoseLines(t.plan, nameShown) as line}<li>{line}</li>{/each}</ul></dd>
+                </div>
               {/if}
-            {/if}
+              {#if t.plan.limits.trim()}<div><dt>Limits</dt><dd>{t.plan.limits}</dd></div>{/if}
+              {#if ready.length}<div><dt>Ready so far</dt><dd>{ready.join(" · ")}</dd></div>{/if}
+            </dl>
             <div class="actions">
               <button type="button" class="primary" disabled={inBusy} onclick={() => acceptTag(t)}>Add to my plans</button>
               <button type="button" class="ghost" disabled={inBusy} onclick={() => declineTag(t)}>Decline</button>
@@ -611,8 +611,9 @@
           </div>
         {/each}
         <p class="muted small">
-          Adding it makes a plan of your own that you can change. {planIn.length === 1 ? "They'll" : "Each will"} see whether
-          you added it or declined, nothing more.
+          Adding it makes a plan of your own, with the same time, place, doses and limits, that you can change. Your
+          intention and prep list start blank. {planIn.length === 1 ? "They'll" : "Each will"} see whether you added it or
+          declined, nothing more.
         </p>
         {#if inErr}<p class="err" role="alert">{inErr}</p>{/if}
       </section>
@@ -725,28 +726,12 @@
               {/each}
             </div>
             {#if sharing}
-              <div class="share">
-                <span id="plan-share">What they get</span>
-                <div class="choices" role="radiogroup" aria-labelledby="plan-share">
-                  <button type="button" role="radio" aria-checked={!draft.share.copy} class:on={!draft.share.copy} onclick={() => setShare(false)}>A heads-up</button>
-                  <button type="button" role="radio" aria-checked={draft.share.copy} class:on={draft.share.copy} onclick={() => setShare(true)}>A copy of the plan</button>
-                </div>
-                <p class="muted small">
-                  {draft.share.copy
-                    ? `The plan's name, when it starts, where, and what's planned when${draft.share.amounts ? ", with amounts" : ". Amounts stay with you unless you include them"}.`
-                    : "The plan's name and when it starts."}
-                </p>
-                {#if draft.share.copy}
-                  <label class="tick">
-                    <input type="checkbox" bind:checked={draft.share.amounts} />
-                    <span class="tick-label">Include amounts</span>
-                  </label>
-                {/if}
-                <p class="muted small">
-                  Your intention, limits, prep list and notes stay with you. They can add it to their own plans or decline,
-                  and you'll see which.{anyAdded ? " Anyone who added it already keeps the copy they have." : ""}
-                </p>
-              </div>
+              <p class="muted small share">
+                They'll see the whole plan: what's planned and how much, and your intention, setting, limits and prep list,
+                but not who else is tagged. They can add it to their own plans or decline, and you'll see which.{anyAdded
+                  ? " Anyone who added it already keeps the version they have."
+                  : ""}
+              </p>
             {:else}
               <p class="muted small">Named in your plan only. Nothing is sent to {draft.people.length === 1 ? "them" : "anyone"}.</p>
             {/if}
@@ -1149,7 +1134,10 @@
     border: none; padding-left: 0.2rem; color: var(--p-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em;
   }
   .tag-note { font-weight: 400; color: var(--p-muted); }
-  .share { margin-top: 0.7rem; display: grid; gap: 0.35rem; }
+  .share { margin-top: 0.6rem; }
+  .tagged-whole { margin: 0.3rem 0 0; display: grid; gap: 0.3rem; }
+  .tagged-whole dt { font-size: 0.82em; color: var(--p-muted); }
+  .tagged-whole dd { margin: 0; white-space: pre-line; font-weight: 400; }
   .start { border-top: 1px solid var(--p-divider); margin-top: 0.9rem; padding-top: 0.9rem; display: grid; gap: 0.3rem; justify-items: start; }
   .start p { margin: 0; }
   .inbox { display: grid; gap: 0.6rem; margin: 0.4rem 0 1rem; }

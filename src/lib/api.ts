@@ -329,12 +329,9 @@ export interface Plan {
   intention: string;
   setting: string;
   company: PlanCompany;
-  /** People who share the server, tagged as being there. Only named in the plan:
-   *  nothing is sent to them. Empty when the plan is solo. */
+  /** People who share the server, tagged as being there. Saving sends each one
+   *  newly tagged the whole plan (tagging.rs). Empty when the plan is solo. */
   people: PlanPerson[];
-  /** What tagging someone sends them: a heads-up unless `copy`; amounts only
-   *  with `amounts`, and only with a copy. */
-  share: PlanShare;
   /** Limits the person is setting, in their own words. */
   limits: string;
   doses: PlannedDose[];
@@ -354,20 +351,17 @@ export interface PlanPerson {
   id: number;
   name: string;
 }
-export interface PlanShare {
-  copy: boolean;
-  amounts: boolean;
-}
-/** A plan as it travels to someone tagged in it (tagging.rs). A heads-up has
- *  only the name and start; a copy adds the setting and the planned doses,
- *  with amounts only if the sender chose to share them. */
+/** A plan as it travels to someone tagged in it (tagging.rs): the whole plan,
+ *  amounts included, but not who else is tagged or how it went. */
 export interface TaggedPlan {
   title: string;
   starts_at: string;
-  copy: boolean;
-  amounts: boolean;
+  intention: string;
   setting: string;
+  company: PlanCompany;
+  limits: string;
   doses: PlannedDose[];
+  prep: PlanPrep;
 }
 export interface IncomingPlanTag {
   id: number;
@@ -384,7 +378,7 @@ export interface SentPlanTag {
   at: number;
   status: "waiting" | "accepted" | "declined";
 }
-/** Tag `to` in your saved plan `planId`, as its share setting says. A waiting tag
+/** Send `to` your saved plan `planId`, the whole of it. A waiting tag
  *  to anyone left out is taken back. Resolves to how many were sent or refreshed. */
 export const tagPlan = (planId: number, to: number[]) => invoke<number>("tag_plan", { planId, to });
 export const tagPlanInbox = () => invoke<IncomingPlanTag[]>("tag_plan_inbox");

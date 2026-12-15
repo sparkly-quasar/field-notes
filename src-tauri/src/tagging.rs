@@ -31,11 +31,10 @@
 //!
 //! The same two people can tag each other in a plan (owner's decision,
 //! 2026-12-15), under the same rules: in memory only, and the sender learns
-//! accepted or declined. What travels is chosen per plan ([`TaggedPlan`]): a
-//! heads-up (its name and when it starts) unless the sender opts in to a copy
-//! (also the setting, and what's planned when), and amounts only if they opt in
-//! to those too. The intention, limits, prep list, notes and how it went never
-//! travel. Untagging someone, or discarding the plan, takes back a tag they
+//! accepted or declined. What travels is the whole plan ([`TaggedPlan`]),
+//! amounts included, so the person tagged knows what they'd be agreeing to
+//! (owner's decision): only who else is tagged and how it went stay behind.
+//! Untagging someone, or discarding the plan, takes back a tag they
 //! haven't answered. One they added is theirs to keep.
 
 use crate::db::DoseDetail;
@@ -74,18 +73,19 @@ impl From<&crate::db::Dose> for TaggedDose {
     }
 }
 
-/// A plan, as it travels. Built from the sender's saved plan by
-/// [`crate::plans::shared`], never from what a request says it was.
+/// A plan, as it travels: the whole plan but who else is tagged and how it
+/// went. Built from the sender's saved plan by [`crate::plans::shared`], never
+/// from what a request says it was.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TaggedPlan {
     pub title: String,
     pub starts_at: String,
-    /// A copy, not only a heads-up: `setting` and `doses` are filled in.
-    pub copy: bool,
-    /// The copy includes amounts.
-    pub amounts: bool,
+    pub intention: String,
     pub setting: String,
+    pub company: String,
+    pub limits: String,
     pub doses: Vec<crate::plans::PlannedDose>,
+    pub prep: crate::plans::Prep,
 }
 
 struct PendingPlan {
@@ -699,14 +699,17 @@ mod tests {
         assert!(again.inbox(2, name).is_empty());
     }
 
-    fn forest(copy: bool, amounts: bool) -> TaggedPlan {
+    /// `v` tells versions apart: saving again sends a changed limit.
+    fn forest(v: u8) -> TaggedPlan {
         TaggedPlan {
             title: "Forest walk".into(),
             starts_at: "2026-12-19T20:00:00Z".into(),
-            copy,
-            amounts,
+            intention: String::new(),
             setting: String::new(),
+            company: "others".into(),
+            limits: format!("version {v}"),
             doses: vec![],
+            prep: Default::default(),
         }
     }
 
@@ -723,11 +726,11 @@ mod tests {
     fn a_plan_tag_needs_both_to_say_yes_and_reaches_only_its_recipient() {
         let t = fresh("plan-mutual");
         let all = everyone();
-        assert!(t.send_plan(1, &[2], 4, forest(false, false)).is_err());
+        assert!(t.send_plan(1, &[2], 4, forest(1)).is_err());
         t.allow(2, 1, true, &all).unwrap();
-        assert!(t.send_plan(1, &[2], 4, forest(false, false)).is_err(), "one side isn't enough");
+        assert!(t.send_plan(1, &[2], 4, forest(1)).is_err(), "one side isn't enough");
         t.allow(1, 2, true, &all).unwrap();
-        assert_eq!(t.send_plan(1, &[2], 4, forest(false, false)).unwrap(), 1);
+        assert_eq!(t.send_plan(1, &[2], 4, forest(1)).unwrap(), 1);
         assert!(t.plan_inbox(3, name).is_empty());
         let inbox = t.plan_inbox(2, name);
         assert_eq!((inbox.len(), inbox[0].from, inbox[0].from_name.as_str()), (1, 1, "Owner"));
@@ -743,45 +746,45 @@ mod tests {
     #[test]
     fn saving_a_plan_again_refreshes_untags_and_never_doubles_up() {
         let t = linked_three("plan-edit");
-        t.send_plan(1, &[2, 3], 4, forest(false, false)).unwrap();
-        // Saved again as a copy: both waiting tags now hold the copy, not a second.
-        assert_eq!(t.send_plan(1, &[2, 3], 4, forest(true, false)).unwrap(), 2);
+        t.send_plan(1, &[2, 3], 4, forest(1)).unwrap();
+        // Saved again with changes: both waiting tags hold the new version, not a second.
+        assert_eq!(t.send_plan(1, &[2, 3], 4, forest(2)).unwrap(), 2);
         assert_eq!(t.plan_inbox(2, name).len(), 1);
-        assert!(t.plan_inbox(2, name)[0].plan.copy);
+        assert_eq!(t.plan_inbox(2, name)[0].plan.limits, "version 2");
         // Kit untagged: their waiting tag is taken back, and forgotten.
-        t.send_plan(1, &[2], 4, forest(true, false)).unwrap();
+        t.send_plan(1, &[2], 4, forest(2)).unwrap();
         assert!(t.plan_inbox(3, name).is_empty());
         assert_eq!(t.plan_sent(1, name).iter().map(|s| s.to).collect::<Vec<_>>(), [2]);
         // Sam added it: not sent again, and untagging can't take it back.
         let id = t.plan_inbox(2, name)[0].id;
         t.plan_answer(2, id, true).unwrap();
-        assert_eq!(t.send_plan(1, &[2], 4, forest(true, true)).unwrap(), 0);
-        t.send_plan(1, &[], 4, forest(true, true)).unwrap();
+        assert_eq!(t.send_plan(1, &[2], 4, forest(3)).unwrap(), 0);
+        t.send_plan(1, &[], 4, forest(3)).unwrap();
         assert_eq!(t.plan_sent(1, name)[0].status, TagStatus::Accepted);
         // Kit declined a new one; asked again, they get another.
-        t.send_plan(1, &[3], 4, forest(false, false)).unwrap();
+        t.send_plan(1, &[3], 4, forest(1)).unwrap();
         let kit = t.plan_inbox(3, name)[0].id;
         t.plan_answer(3, kit, false).unwrap();
-        assert_eq!(t.send_plan(1, &[3], 4, forest(false, false)).unwrap(), 1);
+        assert_eq!(t.send_plan(1, &[3], 4, forest(1)).unwrap(), 1);
         // Another plan is another tag.
-        assert_eq!(t.send_plan(1, &[2], 5, forest(false, false)).unwrap(), 1);
+        assert_eq!(t.send_plan(1, &[2], 5, forest(1)).unwrap(), 1);
     }
 
     #[test]
     fn discarding_a_plan_or_withdrawing_permission_takes_back_what_was_waiting() {
         let t = linked_three("plan-withdraw");
-        t.send_plan(1, &[2, 3], 4, forest(false, false)).unwrap();
+        t.send_plan(1, &[2, 3], 4, forest(1)).unwrap();
         t.withdraw_plan(1, 4);
         assert!(t.plan_inbox(2, name).is_empty() && t.plan_inbox(3, name).is_empty());
         assert!(t.plan_sent(1, name).is_empty());
 
-        t.send_plan(1, &[2], 4, forest(false, false)).unwrap();
+        t.send_plan(1, &[2], 4, forest(1)).unwrap();
         t.allow(2, 1, false, &everyone()).unwrap();
         assert!(t.plan_inbox(2, name).is_empty());
         assert_eq!(t.plan_sent(1, name)[0].status, TagStatus::Declined);
-        assert!(t.send_plan(1, &[2], 4, forest(false, false)).is_err());
+        assert!(t.send_plan(1, &[2], 4, forest(1)).is_err());
 
-        t.send_plan(1, &[3], 4, forest(false, false)).unwrap();
+        t.send_plan(1, &[3], 4, forest(1)).unwrap();
         t.forget(3);
         assert!(t.plan_inbox(3, name).is_empty());
     }
@@ -789,7 +792,7 @@ mod tests {
     #[test]
     fn a_plan_tag_is_never_written_to_disk() {
         let t = linked_three("plan-saved");
-        t.send_plan(1, &[2], 4, forest(true, true)).unwrap();
+        t.send_plan(1, &[2], 4, forest(3)).unwrap();
         let on_disk = std::fs::read_to_string(&t.file).unwrap();
         assert!(!on_disk.contains("Forest") && !on_disk.contains("2026"), "{on_disk}");
         assert!(Tagging::load(t.file.clone()).plan_inbox(2, name).is_empty());

@@ -225,7 +225,6 @@ globalThis.FNDemoJournal = (snapshot, engine, now = () => Date.now()) => {
             : (p.people ?? [])
                 .map((w) => ({ id: w.id, name: text(w.name).trim() }))
                 .filter((w, i, all) => w.name && all.findIndex((x) => x.id === w.id) === i),
-        share: { copy: !!p.share?.copy, amounts: !!p.share?.copy && !!p.share?.amounts },
         limits: text(p.limits),
         doses: (p.doses ?? [])
           .filter((d) => low(d.substance_name))

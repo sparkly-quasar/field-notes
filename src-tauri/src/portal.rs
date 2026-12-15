@@ -1375,37 +1375,37 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_tag_carries_only_what_the_sender_chose() {
+    fn a_plan_tag_carries_the_whole_plan_and_nothing_else_of_the_journal() {
         let (_app, port, owner, sam) = serving_two();
         assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
         assert_eq!(post(port, "tag_allow", Some(&owner), json!({ "other": 2, "allow": true })).0, 200);
         assert_eq!(post(port, "tag_allow", Some(&sam), json!({ "other": 1, "allow": true })).0, 200);
-        let plan = |share: Value, id: Value| json!({ "plan": {
+        post(port, "create_experience", Some(&owner), new_session("OWNERSECRET evening"));
+        let plan = |limits: &str, id: Value| json!({ "plan": {
             "id": id, "title": "Forest walk", "starts_at": "2026-12-19T20:00:00Z", "intention": "OWNERINTENT",
-            "setting": "The pines", "company": "others", "limits": "OWNERLIMIT",
-            "people": [{ "id": 2, "name": "Sam" }], "share": share,
+            "setting": "The pines", "company": "others", "limits": limits,
+            "people": [{ "id": 2, "name": "SAMTAG" }],
             "doses": [{ "substance_name": "LSD", "amount": 100.0, "unit": "µg", "route": "oral", "offset_min": 0, "note": "OWNERNOTE" }] } });
 
-        // A heads-up by default: the name and when, nothing else.
-        let (_, body) = post(port, "save_plan", Some(&owner), plan(json!({}), Value::Null));
+        let (_, body) = post(port, "save_plan", Some(&owner), plan("OWNERLIMIT", Value::Null));
         let id = serde_json::from_str::<Value>(&body).unwrap()["id"].clone();
         let (status, body) = post(port, "tag_plan", Some(&owner), json!({ "planId": id, "to": [2] }));
         assert_eq!(status, 200, "{body}");
+        // The whole plan, so Sam knows what they'd be agreeing to...
         let (_, inbox) = post(port, "tag_plan_inbox", Some(&sam), json!({}));
-        assert!(inbox.contains("Forest walk") && inbox.contains("2026-12-19"), "{inbox}");
-        assert!(!inbox.contains("pines") && !inbox.contains("LSD"), "{inbox}");
+        for shown in ["Forest walk", "2026-12-19", "The pines", "LSD", "100", "OWNERINTENT", "OWNERLIMIT", "OWNERNOTE"] {
+            assert!(inbox.contains(shown), "{shown}: {inbox}");
+        }
+        // ...and nothing else: not who else is tagged, not the rest of the journal.
+        assert!(!inbox.contains("SAMTAG") && !inbox.contains("OWNERSECRET"), "{inbox}");
 
-        // Opted in to a copy, not amounts: saving again refreshes the waiting tag.
-        post(port, "save_plan", Some(&owner), plan(json!({ "copy": true }), id.clone()));
+        // Saving again refreshes the waiting tag rather than sending a second.
+        post(port, "save_plan", Some(&owner), plan("NEWLIMIT", id.clone()));
         post(port, "tag_plan", Some(&owner), json!({ "planId": id, "to": [2] }));
         let (_, inbox) = post(port, "tag_plan_inbox", Some(&sam), json!({}));
         let tags: Value = serde_json::from_str(&inbox).unwrap();
         assert_eq!(tags.as_array().unwrap().len(), 1, "{inbox}");
-        assert!(inbox.contains("pines") && inbox.contains("LSD"), "{inbox}");
-        assert!(!inbox.contains("100") && !inbox.contains("µg"), "{inbox}");
-        for private in ["OWNERINTENT", "OWNERLIMIT", "OWNERNOTE"] {
-            assert!(!inbox.contains(private), "{private}: {inbox}");
-        }
+        assert!(inbox.contains("NEWLIMIT"), "{inbox}");
 
         // Only Sam answers, and Sam's journal is untouched: their device saves the copy.
         assert_eq!(post(port, "tag_plan_answer", Some(&owner), json!({ "id": tags[0]["id"], "accept": true })).0, 400);
@@ -1417,7 +1417,7 @@ mod tests {
         assert_eq!(theirs.trim(), "[]");
 
         // Discarding takes back a tag nobody has answered.
-        let (_, body) = post(port, "save_plan", Some(&owner), plan(json!({}), Value::Null));
+        let (_, body) = post(port, "save_plan", Some(&owner), plan("x", Value::Null));
         let other = serde_json::from_str::<Value>(&body).unwrap()["id"].clone();
         post(port, "tag_plan", Some(&owner), json!({ "planId": other, "to": [2] }));
         assert_eq!(post(port, "delete_plan", Some(&owner), json!({ "id": other })).0, 200);

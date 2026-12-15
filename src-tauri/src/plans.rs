@@ -27,11 +27,11 @@
 //!   "Who'll be there", the person can tag someone who shares the server, from
 //!   the same list dose tagging uses: only people who have each let the other
 //!   tag them (tagging.rs). Their server id and the name they went by are saved
-//!   in this plan. Saving sends each newly tagged person a heads-up: the plan's
-//!   name and when it starts. The person can opt in to sending a copy instead
-//!   (also the setting, and what's planned when), and to amounts on top of that
-//!   ([`PlanShare`], [`shared`]). The intention, limits, prep list, notes and
-//!   how it went never travel. Planning to be on your own leaves nobody tagged.
+//!   in this plan. Saving sends each newly tagged person **the whole plan**
+//!   ([`shared`]): amounts, intention, limits and prep list included, so they
+//!   know what they'd be agreeing to (owner's decision, 2026-12-15, in place of
+//!   an earlier heads-up-or-copy choice). Only who else is tagged and how it
+//!   went stay behind. Planning to be on your own leaves nobody tagged.
 //!
 //! Nothing here judges an amount: the frontend shows each substance's reference
 //! ranges and says where the entered amount falls. No amount is ever suggested.
@@ -54,8 +54,6 @@ CREATE TABLE IF NOT EXISTS plans (
     prep        TEXT NOT NULL DEFAULT '{}',
     -- People tagged as being there: [{"id": server person id, "name": ...}].
     people      TEXT NOT NULL DEFAULT '[]',
-    -- What a tag sends: {"copy": bool, "amounts": bool}. A heads-up by default.
-    share       TEXT NOT NULL DEFAULT '{}',
     -- The trip report the person said this plan was for (their pick), or that
     -- it didn't happen. Never both.
     experience_id INTEGER REFERENCES experiences(id) ON DELETE SET NULL,
@@ -73,7 +71,6 @@ pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         ("experience_id", "INTEGER REFERENCES experiences(id) ON DELETE SET NULL"),
         ("not_happened", "INTEGER NOT NULL DEFAULT 0"),
         ("people", "TEXT NOT NULL DEFAULT '[]'"),
-        ("share", "TEXT NOT NULL DEFAULT '{}'"),
     ] {
         let has: i64 = conn.query_row(
             "SELECT COUNT(*) FROM pragma_table_info('plans') WHERE name = ?1",
@@ -89,7 +86,7 @@ pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 
 /// The prep list's own items, by key: `PREP` in plan.ts has their words, and a
 /// test checks the two lists agree.
-pub const PREP_KEYS: &[&str] = &["tested", "meds", "people", "help", "water", "home", "rest"];
+pub const PREP_KEYS: &[&str] = &["tested", "meds", "people", "help", "meal", "water", "home", "rest"];
 /// Most items of the person's own on one prep list, and how long one may be.
 pub const MAX_OWN_PREP: usize = 20;
 const MAX_PREP_TEXT: usize = 200;
@@ -134,45 +131,19 @@ pub struct PlanPerson {
     pub name: String,
 }
 
-/// What tagging someone in this plan sends them. Neither set: a heads-up, the
-/// plan's name and when it starts. `copy`: also the setting, and each planned
-/// substance with its route and timing. `amounts` (only with `copy`): the amounts
-/// too.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
-pub struct PlanShare {
-    #[serde(default)]
-    pub copy: bool,
-    #[serde(default)]
-    pub amounts: bool,
-}
-
-/// What travels when someone is tagged in `p`, as [`PlanShare`] says, and never
-/// more: no intention, limits, prep list, dose notes, other people tagged, or
-/// how it went.
+/// What travels when someone is tagged in `p`: the whole plan, so they know
+/// what they'd be joining. Left behind: who else is tagged (each person sees
+/// only that they were), and how it went.
 pub fn shared(p: &Plan) -> crate::tagging::TaggedPlan {
-    let copy = p.share.copy;
-    let amounts = copy && p.share.amounts;
     crate::tagging::TaggedPlan {
         title: p.title.clone(),
         starts_at: p.starts_at.clone(),
-        copy,
-        amounts,
-        setting: if copy { p.setting.clone() } else { String::new() },
-        doses: if copy {
-            p.doses
-                .iter()
-                .map(|d| PlannedDose {
-                    substance_name: d.substance_name.clone(),
-                    amount: if amounts { d.amount } else { None },
-                    unit: if amounts { d.unit.clone() } else { String::new() },
-                    route: d.route.clone(),
-                    offset_min: d.offset_min,
-                    note: String::new(),
-                })
-                .collect()
-        } else {
-            vec![]
-        },
+        intention: p.intention.clone(),
+        setting: p.setting.clone(),
+        company: p.company.clone(),
+        limits: p.limits.clone(),
+        doses: p.doses.clone(),
+        prep: p.prep.clone(),
     }
 }
 
@@ -204,8 +175,6 @@ pub struct Plan {
     pub company: String,
     /// People who share the server, tagged as being there.
     pub people: Vec<PlanPerson>,
-    /// What tagging someone sends them.
-    pub share: PlanShare,
     /// Limits the person is setting for themselves, in their own words
     /// ("no redose after T+2h").
     pub limits: String,
@@ -235,8 +204,6 @@ pub struct PlanIn {
     pub company: String,
     #[serde(default)]
     pub people: Vec<PlanPerson>,
-    #[serde(default)]
-    pub share: PlanShare,
     #[serde(default)]
     pub limits: String,
     #[serde(default)]
@@ -275,8 +242,6 @@ pub fn clean(mut p: PlanIn) -> Result<PlanIn, String> {
         return Err(format!("A plan tags at most {MAX_PEOPLE} people."));
     }
     p.people = people;
-    // Amounts only ever go with a copy.
-    p.share.amounts &= p.share.copy;
     for (what, s) in [("title", &p.title), ("intention", &p.intention), ("setting", &p.setting), ("limits", &p.limits)] {
         if s.chars().count() > MAX_TEXT {
             return Err(format!("The {what} is too long to save. Try a shorter one."));
@@ -333,7 +298,6 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
     let doses: String = r.get(7)?;
     let prep: String = r.get(10)?;
     let people: String = r.get(13)?;
-    let share: String = r.get(14)?;
     Ok(Plan {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -342,7 +306,6 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
         setting: r.get(4)?,
         company: r.get(5)?,
         people: serde_json::from_str(&people).unwrap_or_default(),
-        share: serde_json::from_str(&share).unwrap_or_default(),
         limits: r.get(6)?,
         // A row that won't parse shows as a plan with no doses, not an error
         // that hides every other plan.
@@ -356,7 +319,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
 }
 
 const COLS: &str =
-    "id, title, starts_at, intention, setting, company, limits, doses, created_at, updated_at, prep, experience_id, not_happened, people, share";
+    "id, title, starts_at, intention, setting, company, limits, doses, created_at, updated_at, prep, experience_id, not_happened, people";
 
 /// Every plan, the soonest start first.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Plan>> {
@@ -385,16 +348,15 @@ pub fn save(conn: &Connection, p: &PlanIn) -> rusqlite::Result<Option<Plan>> {
     let doses = serde_json::to_string(&p.doses).unwrap_or_else(|_| "[]".into());
     let prep = serde_json::to_string(&p.prep).unwrap_or_else(|_| "{}".into());
     let people = serde_json::to_string(&p.people).unwrap_or_else(|_| "[]".into());
-    let share = serde_json::to_string(&p.share).unwrap_or_else(|_| "{}".into());
     securely(conn, || {
         let id = match p.id {
             Some(id) => {
                 let n = conn.execute(
                     "UPDATE plans SET title = ?2, starts_at = ?3, intention = ?4, setting = ?5, company = ?6,
-                         limits = ?7, doses = ?8, prep = ?9, people = ?10, share = ?11,
+                         limits = ?7, doses = ?8, prep = ?9, people = ?10,
                          updated_at = datetime('now')
                      WHERE id = ?1",
-                    params![id, p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep, people, share],
+                    params![id, p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep, people],
                 )?;
                 if n == 0 {
                     return Ok(None);
@@ -403,9 +365,9 @@ pub fn save(conn: &Connection, p: &PlanIn) -> rusqlite::Result<Option<Plan>> {
             }
             None => {
                 conn.execute(
-                    "INSERT INTO plans (title, starts_at, intention, setting, company, limits, doses, prep, people, share)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    params![p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep, people, share],
+                    "INSERT INTO plans (title, starts_at, intention, setting, company, limits, doses, prep, people)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![p.title, p.starts_at, p.intention, p.setting, p.company, p.limits, doses, prep, people],
                 )?;
                 conn.last_insert_rowid()
             }
@@ -507,7 +469,6 @@ mod tests {
             setting: "Home".into(),
             company: "sitter".into(),
             people: vec![],
-            share: PlanShare::default(),
             limits: "No redose after T+2h".into(),
             doses,
             prep: Prep::default(),
@@ -656,7 +617,6 @@ mod tests {
         assert_eq!((old.title.as_str(), old.experience_id, old.not_happened), ("old", None, false));
         assert_eq!(old.prep, Prep::default());
         assert!(old.people.is_empty());
-        assert_eq!(old.share, PlanShare::default());
     }
 
     fn who(id: u32, name: &str) -> PlanPerson {
@@ -687,37 +647,22 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_sends_a_heads_up_unless_the_person_opts_in_to_more() {
+    fn a_tag_sends_the_whole_plan_but_not_who_else_is_tagged() {
         let c = conn();
-        let mut p = plan(vec![PlannedDose { note: "my own note".into(), ..dose("MDMA", Some(100.0), 30) }]);
-        p.people = vec![who(3, "Sam")];
-        // Amounts on their own mean nothing: they only go with a copy.
-        p.share = PlanShare { copy: false, amounts: true };
-        let saved = save(&c, &clean(p.clone()).unwrap()).unwrap().unwrap();
-        assert_eq!(saved.share, PlanShare::default());
-        let heads_up = shared(&saved);
-        assert_eq!((heads_up.title.as_str(), heads_up.starts_at.as_str()), ("Saturday", "2026-12-19T20:00:00.000Z"));
-        assert!(!heads_up.copy && heads_up.setting.is_empty() && heads_up.doses.is_empty());
-
-        p.id = Some(saved.id);
-        p.share = PlanShare { copy: true, amounts: false };
-        let saved = save(&c, &clean(p.clone()).unwrap()).unwrap().unwrap();
-        let copy = shared(&saved);
-        assert_eq!(copy.setting, "Home");
-        assert_eq!(copy.doses.len(), 1);
-        let d = &copy.doses[0];
-        assert_eq!((d.substance_name.as_str(), d.route.as_str(), d.offset_min), ("MDMA", "oral", 30));
-        assert_eq!((d.amount, d.unit.as_str(), d.note.as_str()), (None, "", ""));
-
-        p.share = PlanShare { copy: true, amounts: true };
+        let mut p = plan(vec![PlannedDose { note: "with food".into(), ..dose("MDMA", Some(100.0), 30) }]);
+        p.people = vec![who(3, "Sam"), who(5, "Ash")];
+        p.prep.done = vec!["tested".into()];
         let saved = save(&c, &clean(p).unwrap()).unwrap().unwrap();
-        let d = &shared(&saved).doses[0];
-        assert_eq!((d.amount, d.unit.as_str(), d.note.as_str()), (Some(100.0), "mg", ""));
-        // Whatever is chosen, the personal parts stay home.
-        let json = serde_json::to_string(&shared(&saved)).unwrap();
-        for private in ["Rest", "No redose", "my own note", "Sam"] {
-            assert!(!json.contains(private), "{private} travelled: {json}");
-        }
+        let t = shared(&saved);
+        assert_eq!((t.title.as_str(), t.starts_at.as_str()), ("Saturday", "2026-12-19T20:00:00.000Z"));
+        assert_eq!((t.intention.as_str(), t.setting.as_str(), t.company.as_str()), ("Rest", "Home", "sitter"));
+        assert_eq!(t.limits, "No redose after T+2h");
+        assert_eq!(t.doses, saved.doses, "amounts, timing and notes all travel");
+        assert_eq!(t.doses[0].amount, Some(100.0));
+        assert_eq!(t.prep.done, vec!["tested".to_string()]);
+        // Each person tagged sees only that they were.
+        let json = serde_json::to_string(&t).unwrap();
+        assert!(!json.contains("Sam") && !json.contains("Ash"), "{json}");
     }
 
     #[test]

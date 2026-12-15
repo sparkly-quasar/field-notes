@@ -58,7 +58,6 @@ export function blankPlan(start = nextHour()): PlanIn {
     setting: "",
     company: "",
     people: [],
-    share: { copy: false, amounts: false },
     limits: "",
     doses: [],
     prep: { done: [], own: [] },
@@ -324,6 +323,11 @@ export const PREP: { key: string; label: string; hint: string; solo?: string }[]
     label: "Know who to call if it gets hard",
     hint: "Get help lists emergency numbers and peer-support lines, like Fireside Project for psychedelic experiences.",
   },
+  {
+    key: "meal",
+    label: "Eat a light meal 2-3 hours before dosing",
+    hint: "Something light, so you're not dosing on an empty stomach or a full one.",
+  },
   { key: "water", label: "Water and something to eat nearby", hint: "Sip through it rather than drinking a lot at once: too much water is a risk too." },
   { key: "home", label: "A way home that isn't driving", hint: "Or a plan to stay where you are until you're clear." },
   { key: "rest", label: "Time to rest afterwards", hint: "Nothing that needs you sharp the next day." },
@@ -474,31 +478,36 @@ export function planTagsToSync(planId: number, to: number[], sent: Pick<SentPlan
   return to.length > 0 || sent.some((s) => s.plan_id === planId && s.status === "waiting");
 }
 
-/** Your own copy of a plan someone tagged you in: what they sent, with them
- *  named under "Who'll be there". Everything else is yours to fill in. */
+/** Your own copy of a plan someone tagged you in: the shared event (name,
+ *  time, setting, what's planned when, and the limits), with them named under
+ *  "Who'll be there". Their intention and prep list are theirs: you saw them
+ *  before adding it, and yours start blank. */
 export function fromTagged(t: Pick<IncomingPlanTag, "from" | "from_name" | "plan">): PlanIn {
   return {
     ...blankPlan(),
     starts_at: t.plan.starts_at,
     title: t.plan.title,
     setting: t.plan.setting,
+    limits: t.plan.limits,
     company: "others",
     people: [{ id: t.from, name: t.from_name }],
-    doses: t.plan.doses.map((d) => ({
-      substance_name: d.substance_name,
-      amount: t.plan.amounts ? d.amount ?? null : null,
-      unit: t.plan.amounts ? d.unit : "",
-      route: d.route,
-      offset_min: d.offset_min,
-      note: "",
-    })),
+    doses: t.plan.doses.map((d) => ({ ...d, amount: d.amount ?? null })),
   };
 }
 
-/** One line per planned dose in a tag: "LSD, 100 µg, at the start". */
-export function taggedDoseLines(plan: Pick<TaggedPlan, "doses" | "amounts">, shown: (n: string) => string = (n) => n): string[] {
+/** One line per planned dose in a tag: "LSD, 100 µg, at the start · with food". */
+export function taggedDoseLines(plan: Pick<TaggedPlan, "doses">, shown: (n: string) => string = (n) => n): string[] {
   return plan.doses.map((d) => {
-    const amt = plan.amounts && d.amount != null ? `, ${d.amount}${d.unit ? ` ${d.unit}` : ""}` : "";
-    return `${shown(d.substance_name)}${amt}, ${d.offset_min === 0 ? "at the start" : `at ${offsetText(d.offset_min)}`}`;
+    const amt = d.amount != null ? `, ${d.amount}${d.unit ? ` ${d.unit}` : ""}` : "";
+    const note = d.note.trim() ? ` · ${d.note.trim()}` : "";
+    return `${shown(d.substance_name)}${amt}, ${d.offset_min === 0 ? "at the start" : `at ${offsetText(d.offset_min)}`}${note}`;
   });
+}
+
+/** What the sender has ticked on their prep list, by label. */
+export function taggedPrepDone(prep: PlanPrep): string[] {
+  return [
+    ...PREP.filter((i) => prep.done.includes(i.key)).map((i) => i.label),
+    ...prep.own.filter((o) => o.done).map((o) => o.text),
+  ];
 }

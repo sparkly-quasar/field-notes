@@ -9,6 +9,7 @@ import {
   planTagState,
   planTagsToSync,
   taggedDoseLines,
+  taggedPrepDone,
   OFFSETS,
   OFFSET_MAX,
   PREP,
@@ -213,29 +214,30 @@ test("a plan tag goes to whoever is newly tagged, waiting, or asked again, never
   assert.equal(planTagsToSync(9, [], sent), false);
 });
 
-test("your copy of a tagged plan holds what was sent, and names who sent it", () => {
+test("your copy of a tagged plan holds the shared event, and names who sent it", () => {
   const plan = {
     title: "Forest walk",
     starts_at: "2026-12-19T20:00:00.000Z",
-    copy: true,
-    amounts: false,
+    intention: "Their own reasons",
     setting: "The pines",
-    doses: [{ substance_name: "LSD", amount: null, unit: "", route: "oral", offset_min: 0, note: "" }],
+    company: "sitter",
+    limits: "No redose after T+2:00",
+    doses: [{ substance_name: "LSD", amount: 100, unit: "µg", route: "oral", offset_min: 0, note: "with food" }],
+    prep: { done: ["tested", "meal"], own: [{ text: "Charge the speaker", done: true }, { text: "Not yet", done: false }] },
   };
   const mine = fromTagged({ from: 2, from_name: "Sam", plan });
   assert.equal(mine.id, undefined, "a new plan of my own");
   assert.equal(mine.title, "Forest walk");
   assert.equal(mine.starts_at, plan.starts_at);
   assert.equal(mine.setting, "The pines");
+  assert.equal(mine.limits, "No redose after T+2:00");
   assert.equal(mine.company, "others");
   assert.deepEqual(mine.people, [{ id: 2, name: "Sam" }]);
-  assert.deepEqual(mine.share, { copy: false, amounts: false }, "sending it on is my choice");
+  assert.deepEqual(mine.doses, plan.doses, "amounts, timing and notes come along");
+  // Their intention and prep list were shown, but aren't made mine.
   assert.equal(mine.intention, "");
-  assert.deepEqual(taggedDoseLines(plan), ["LSD, at the start"]);
-  const withAmounts = { ...plan, amounts: true, doses: [{ ...plan.doses[0], amount: 100, unit: "µg", offset_min: 90 }] };
-  assert.deepEqual(taggedDoseLines(withAmounts), ["LSD, 100 µg, at T+1:30"]);
-  assert.equal(fromTagged({ from: 2, from_name: "Sam", plan: withAmounts }).doses[0].amount, 100);
-  // A heads-up: just the name and time.
-  const headsUp = fromTagged({ from: 2, from_name: "Sam", plan: { ...plan, copy: false, setting: "", doses: [] } });
-  assert.deepEqual(headsUp.doses, []);
+  assert.deepEqual(mine.prep, { done: [], own: [] });
+  assert.deepEqual(taggedDoseLines(plan), ["LSD, 100 µg, at the start · with food"]);
+  assert.deepEqual(taggedDoseLines({ doses: [{ ...plan.doses[0], amount: null, note: "", offset_min: 90 }] }), ["LSD, at T+1:30"]);
+  assert.deepEqual(taggedPrepDone(plan.prep), ["Tested what I have", "Eat a light meal 2-3 hours before dosing", "Charge the speaker"]);
 });

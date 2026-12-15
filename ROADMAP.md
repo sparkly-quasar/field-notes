@@ -357,7 +357,8 @@ learning is.
    (add them to the plan so the check covers them), someone knows where I'll
    be (Never Use Alone's number shows when the plan says "On my own"), who to
    call (Get help, Fireside Project), water and food, a way home that isn't
-   driving, time to rest. Plus up to 20 of the person's own. Ticks save with
+   driving, time to rest. Plus up to 20 of the person's own. Added 2026-12-15
+   (owner's request): eat a light meal 2-3 hours before dosing. Ticks save with
    the plan. Nothing waits on them, and there's no count of how many are done.
 5. **Tag who'll be there.** Owner's idea and decisions (2026-12-15), built,
    not yet released.
@@ -366,22 +367,27 @@ learning is.
      only people the two of them have each let the other tag (tagging.rs).
      Their server id and the name they went by are saved in the plan (`people`
      in plans.rs), and the plan list shows "With Sam".
-   - **What they get is the sender's choice** (owner's decision: a blend of a
-     heads-up and an opt-in copy, with amounts optional). By default a
-     **heads-up**: the plan's name and when it starts. Opting in sends **a
-     copy of the plan**: also the setting, and each substance with its route
-     and timing. **Include amounts** is a further opt-in, only with a copy.
-     Saved per plan (`share`). The intention, limits, prep list, dose notes,
-     who else is tagged, and how it went never travel (`plans::shared`, with a
-     test that checks each stays home).
+   - **They get the whole plan** (owner's decision, 2026-12-15: "it seems more
+     consensual that way"). Name, time, intention, setting, who'll be there,
+     every planned dose with amount, timing and note, limits, and what's
+     ticked on the prep list, so the person tagged knows what they'd be
+     agreeing to before they say yes. Only who else is tagged (each person sees
+     only that they were) and how it went stay behind (`plans::shared`). This
+     replaces a briefly built choice of heads-up or copy, and is a deliberate
+     exception, for plans only, to the 2026-12-09 rule that amounts are left
+     out of what's shared by default: a dose tag is one number that could
+     anchor someone's own dose; a plan is an invitation, and consent needs the
+     whole of it.
    - Sent when the plan is saved, to people newly tagged. Saving again gives a
      tag still waiting the new version, never a second one. Untagging someone,
      or discarding the plan, takes back a tag they haven't answered. One they
      added is theirs to keep. A decline shows as "declined", with **Tag again**.
    - The person tagged sees it on Today (phone) or the Journal (computer), and
      in Plan, with **Add to my plans** or **Decline**. Adding saves a plan of
-     their own, the sender named under Who'll be there (and not sent it back),
-     amounts left empty unless shared, everything else theirs to fill in.
+     their own with the same time, place, doses (amounts included) and limits,
+     the sender named under Who'll be there (and not sent it back). Their
+     intention and prep list start blank: the sender's were shown on the card,
+     but they're the sender's.
    - Same rules as dose tags: a pending plan tag is only in memory on the
      server, and the sender learns accepted or declined, nothing more.
 
