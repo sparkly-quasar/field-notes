@@ -11,8 +11,8 @@
 //   reference and the built-in classes, not the person's own catalogue.
 // - **New entries wait in the outbox** (outbox.ts) and go to the computer, in
 //   order, when it's back. A dose logged offline is still checked.
-// - **Everything else says plainly that it needs the computer.** Talk runs on the
-//   computer's model and greys out; edits and deletes wait for the connection.
+// - **Everything else says plainly that it needs the computer.** Edits and
+//   deletes wait for the connection.
 //
 // The reference files are public CC0 data and are kept in the browser's cache,
 // one copy per app version. The outbox lives in local storage and is cleared as
@@ -46,11 +46,8 @@ const NO_JOURNAL = [
   "knowledge_search",
   "knowledge_status",
   "discreet_available",
-  "companion_enabled",
   "server_version",
 ];
-
-const TALK = ["companion_chat", "companion_chat_start", "companion_chat_poll", "companion_warm", "ai_status", "ai_start", "compute_status"];
 
 // ---------- status, for the page ----------
 
@@ -562,7 +559,6 @@ async function answerHere<T>(cmd: string, args: Record<string, any>): Promise<T>
       // before it happens, so there's no outbox for one.
       throw new NeedsComputerError(`${why} Plans are kept on your computer, so they're back when it is.`);
     default:
-      if (TALK.includes(cmd)) throw new NeedsComputerError(`${why} Talk runs on your computer, so it's back when your computer is.`);
       throw new NeedsComputerError(
         `${why} Editing and deleting need the connection. New experiences, doses and moments still save on this phone and are sent when it's back.`,
       );

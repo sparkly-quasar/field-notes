@@ -3,13 +3,9 @@
 //! All data stays on-device in a local SQLite database, optionally encrypted at
 //! rest with a passphrase (SQLCipher).
 
-// These are `pub` so the offline evaluation harness (`examples/companion_eval.rs`)
-// can drive the Companion exactly as the app does, without a Tauri runtime. The
-// crate is `publish = false`; this is an internal seam, not a supported API.
 pub mod commands;
-pub mod compute;
 mod contribute;
-pub mod crisis;
+mod crisis;
 pub mod db;
 mod devices;
 pub(crate) use field_notes_core::interactions;
@@ -22,7 +18,6 @@ mod obsidian;
 mod owner_auth;
 mod people;
 mod relaunch;
-pub mod ollama;
 mod portal;
 mod prefs;
 pub mod pw;
@@ -34,6 +29,19 @@ mod tagging;
 mod tailnet;
 mod tray;
 mod unknowns;
+
+/// Keep a spawned console tool from flashing a terminal window on Windows
+/// (CREATE_NO_WINDOW). The app itself is `windows_subsystem = "windows"`, so
+/// every `Command` would otherwise pop one open. No-op elsewhere.
+pub(crate) fn hide_console(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
 
 use rusqlite::Connection;
 use std::path::PathBuf;
@@ -206,13 +214,21 @@ pub fn run() {
             // The phone portal is **off**. It only ever starts because the user
             // asked it to, in Settings, on this machine. See `portal.rs`.
             app.manage(portal::Portal::default());
-            // Background Companion turns started from a phone (portal-only; the
-            // desktop calls `companion_chat` directly and never needs a job).
-            app.manage(portal::CompanionJobs::default());
             app.manage(devices::Devices::load(dir.join("devices.json")));
-            app.manage(people::People::load(&dir));
+            let prefs = prefs::Prefs::load(dir.join("server.json"));
+            let people = people::People::load(&dir);
+            if let Err(e) = people.set_community(prefs.get().community_hosting) {
+                eprintln!("community hosting: {e}");
+            }
+            app.manage(people);
             app.manage(tagging::Tagging::load(dir.join("tagging.json")));
-            app.manage(prefs::Prefs::load(dir.join("server.json")));
+            app.manage(prefs);
+            // Other people's journals close themselves when unused (people.rs, rule 6).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                handle.state::<people::People>().lock_idle(std::time::Instant::now());
+            });
             app.manage(owner_auth::OwnerAuth::new(dir.join("phone_pin.json")));
             // The built-in Tailscale: idle until the user connects this computer.
             app.manage(tailnet::Tailnet::new(&dir));
@@ -261,6 +277,7 @@ pub fn run() {
             commands::server_update_install,
             commands::set_phone_can_update,
             commands::set_others_can_update,
+            commands::set_community_hosting,
             commands::phone_pin_status,
             commands::set_phone_pin,
             commands::set_menu_bar,
@@ -291,21 +308,6 @@ pub fn run() {
             commands::set_substance_classes,
             commands::delete_timeline_event,
             commands::delete_substance,
-            commands::ai_status,
-            commands::ai_recommended_models,
-            commands::ai_install,
-            commands::ai_start,
-            commands::ai_pull,
-            commands::ai_remove,
-            commands::ai_switch_model,
-            commands::ai_preferred_model,
-            commands::ollama_up,
-            commands::ollama_models,
-            commands::companion_chat,
-            commands::companion_warm,
-            commands::compute_status,
-            commands::parse_experience,
-            commands::import_experience,
             commands::pw_update,
             commands::pw_status,
             commands::pw_lookup,
@@ -348,7 +350,6 @@ pub fn run() {
             commands::tag_plan_answer,
             commands::tag_plan_sent,
             commands::portal_status,
-            commands::set_companion_enabled,
             commands::portal_enable,
             commands::portal_disable,
             commands::portal_qr,
@@ -376,7 +377,6 @@ pub fn run() {
             commands::remote_flush,
             commands::remote_upload_local,
             commands::remote_call,
-            commands::crisis_scan,
             commands::knowledge_search,
             commands::knowledge_entry,
             commands::knowledge_entries,

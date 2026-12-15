@@ -12,8 +12,7 @@ journal, headless Chromium. Nothing here ships.
 - **`phone.mjs`** drives `/m` at a phone viewport, as a paired phone.
 - **`desktop.mjs`** drives the desktop page, with a stand-in for Tauri's IPC that
   sends each command to the portal. A few desktop-only commands are answered in
-  the script instead (the data folder shows `/Users/demo/…`). The Companion chat
-  needs Ollama, so `companion-chat.png` isn't made here.
+  the script instead (the data folder shows `/Users/demo/…`).
 
 ## Run
 
@@ -87,7 +86,7 @@ deploys it on each `v*` tag (or by hand from the Actions tab).
     checker's limits. Closing it (its button, Escape or the backdrop) sets
     `fieldnotes.demoIntroSeen`, so it stays closed on reload. To see it again,
     use About, or remove that key from localStorage.
-  - The app's own start-up screen, Companion choice and first steps are marked
+  - The app's own start-up screen and first steps are marked
     seen instead. That screen says the data stays on this computer, which isn't
     what a hosted page is.
   - **Local storage is replaced** with an in-memory one. The app remembers

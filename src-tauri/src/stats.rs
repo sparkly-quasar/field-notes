@@ -27,7 +27,7 @@
 //! does that in one shared helper, `src/lib/stats.ts`.
 //!
 //! Dose-range bands come from the bundled dose reference (`pw.rs`), never from the
-//! knowledge corpus: the same containment rule the Companion follows. They're only
+//! knowledge corpus: dose figures never come from prose. They're only
 //! attached when the reference's unit for that route is the series' unit or
 //! another unit of mass, converted to it.
 

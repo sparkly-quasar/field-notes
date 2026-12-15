@@ -13,7 +13,7 @@
  * rather than something you forgot to close, and — the point of doing it this
  * way rather than inventing a fourth kind of row — everything else in the app
  * already understands it. It can be opened, added to, written up, rated,
- * exported to Obsidian, and read by the Companion, all with no special cases.
+ * and exported to Obsidian, all with no special cases.
  *
  * Both the desktop and the phone call this. The rule about warnings below is
  * why it lives here rather than being written twice.

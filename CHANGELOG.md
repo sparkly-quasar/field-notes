@@ -11,6 +11,33 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## Unreleased
+
+- **The Companion and AI import are gone.** Field Notes no longer has a chat
+  or uses a local AI model, so the Talk tab, AI "Import" and the Companion
+  settings are no longer there, on the computer or the phone. **Get help now**,
+  the interaction checker, the dose reference and **Paste a log** all work as
+  before. Your journal isn't touched.
+- **If you set up the Companion before,** Ollama and its model are still on
+  your computer, taking several gigabytes. Field Notes doesn't need them any
+  more. To free the space, uninstall Ollama the way you would any app, then
+  delete the `.ollama` folder in your home folder, which holds the models.
+- **Lock your journal from your phone.** If your journal is on someone else's
+  computer, Settings under your name now has **Lock my journal now**, and it
+  locks by itself once nothing has read or written it for a while. That's 8
+  hours unless you choose 1 hour, 24 hours or "only on a restart". This applies
+  to journals that were already set up, so after a long break you'll be asked
+  for your password again.
+- **Community servers.** If your server is for a group or an organisation,
+  turn on **This server hosts a community** in Settings → Devices & sync →
+  People. It never keeps anyone's password (any it was keeping are forgotten
+  straight away), and every journal locks when it isn't used.
+- **What the person running a server can and can't see** is now written down,
+  plainly, including what isn't protected yet. It's linked from People in
+  Settings.
+- **The live trip report is one column,** with the timeline and logging
+  across the full width.
+
 ## v0.41.0
 
 - **Search your journal on the computer.** A search box above the journal

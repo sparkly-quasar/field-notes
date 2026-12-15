@@ -6,7 +6,7 @@
 // where there is no `invoke` and every call becomes a `fetch` carrying a token.
 
 const TOKEN_KEY = "fieldnotes.portalToken";
-/** Every phone request is short — the Companion runs as a polled job — so this is generous. */
+/** Every phone request is short, so this is generous. */
 const REQUEST_TIMEOUT_MS = 20_000;
 
 /** True when we're running inside the Tauri desktop shell rather than a browser. */
