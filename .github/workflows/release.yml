@@ -127,6 +127,22 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Give the AppImage launcher normal permissions (Linux)
+        # Tauri's bundler downloads its AppRun launcher into ~/.cache/tauri with
+        # mode 0770 and copies it into the AppImage as is (linuxdeploy's gtk
+        # plugin then renames it AppRun.wrapped). Inside the image it's owned by
+        # root, so nobody else may run it: the AppImage catalog test failed on
+        # v0.42.0 with "AppRun.wrapped: Permission denied". The bundler skips the
+        # download when the file is already there, so fetching the same file
+        # first, with 0755, is what ends up in the AppImage.
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          tools="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/AppRun-x86_64" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 0755 "$tools/AppRun-x86_64"
+
       - name: Build and release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -168,6 +184,24 @@ jobs:
           # (including beta testers, since 0.4.0 > 0.4.0-beta.1) is offered.
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
+
+      - name: Check the AppImage launcher is executable for everyone (Linux)
+        # Guards the step above: if a Tauri update changes how the launcher is
+        # fetched, this fails the job while the release is still a draft,
+        # instead of the catalog test failing after it's published.
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          img="$(ls "$GITHUB_WORKSPACE"/src-tauri/target/release/bundle/appimage/*.AppImage)"
+          cd "$RUNNER_TEMP"
+          rm -rf squashfs-root
+          "$img" --appimage-extract 'AppRun*' >/dev/null
+          ls -l squashfs-root/AppRun*
+          bad="$(find squashfs-root -maxdepth 1 -name 'AppRun*' -type f ! -perm -o+x)"
+          if [ -n "$bad" ]; then
+            echo "::error::not executable for everyone inside the AppImage: $bad"
+            exit 1
+          fi
 
   install-guide:
     # Appends the step-by-step install guide (.github/release-install.md) to the
