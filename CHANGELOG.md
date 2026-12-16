@@ -11,6 +11,12 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.42.1
+
+- **The Linux AppImage starts for everyone.** A file inside it could only be
+  run by its owner, so some ways of opening it, like the AppImage catalog's
+  test, stopped with "Permission denied". Nothing else changed.
+
 ## v0.42.0
 
 - **The Companion and AI import are gone.** Field Notes no longer has a chat
