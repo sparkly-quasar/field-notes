@@ -439,6 +439,15 @@ learning is.
    driving, time to rest. Plus up to 20 of the person's own. Added 2026-12-15
    (owner's request, shipped in v0.42.0): eat a light meal 2-3 hours before
    dosing. Ticks save with the plan. Nothing waits on them, and there's no count of how many are done.
+   Added 2026-12-17 (owner's request, not released yet): **wait to eat until
+   two hours after the peak**, the owner's reason being that eating sooner can
+   bring on bad indigestion with LSD, for example. It shows only when a planned
+   substance is a psychedelic by the reference's classes (`isPsychedelic`,
+   `showsPrep` in plan.ts); a tick on it stays saved if it's hidden. Its hint
+   points to each substance's Peak timing and says to go by your own needs if
+   you have to eat regularly (diabetes, say). "Water and something to eat
+   nearby" became **Water nearby, and food for later**, so the two don't
+   contradict each other.
 5. **Tag who'll be there.** Owner's idea and decisions (2026-12-15),
    **shipped in v0.42.0.**
    - Under **Who'll be there**, unless the plan says "On my own", the person can
@@ -469,6 +478,19 @@ learning is.
      but they're the sender's.
    - Same rules as dose tags: a pending plan tag is only in memory on the
      server, and the sender learns accepted or declined, nothing more.
+6. **Save a plan as a PDF.** Owner's request (2026-12-17), not released yet.
+   **Save as PDF…** beside Save plan, on the desktop (a save dialog) and the
+   phone (Share, or Download where there's no share sheet). `planPdf` in
+   pdf.ts, built on the trip report's PDF code: one US Letter page for a
+   typical plan, with the name and start, set and setting with who'll be there,
+   every planned dose at its clock time and T+ with where the amount falls,
+   the combination notes as the screen shows them, limits, and Getting ready
+   with ticked and empty boxes drawn (labels only: the hints point at the
+   screen). It's the plan as it is on screen, saved or not. Name, time and
+   doses are always in; set and setting, combination notes, limits and
+   Getting ready can each be left out. Real names, even in discreet mode, said
+   on the screen as for trip reports. A plan goes into a PDF only when the
+   person saves one.
 
 **Open questions:**
 

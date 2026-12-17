@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 // One experience as a PDF, to share with someone: the trip report people send.
+// And a plan as a PDF (`planPdf`), to print or send ahead of time.
 //
 // Written by hand rather than with a library, because it has to work everywhere
 // Field Notes runs (the desktop app, a phone's browser, a phone that's offline)
@@ -11,7 +12,8 @@
 //
 // Pure: data in, bytes out. The pages save or share the result.
 
-import type { ExperienceDetail } from "./api";
+import type { ExperienceDetail, PlanCompany, PlanIn, Warning } from "./api";
+import { PREP, offsetText, planLabel, plannedAt } from "./plan.ts";
 import { describeAmount } from "./dosedetail.ts";
 import { clockTime } from "./clock.ts";
 
@@ -78,6 +80,9 @@ interface Run {
   bold: boolean;
   gray: boolean;
   bytes: number[];
+  /** Drawn instead of text: a checkbox `size` across (ticked or not), or a
+   *  rule `size` long. */
+  shape?: "box" | "ticked" | "rule";
 }
 
 class Layout {
@@ -130,6 +135,31 @@ class Layout {
       if (i === 0) this.page.push({ x: MARGIN, y: this.y, size: 9.5, bold: false, gray: true, bytes: encode(label) });
       this.page.push({ x: MARGIN + labelW, y: this.y, size, bold: o.bold ?? false, gray: !!o.gray, bytes: line });
     });
+  }
+
+  /** A checkbox drawn in the margin, with wrapped text beside it and a gray
+   *  hint under that. */
+  check(label: string, done: boolean, hint = "") {
+    const size = 10.5;
+    const lead = size * 1.45;
+    const indent = 20;
+    const lines = wrap(encode(label), size, false, TEXT_W - indent);
+    this.need(lead * Math.min(lines.length + (hint ? 1 : 0), 3));
+    lines.forEach((line, i) => {
+      this.need(lead);
+      this.y -= lead;
+      if (i === 0) this.page.push({ x: MARGIN + 1, y: this.y - 1.5, size: 10, bold: false, gray: true, bytes: [], shape: done ? "ticked" : "box" });
+      this.page.push({ x: MARGIN + indent, y: this.y, size, bold: false, gray: false, bytes: line });
+    });
+    if (hint) this.text(hint, { size: 9, gray: true, indent, lead: 12.5 });
+    this.space(1.5);
+  }
+
+  /** A thin line across the text width. */
+  rule() {
+    this.need(12);
+    this.y -= 8;
+    this.page.push({ x: MARGIN, y: this.y, size: TEXT_W, bold: false, gray: true, bytes: [], shape: "rule" });
   }
 
   heading(s: string) {
@@ -283,6 +313,121 @@ export function experiencePdf(e: ExperienceDetail, parts: PdfParts = ALL_PARTS, 
   return render(L.pages, e.title || "Experience", now);
 }
 
+// ---------- a plan ----------
+
+/** What goes in a plan's PDF beyond its name, time and doses (always included). */
+export interface PlanPdfParts {
+  intention: boolean;
+  limits: boolean;
+  prep: boolean;
+  notes: boolean;
+}
+
+export const ALL_PLAN_PARTS: PlanPdfParts = { intention: true, limits: true, prep: true, notes: true };
+
+/** What the screen knows that the plan row doesn't. */
+export interface PlanPdfExtra {
+  /** Per dose, by index: where the amount falls against the reference, as the
+   *  screen words it ("A common dose by the reference."). */
+  reads?: (string | null)[];
+  /** The combination check's notes, as shown; null when it wasn't run. */
+  warnings?: Warning[] | null;
+  /** Journal doses the check also counted. */
+  counted?: string[];
+  /** The prep items shown for this plan, by key; all of them when absent. */
+  prepKeys?: string[];
+}
+
+const COMPANY_WORDS: Record<PlanCompany, string> = { "": "", solo: "On my own", sitter: "With a sitter", others: "With others" };
+const SEVERITY_WORDS = { danger: "Higher risk", caution: "Use care", note: "Good to know" } as const;
+
+export function planPdfFilename(plan: Pick<PlanIn, "title" | "starts_at" | "doses">): string {
+  const d = new Date(plan.starts_at);
+  const date = isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} `;
+  const title = `Plan - ${planLabel(plan)}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  return `${date}${title}.pdf`;
+}
+
+/**
+ * A plan as a PDF: its name and start, set and setting, each planned dose at its
+ * planned time with where the amount falls, the combination notes, limits and
+ * the prep list with its ticks. Facts and the person's own words, as the screen
+ * shows them: nothing here suggests an amount.
+ */
+export function planPdf(plan: PlanIn, parts: PlanPdfParts = ALL_PLAN_PARTS, extra: PlanPdfExtra = {}, now = new Date()): Uint8Array {
+  const L = new Layout();
+  const title = planLabel(plan);
+  L.text("PLAN", { size: 9, bold: true, gray: true, lead: 14 });
+  L.text(title, { size: 20, bold: true, lead: 26 });
+  L.space(2);
+  L.text(`Starts ${day(plan.starts_at)}, ${clock(plan.starts_at)}`, { gray: true });
+  L.rule();
+
+  const company = COMPANY_WORDS[plan.company] ?? "";
+  const people = (plan.people ?? []).map((p) => p.name.trim()).filter(Boolean);
+  const who = [company, people.length ? people.join(", ") : ""].filter(Boolean).join(": ");
+  if (parts.intention && (plan.intention.trim() || plan.setting.trim() || who)) {
+    L.heading("Set and setting");
+    if (plan.intention.trim()) L.row("Intention", plan.intention.trim(), { labelW: 112 });
+    if (plan.setting.trim()) L.row("Setting", plan.setting.trim(), { labelW: 112 });
+    if (who) L.row("Who'll be there", who, { labelW: 112 });
+  }
+
+  const doses = plan.doses
+    .map((d, i) => ({ d, read: extra.reads?.[i] ?? null }))
+    .filter(({ d }) => d.substance_name.trim())
+    .sort((a, b) => a.d.offset_min - b.d.offset_min);
+  L.heading("What, how much, and when");
+  if (!doses.length) L.text("No substances on this plan yet.", { gray: true });
+  for (const { d, read } of doses) {
+    const at = new Date(plannedAt(plan, d)).toISOString();
+    const amount = d.amount != null ? `${d.amount}${d.unit.trim() ? ` ${d.unit.trim()}` : ""}` : "amount not set";
+    L.row(`${clock(at)}  ${offsetText(d.offset_min).replace("At the start", "T+0:00")}`, [d.substance_name.trim(), amount, d.route.trim()].filter(Boolean).join(" · "), { bold: true, labelW: 112 });
+    if (read) L.row("", read, { gray: true, labelW: 112 });
+    if (d.note.trim()) L.row("", d.note.trim(), { gray: true, labelW: 112 });
+  }
+
+  if (parts.notes && extra.warnings && doses.length) {
+    L.heading("Combination notes");
+    if (extra.counted?.length) L.text(`Also counted, from the journal: ${extra.counted.join(", ")}.`, { gray: true, size: 9.5 });
+    if (extra.warnings.length) {
+      for (const w of extra.warnings) {
+        L.row(SEVERITY_WORDS[w.severity] ?? "Note", `${w.a} + ${w.b}: ${w.message}`, { labelW: 112 });
+        for (const a of w.advice ?? []) L.row("", a, { gray: true, labelW: 112 });
+      }
+    } else {
+      L.text("No combination notes for what's planned. That isn't the same as safe: the checker only knows some well-documented combinations.", { gray: true });
+    }
+  }
+
+  if (parts.limits && plan.limits.trim()) {
+    L.heading("Limits");
+    L.text(plan.limits.trim(), { lead: 15.5 });
+  }
+
+  if (parts.prep) {
+    const keys = extra.prepKeys ?? PREP.map((i) => i.key);
+    const items = PREP.filter((i) => keys.includes(i.key));
+    const own = (plan.prep?.own ?? []).filter((o) => o.text.trim());
+    if (items.length || own.length) {
+      L.heading("Getting ready");
+      // Labels only: the hints point at things on the screen.
+      for (const i of items) L.check(i.label, plan.prep?.done.includes(i.key) ?? false);
+      for (const o of own) L.check(o.text.trim(), o.done);
+    }
+  }
+
+  // The closing note stays in one piece, on the last page.
+  L.need(10 + 11.5 * 2);
+  L.space(10);
+  L.text(
+    "A plan made ahead of time, not a record of what was taken. Ranges and notes come from the dose reference: a reference, not medical advice, and possibly wrong. In an emergency, call your local emergency number.",
+    { size: 8.5, gray: true, lead: 11.5 },
+  );
+
+  return render(L.pages, `Plan: ${title}`, now);
+}
+
 // ---------- the file ----------
 
 function pdfString(bytes: number[]): string {
@@ -315,6 +460,18 @@ function render(pages: Run[][], title: string, now: Date): Uint8Array {
     footer.push({ x: PAGE_W - MARGIN - width(pageNo, 8.5, false), y: MARGIN - 18, size: 8.5, bold: false, gray: true, bytes: pageNo });
     let ops = "";
     for (const r of [...runs, ...footer]) {
+      if (r.shape === "rule") {
+        ops += `${GRAY} RG 0.5 w ${r.x.toFixed(2)} ${r.y.toFixed(2)} m ${(r.x + r.size).toFixed(2)} ${r.y.toFixed(2)} l S\n`;
+        continue;
+      }
+      if (r.shape) {
+        const s = r.size;
+        ops += `${GRAY} RG 0.8 w ${r.x.toFixed(2)} ${r.y.toFixed(2)} ${s} ${s} re S\n`;
+        if (r.shape === "ticked") {
+          ops += `${INK} RG 1.4 w ${(r.x + s * 0.2).toFixed(2)} ${(r.y + s * 0.52).toFixed(2)} m ${(r.x + s * 0.42).toFixed(2)} ${(r.y + s * 0.25).toFixed(2)} l ${(r.x + s * 0.82).toFixed(2)} ${(r.y + s * 0.8).toFixed(2)} l S\n`;
+        }
+        continue;
+      }
       if (!r.bytes.length) continue;
       ops += `BT /${r.bold ? "F2" : "F1"} ${r.size} Tf ${r.gray ? GRAY : INK} rg ${r.x.toFixed(2)} ${r.y.toFixed(2)} Td ${pdfString(r.bytes)} Tj ET\n`;
     }

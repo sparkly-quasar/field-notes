@@ -300,8 +300,10 @@ export function fromLocalInput(v: string): string | null {
  * The prep list's own items. A reminder, never a gate: nothing waits on a tick,
  * and there's no count of how many are done. Keys must match `PREP_KEYS` in
  * plans.rs (a test checks). `solo` items speak to someone planning to be alone.
+ * `psychedelic` items show only when the plan has a psychedelic in it
+ * (`showsPrep`): advice that fits LSD or mushrooms doesn't fit every plan.
  */
-export const PREP: { key: string; label: string; hint: string; solo?: string }[] = [
+export const PREP: { key: string; label: string; hint: string; solo?: string; psychedelic?: boolean }[] = [
   {
     key: "tested",
     label: "Tested what I have",
@@ -328,10 +330,36 @@ export const PREP: { key: string; label: string; hint: string; solo?: string }[]
     label: "Eat a light meal 2-3 hours before dosing",
     hint: "Something light, so you're not dosing on an empty stomach or a full one.",
   },
-  { key: "water", label: "Water and something to eat nearby", hint: "Sip through it rather than drinking a lot at once: too much water is a risk too." },
+  {
+    key: "after_peak",
+    label: "Wait to eat until two hours after the peak",
+    hint: "Eating while it's peaking can bring on bad indigestion, with LSD for example. Each substance's Peak is in its timings above. If you need to eat regularly, for diabetes say, go by that instead.",
+    psychedelic: true,
+  },
+  {
+    key: "water",
+    label: "Water nearby, and food for later",
+    hint: "Sip through it rather than drinking a lot at once: too much water is a risk too. Something easy to eat for when you're hungry again.",
+  },
   { key: "home", label: "A way home that isn't driving", hint: "Or a plan to stay where you are until you're clear." },
   { key: "rest", label: "Time to rest afterwards", hint: "Nothing that needs you sharp the next day." },
 ];
+
+/** The reference's classes that make a plan's substance a psychedelic, as the
+ *  arcs chart reads them (`PARTIAL` in arcs.ts). */
+const PSYCHEDELIC = /psychedelic|hallucinogen|entheogen/i;
+
+/** Whether a substance is a psychedelic, by the dose reference's classes. */
+export function isPsychedelic(info: Pick<PwInfo, "psychoactive"> | null | undefined): boolean {
+  return !!info && info.psychoactive.some((c) => PSYCHEDELIC.test(c));
+}
+
+/** Whether a prep item shows on this plan. `psychedelic` says whether any planned
+ *  substance is one. A tick on an item that's hidden stays saved, and comes back
+ *  with the item. */
+export function showsPrep(item: (typeof PREP)[number], psychedelic: boolean): boolean {
+  return !item.psychedelic || psychedelic;
+}
 
 export function blankPrep(): PlanPrep {
   return { done: [], own: [] };

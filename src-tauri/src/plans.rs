@@ -13,7 +13,8 @@
 //! - **A plan is a record of intent.** Saving and discarding one runs with
 //!   SQLite's `secure_delete` on, so what's replaced or removed is overwritten
 //!   rather than left in free pages, and the write-ahead log is checkpointed
-//!   after a discard. Plans aren't part of Obsidian export or PDFs.
+//!   after a discard. Plans aren't part of Obsidian export, and go into a PDF
+//!   only when the person saves one (`planPdf` in pdf.ts).
 //!
 //! - **A trip report is never matched to a plan by time.** The person says
 //!   which trip report a plan was for, or that it didn't happen ([`link`]); the
@@ -86,7 +87,7 @@ pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 
 /// The prep list's own items, by key: `PREP` in plan.ts has their words, and a
 /// test checks the two lists agree.
-pub const PREP_KEYS: &[&str] = &["tested", "meds", "people", "help", "meal", "water", "home", "rest"];
+pub const PREP_KEYS: &[&str] = &["tested", "meds", "people", "help", "meal", "after_peak", "water", "home", "rest"];
 /// Most items of the person's own on one prep list, and how long one may be.
 pub const MAX_OWN_PREP: usize = 20;
 const MAX_PREP_TEXT: usize = 200;
