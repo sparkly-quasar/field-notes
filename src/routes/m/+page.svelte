@@ -25,7 +25,7 @@
 <script lang="ts">
   import { clockTime } from "$lib/clock";
   import { clockPref, setClock24 } from "$lib/clock.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     tagPeople,
     tagAllow,
@@ -399,6 +399,15 @@
    *  and at once when the phone wakes or the app comes back to the front; a
    *  sitter glancing at a stale elapsed time is worse than no number at all. */
   let nowTick = $state(Date.now());
+  // An open sheet still on "now" moves with the clock, so the time shown is the
+  // time saved (see followsClock).
+  $effect(() => {
+    const now = toLocalInput(new Date(nowTick));
+    untrack(() => {
+      if (sheet === "moment" && followsClock(mWhen, mAuto, target)) mWhen = mAuto = now;
+      if (sheet === "dose" && followsClock(dWhen, dAuto, target)) dWhen = dAuto = now;
+    });
+  });
 
   // ---------- discreet mode ($lib/discreet) ----------
   /** A title can name a drug ("Quiet LSD day"), so in discreet mode titles become
@@ -586,6 +595,7 @@
     dUnit = d.unit || dUnit;
     dRoute = d.route || dRoute;
     dWhen = isoToLocalInput(d.taken_at);
+    dAuto = "";
     dDetail = {
       form: d.form,
       per_unit: d.per_unit,
@@ -1118,6 +1128,17 @@
   const shift = (local: string, mins: number) =>
     toLocalInput(new Date(new Date(local).getTime() + mins * 60000));
 
+  // "Now" that stays now. A + Dose or + Moment sheet on a live trip (or a quick
+  // log) starts at the current minute; that used to be fixed when the sheet
+  // opened, so a moment written over a few minutes was filed when it was begun.
+  // `dAuto` / `mAuto` hold the "now" the sheet filled in itself (or the Now chip
+  // did). While the field still shows it, the field follows the clock and the
+  // save takes the time it's tapped. Any other time, picked or typed, is kept.
+  let dAuto = $state("");
+  let mAuto = $state("");
+  const followsClock = (when: string, auto: string, into: ExperienceDetail | null) =>
+    !!auto && when === auto && !into?.ended_at;
+
   const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1200,9 +1221,8 @@
     target = into;
     receipt = null;
     dSub = dAmt = "";
-    if (!into) dWhen = nowLocalInput();
-    else if (!into.ended_at) dWhen = nowLocalInput();
-    else dWhen = isoToLocalInput(lastAt(into));
+    dWhen = into?.ended_at ? isoToLocalInput(lastAt(into)) : nowLocalInput();
+    dAuto = into?.ended_at ? "" : dWhen;
     sheet = "dose";
   }
 
@@ -1266,7 +1286,7 @@
   const submitDose = () =>
     run("dose", async () => {
       if (!dSub.trim()) return;
-      const at = localInputToIso(dWhen);
+      const at = followsClock(dWhen, dAuto, target) ? new Date().toISOString() : localInputToIso(dWhen);
       const substance = dSubAs || dSub.trim();
       const amount = num(dAmt, "amount");
       // quickLog for every dose, not just new entries: it widens the interaction
@@ -1297,8 +1317,8 @@
       dDetail = {};
       await refresh();
       target = await getExperience(res.id);
-      if (!target.ended_at) dWhen = nowLocalInput();
-      else dWhen = isoToLocalInput(lastAt(target));
+      dWhen = target.ended_at ? isoToLocalInput(lastAt(target)) : nowLocalInput();
+      dAuto = target.ended_at ? "" : dWhen;
     });
 
   /** Undo the dose just logged, from its receipt: the same few-seconds Undo as a
@@ -1330,6 +1350,7 @@
     target = into;
     mText = mIntensity = mMood = "";
     mWhen = into.ended_at ? isoToLocalInput(lastAt(into)) : nowLocalInput();
+    mAuto = into.ended_at ? "" : mWhen;
     sheet = "moment";
   }
 
@@ -1354,7 +1375,7 @@
   const submitMoment = () =>
     run("moment", async () => {
       if (!target || !(mText.trim() || mMood || mIntensity)) return;
-      const at = localInputToIso(mWhen);
+      const at = followsClock(mWhen, mAuto, target) ? new Date().toISOString() : localInputToIso(mWhen);
       // Saved as written. Nothing reads the journal over the user's shoulder: the
       // only warnings are for dangerous combinations, never for what's written here.
       await addTimelineEvent({
@@ -1674,8 +1695,8 @@
       forgetEndedLive();
       await refresh();
       // A sheet that was open on it counts from the clock again.
-      if (sheet === "moment") mWhen = nowLocalInput();
-      if (sheet === "dose") dWhen = nowLocalInput();
+      if (sheet === "moment") mWhen = mAuto = nowLocalInput();
+      if (sheet === "dose") dWhen = dAuto = nowLocalInput();
     });
 
   // ---------- deleting, with Undo ----------
@@ -2973,7 +2994,7 @@
           <label for="d-when">When</label>
           <div class="chips" role="group" aria-label="Quick times">
             {#each doseTimeChips as c}
-              <button class="chip" onclick={() => (dWhen = c.value())}>{c.label}</button>
+              <button class="chip" onclick={() => { dWhen = c.value(); dAuto = c.label === "Now" ? dWhen : ""; }}>{c.label}</button>
             {/each}
           </div>
           <DateTimeField id="d-when" bind:value={dWhen} variant="phone" />
@@ -3018,7 +3039,7 @@
           <label for="m-when">When</label>
           <div class="chips" role="group" aria-label="Quick times">
             {#each momentTimeChips as c}
-              <button class="chip" onclick={() => (mWhen = c.value())}>{c.label}</button>
+              <button class="chip" onclick={() => { mWhen = c.value(); mAuto = c.label === "Now" ? mWhen : ""; }}>{c.label}</button>
             {/each}
           </div>
           <DateTimeField id="m-when" bind:value={mWhen} variant="phone" />
