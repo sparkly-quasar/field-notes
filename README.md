@@ -56,6 +56,14 @@ export need the installed app.
   reads against the clock that matters. An experience you never got round to titling
   takes the name of the first substance you log into it, so nothing sits in the
   journal as "Untitled" — rename it whenever you like.
+- **Share a trip report** — with one person who shares your server and has
+  allowed it (Journal → Shared). Tick what goes, with the same choices as the
+  PDF plus doses, and preview exactly what they'll see. They accept or decline,
+  and you learn only which. A report shared with you sits under Shared, apart
+  from your own entries: it's never in your Stats, Today or combination checks.
+  The sender can have it disappear 1 day, 1 week or 30 days after it's
+  accepted; the app says plainly that this can't stop a screenshot, and
+  disappearing reports are left out of backups.
 - **Plain notes** — not everything is an experience. Write ordinary journal entries
   (a title, your words, a date) alongside them.
 - **Journal search** — find any entry by its title, its write-up or a substance
@@ -74,7 +82,10 @@ export need the installed app.
   combination checks or Stats. Anything you take while sitting is logged as your
   own dose, in its own entry. A short sitter note (keep the record unidentifying,
   stay off the phone, Do Not Disturb) shows the first time, and **Mark moment**
-  saves the time in one tap so the words can wait.
+  saves the time in one tap so the words can wait. Afterwards, **Send to the
+  person you sat for** gives them the record, doses ticked by default; once they
+  accept, it's a trip report in their own journal, with your notes marked as
+  yours and no rating.
 - **Combination warnings** — every dose is checked against the others taken
   around the same time for well-documented risky combinations. Each shows as a
   quiet note you can tap for what the risk is and what lowers it, and there's a
@@ -97,7 +108,8 @@ export need the installed app.
   whole plan to add or decline. **Start trip report** from a plan when the
   time comes, with its first dose filled in (not logged). Afterwards, pick
   the trip report a plan was for, or say it didn't happen, and see the plan
-  beside what you logged, substance by substance. Nothing planned ever counts as taken, and
+  beside what you logged, substance by substance. **Save as PDF…** beside
+  Save plan makes a one-page copy. Nothing planned ever counts as taken, and
   discarding a plan leaves nothing of it in the journal file.
 - **Dose reference** — dose ranges, durations, and graded interaction data for
   hundreds of substances, bundled with the app and available offline. Search the
@@ -175,7 +187,7 @@ export need the installed app.
   long it lasts; log something Field Notes doesn't know and the receipt asks
   once.
 - **Stats** (desktop and phone): dose over time against the reference's dose
-  ranges, spacing between experiences, how often, a calendar, and what you've taken
+  ranges, spacing between experiences (median, most recent and shortest gap), how often, a calendar, and what you've taken
   together, plus **Trends**: what changed lately against the period before (how
   often, time between, amount per experience, redosing, which drug classes your
   experiences had in them, and steady rhythms read from the last year), each with
