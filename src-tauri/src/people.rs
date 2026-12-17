@@ -1001,8 +1001,34 @@ mod tests {
         assert!(p.status(2, 1).unwrap().pin && !p.status(2, 9).unwrap().pin);
 
         // Neither the server's file nor the device's copy holds the password or PIN.
+        // The server's file is one record per device: a salt, a stretched hash and a
+        // key, each 64 hex characters of random or hashed bytes, so a short PIN could
+        // turn up inside them by chance. Check what each field is instead of
+        // searching their text, then check that nothing outside them holds a secret.
         let stored = std::fs::read_to_string(p.pins_path(2)).unwrap();
-        assert!(!stored.contains("correct horse") && !stored.contains("4821"));
+        assert!(!stored.contains("correct horse"));
+        let mut file: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        let devices = file.as_object_mut().unwrap();
+        assert_eq!(devices.keys().collect::<Vec<_>>(), ["1"], "only this device has a PIN");
+        let rec = devices.get_mut("1").unwrap().as_object_mut().unwrap();
+        let mut fields: Vec<&str> = rec.keys().map(String::as_str).collect();
+        fields.sort_unstable();
+        assert_eq!(fields, ["fails", "hash", "key", "salt"], "no other field to hold a secret");
+        let hex = |v: &serde_json::Value| {
+            let s = v.as_str().unwrap().to_string();
+            assert!(s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()), "32 bytes as hex, not a secret: {s}");
+            s
+        };
+        let (salt, hash, key) = (hex(&rec["salt"]), hex(&rec["hash"]), hex(&rec["key"]));
+        assert_eq!(hash, crate::owner_auth::stretch(&salt, "4821"), "the PIN is kept only as its stretched hash");
+        assert_eq!(unseal(&key, &sealed).as_deref(), Some("correct horse battery"), "the key unseals the device's copy");
+        let key_bytes: Vec<u8> = (0..64).step_by(2).map(|i| u8::from_str_radix(&key[i..i + 2], 16).unwrap()).collect();
+        assert!(!key_bytes.windows(7).any(|w| w == b"correct"), "the key is not the password");
+        for f in ["salt", "hash", "key"] {
+            rec.insert(f.into(), serde_json::Value::Null);
+        }
+        let rest = serde_json::to_string(&file).unwrap();
+        assert!(!rest.contains("4821") && !rest.contains("correct"), "nothing else in the file holds them: {rest}");
         assert!(!sealed.contains("correct horse"));
         use base64::Engine;
         let raw = base64::engine::general_purpose::STANDARD.decode(&sealed).unwrap();
