@@ -122,7 +122,7 @@ too, where power between people is less even and coercion is a real risk.
 - **The server owner sees no content.** Anything waiting to be accepted is kept
   only in memory, as tags are.
 
-### 1. Share a trip report (built on `claude/magical-mayer-ytjbuf`, not yet released)
+### 1. Share a trip report (✅ shipped in v0.43.0)
 
 From a finished experience, **Share with someone here…** picks one person on the
 server who has allowed it ("Let {name} share trip reports with me", its own
@@ -178,7 +178,7 @@ survives a restart). Also: an expired row lingers in the file until the journal
 is next opened or the list is read; a minute timer like `lock_idle` could purge
 open journals too.
 
-### 2. Sitter handoff (built on `claude/magical-mayer-ytjbuf`, not yet released)
+### 2. Sitter handoff (✅ shipped in v0.43.0)
 
 A trip report kept while sitting for someone holds their doses as theirs. When
 that person is on the server and allows shares, **Send to the person you sat
@@ -461,7 +461,7 @@ learning is.
    driving, time to rest. Plus up to 20 of the person's own. Added 2026-12-15
    (owner's request, shipped in v0.42.0): eat a light meal 2-3 hours before
    dosing. Ticks save with the plan. Nothing waits on them, and there's no count of how many are done.
-   Added 2026-12-17 (owner's request, not released yet): **wait to eat until
+   Added 2026-12-17 (owner's request, shipped in v0.43.0): **wait to eat until
    two hours after the peak**, the owner's reason being that eating sooner can
    bring on bad indigestion with LSD, for example. It shows only when a planned
    substance is a psychedelic by the reference's classes (`isPsychedelic`,
@@ -500,7 +500,7 @@ learning is.
      but they're the sender's.
    - Same rules as dose tags: a pending plan tag is only in memory on the
      server, and the sender learns accepted or declined, nothing more.
-6. **Save a plan as a PDF.** Owner's request (2026-12-17), not released yet.
+6. **Save a plan as a PDF.** Owner's request (2026-12-17), ✅ shipped in v0.43.0.
    **Save as PDF…** beside Save plan, on the desktop (a save dialog) and the
    phone (Share, or Download where there's no share sheet). `planPdf` in
    pdf.ts, built on the trip report's PDF code: one US Letter page for a
@@ -1627,6 +1627,11 @@ using the model switch and reading the screens as a first-timer would.
      people actually ask ("is it too soon?"), and it's more useful than a raw count.
      Show the gap as a fact. Any tolerance guidance stays with the Companion and the
      reference, not baked into the chart.
+     Added 2026-12-17 (owner's request, shipped in v0.43.0): the **most recent gap**
+     beside the median and the shortest, in every Spacing card, so a change in
+     spacing shows without the page saying what it means. A longest gap was
+     considered instead and left out: on a long range it's mostly old history,
+     and the break you're in now is already "days since the last".
    - **Calendar heatmap**: a year at a glance, one cell per day, shaded by number of
      sessions. It reads well on desktop. On the phone it collapses to the current month
      with swipe/arrows (a 53-column year doesn't fit 360px).

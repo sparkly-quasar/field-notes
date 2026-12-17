@@ -593,12 +593,18 @@
       </div>
     </div>
   {/snippet}
+  <!-- Two or more gaps. The most recent sits beside the median so a change in
+       spacing shows without the page saying what it means. Gaps are oldest first. -->
+  {#snippet spread(gaps: number[], medianCap: string)}
+    <div><span class="big">{fmtNum(median(gaps) ?? 0)}</span><span class="cap">{medianCap}</span></div>
+    <div><span class="big">{fmtNum(gaps[gaps.length - 1])}</span><span class="cap">most recent gap (days)</span></div>
+    <div><span class="big">{fmtNum(Math.min(...gaps))}</span><span class="cap">shortest gap (days)</span></div>
+  {/snippet}
   {#snippet gapFacts(gaps: number[])}
     {#if gaps.length === 1}
       <p class="note">One gap between full doses so far: {fmtNum(gaps[0])} {gaps[0] === 1 ? "day" : "days"}.</p>
     {:else if gaps.length}
-      <div><span class="big">{fmtNum(median(gaps) ?? 0)}</span><span class="cap">median days between full doses</span></div>
-      <div><span class="big">{fmtNum(Math.min(...gaps))}</span><span class="cap">shortest gap (days)</span></div>
+      {@render spread(gaps, "median days between full doses")}
     {:else}
       <p class="note">{fullSessions.length ? "Only one full-dose experience in this range" : "Only microdoses in this range"}, so there's no gap between full doses to measure.</p>
     {/if}
@@ -790,7 +796,7 @@
       {#if sub}
         <section class="card">
           <h3>Spacing · {label(sub.key)}</h3>
-          <div class="facts">
+          <div class="facts spacing">
             {#if anyMicro}
               {@render gapFacts(fullGaps)}
             {:else if sub.gaps_days.length === 1}
@@ -798,8 +804,7 @@
                    reads like a bug. -->
               <p class="note">One gap so far: {fmtNum(sub.gaps_days[0])} {sub.gaps_days[0] === 1 ? "day" : "days"}.</p>
             {:else if sub.gaps_days.length}
-              <div><span class="big">{fmtNum(median(sub.gaps_days) ?? 0)}</span><span class="cap">median days between</span></div>
-              <div><span class="big">{fmtNum(Math.min(...sub.gaps_days))}</span><span class="cap">shortest gap (days)</span></div>
+              {@render spread(sub.gaps_days, "median days between")}
             {:else}
               <p class="note">Only one experience in this range, so there's no gap to measure yet.</p>
             {/if}
@@ -852,14 +857,13 @@
       {#if family}
         <section class="card">
           <h3>Spacing · {FAMILY_LABEL[family]}</h3>
-          <div class="facts">
+          <div class="facts spacing">
             {#if anyMicro}
               {@render gapFacts(fullGaps)}
             {:else if famGaps.length === 1}
               <p class="note">One gap so far: {fmtNum(famGaps[0])} {famGaps[0] === 1 ? "day" : "days"}.</p>
             {:else if famGaps.length}
-              <div><span class="big">{fmtNum(median(famGaps) ?? 0)}</span><span class="cap">median days between</span></div>
-              <div><span class="big">{fmtNum(Math.min(...famGaps))}</span><span class="cap">shortest gap (days)</span></div>
+              {@render spread(famGaps, "median days between")}
             {:else}
               <p class="note">Only one experience in this range, so there's no gap to measure yet.</p>
             {/if}
@@ -1188,6 +1192,8 @@
   .guide { border-left: 2px solid var(--st-line); padding-left: 0.6rem; margin-top: 0.6rem; }
   .facts .note { grid-column: 1 / -1; margin: 0; }
   .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.7rem; }
+  /* Median, most recent and shortest gap side by side. */
+  .facts.spacing { grid-template-columns: repeat(3, 1fr); }
   .bars, .pairs { list-style: none; margin: 0; padding: 0; }
   .bars li { display: grid; grid-template-columns: 7rem 1fr 2rem; gap: 0.5rem; align-items: center; font-size: 0.9rem; padding: 0.2rem 0; }
   .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

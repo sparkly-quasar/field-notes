@@ -11,6 +11,40 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.43.0
+
+- **Share a trip report with someone on your server.** From a finished trip
+  report, **Share with someone here…** sends it to one person who has allowed
+  it in their Journal, under Shared. Choose what goes: intention and setting,
+  moments, the write-up, the rating, and doses, which stay out unless you tick
+  them. **Preview** shows exactly what they'll see. They accept or decline, and
+  you only learn which.
+- **Reports shared with you stay apart from your own.** They're in Journal →
+  Shared, never in your Stats, Today or combination checks, and you can delete
+  one any time.
+- **Have a shared report disappear.** The sender can choose 1 day, 1 week or
+  30 days after it's accepted, and the person receiving it is told before they
+  accept. It can't stop anyone copying, screenshotting or photographing it, and
+  the app says so. Disappearing reports are left out of backups.
+- **Send a sit to the person you sat for.** On a trip report kept while
+  sitting, **Send to the person you sat for** gives them the record, with
+  doses included. They can leave anything out and rename it, and once they
+  accept, it's a trip report in their own journal, with your notes marked as
+  yours. Your rating isn't sent.
+- **Most recent gap in Stats.** Each Spacing card now shows the most recent gap
+  beside the median and the shortest, so you can see if your spacing is
+  changing.
+- **Resume a trip report ended by mistake** on the phone. For six hours after
+  ending one there, **Resume** brings it back. Clearing the end time in Edit
+  details does the same. **End…** has moved under ⋯ on a live trip report.
+- **"Now" means when you save.** On the phone, a moment or dose time left at
+  "now" is saved as the time you tap Save, not when you opened the form.
+- **Save a plan as a PDF,** from beside Save plan, on the computer and the
+  phone.
+- **Getting ready** adds "Wait to eat until two hours after the peak" for plans
+  with a psychedelic, and "Water and something to eat nearby" is now "Water
+  nearby, and food for later".
+
 ## v0.42.1
 
 - **The Linux AppImage starts for everyone.** A file inside it could only be
