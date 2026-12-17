@@ -25,6 +25,7 @@
     listExperiences,
     listPlans,
     pwLookup,
+    savePdfFile,
     savePlan,
     tagPeople,
     tagPlan,
@@ -66,6 +67,7 @@
     hasRanges,
     heavyText,
     isPast,
+    isPsychedelic,
     offsetText,
     planLabel,
     rangeText,
@@ -73,6 +75,7 @@
     readAmount,
     roaFor,
     routesOf,
+    showsPrep,
     substancesOf,
     toLocalInput,
   } from "$lib/plan";
@@ -84,6 +87,7 @@
   import SubstanceInput from "$lib/SubstanceInput.svelte";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import PlanCompare from "$lib/PlanCompare.svelte";
+  import { ALL_PLAN_PARTS, planPdf, planPdfFilename, type PlanPdfParts } from "$lib/pdf";
 
   let {
     variant = "desk",
@@ -464,6 +468,10 @@
   }
 
   // ---- the prep list: a reminder, never a gate
+  /** Whether anything planned is a psychedelic, by the reference's classes:
+   *  some prep items are only for those. */
+  const psychedelicPlanned = $derived(!!draft && draft.doses.some((d) => isPsychedelic(infoOf(d.substance_name))));
+  const prepShown = $derived(PREP.filter((i) => showsPrep(i, psychedelicPlanned)));
   let newOwn = $state("");
   function toggle(key: string) {
     if (!draft) return;
@@ -477,6 +485,74 @@
     if (!draft || !text) return;
     if (!draft.prep.own.some((o) => o.text.trim().toLowerCase() === text.toLowerCase())) draft.prep.own.push({ text, done: false });
     newOwn = "";
+  }
+
+  // ---- the plan as a PDF (pdf.ts), to print or send: what's on the screen now
+  let pdfOpen = $state(false);
+  let pdfParts = $state<PlanPdfParts>({ ...ALL_PLAN_PARTS });
+  let pdfBusy = $state(false);
+  let pdfMsg = $state("");
+  let pdfErr = $state("");
+  function pdfBytes(): Uint8Array | null {
+    if (!draft) return null;
+    const plan = { ...$state.snapshot(draft), doses: draft.doses.map(tidy) } as PlanIn;
+    const reads = plan.doses.map((d) => {
+      const r = readAmount(d, roaFor(infoOf(d.substance_name) ?? null, d.route));
+      return r ? r.text : null;
+    });
+    return planPdf(plan, pdfParts, { reads, warnings: checkErr ? null : warnings, counted, prepKeys: prepShown.map((i) => i.key) });
+  }
+  /** The phone's own share sheet, where it can take a file. */
+  const canShareFiles = (() => {
+    if (typeof navigator === "undefined" || !navigator.canShare) return false;
+    try {
+      return navigator.canShare({ files: [new File([""], "x.pdf", { type: "application/pdf" })] });
+    } catch {
+      return false;
+    }
+  })();
+  async function exportPdf(how: "save" | "share" | "download") {
+    if (!draft) return;
+    pdfMsg = pdfErr = "";
+    pdfBusy = true;
+    try {
+      const bytes = pdfBytes();
+      if (!bytes) return;
+      const name = planPdfFilename(draft);
+      if (how === "save") {
+        const { save } = await import("@tauri-apps/plugin-dialog");
+        const path = await save({ title: "Save this plan as a PDF", defaultPath: name, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+        if (!path) return;
+        await savePdfFile(path.toLowerCase().endsWith(".pdf") ? path : `${path}.pdf`, bytes);
+        pdfMsg = "Saved as a PDF.";
+      } else {
+        const file = new File([bytes as BlobPart], name, { type: "application/pdf" });
+        if (how === "share") {
+          try {
+            await navigator.share({ files: [file], title: planLabel(draft) });
+          } catch (e) {
+            // Closing the share sheet isn't a failure.
+            if (e instanceof DOMException && e.name === "AbortError") return;
+            throw e;
+          }
+        } else {
+          const url = URL.createObjectURL(file);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = name;
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        }
+      }
+      pdfOpen = false;
+    } catch (e) {
+      pdfErr = typeof e === "string" ? e : String(e);
+    } finally {
+      pdfBusy = false;
+    }
   }
 
   // ---- what became of it: the person says which trip report it was for
@@ -915,7 +991,7 @@
       <h3>Getting ready</h3>
       <p class="muted small">A reminder, not a list you have to finish. Nothing waits on it.</p>
       <ul class="prep">
-        {#each PREP as item}
+        {#each prepShown as item (item.key)}
           <li>
             <label class="tick">
               <input type="checkbox" checked={draft.prep.done.includes(item.key)} onchange={() => toggle(item.key)} />
@@ -995,9 +1071,33 @@
     <div class="save-row">
       <button type="button" class="primary" disabled={saving || !dirty} onclick={save}>{saving ? "Saving…" : "Save plan"}</button>
       {#if saveMsg && !dirty}<span class="muted small" role="status">{saveMsg}</span>{/if}
+      <button type="button" class="ghost" onclick={() => { pdfOpen = !pdfOpen; pdfParts = { ...ALL_PLAN_PARTS }; pdfMsg = pdfErr = ""; }}>Save as PDF…</button>
+      {#if pdfMsg && !pdfOpen}<span class="muted small" role="status">{pdfMsg}</span>{/if}
       <button type="button" class="link danger-link" onclick={() => (confirmDiscard = true)}>Discard plan</button>
     </div>
     {#if saveErr}<p class="err" role="alert">{saveErr}</p>{/if}
+    {#if pdfOpen}
+      <div class="pdf-choices">
+        <p class="muted small">
+          The plan as it is on screen, laid out to print or send. Its name, time and doses are always in it; choose what
+          else. It uses real names, even in discreet mode.
+        </p>
+        <label class="tick"><input type="checkbox" bind:checked={pdfParts.intention} /> <span class="tick-label">Intention, setting and who'll be there</span></label>
+        <label class="tick"><input type="checkbox" bind:checked={pdfParts.notes} /> <span class="tick-label">Combination notes</span></label>
+        <label class="tick"><input type="checkbox" bind:checked={pdfParts.limits} /> <span class="tick-label">Limits</span></label>
+        <label class="tick"><input type="checkbox" bind:checked={pdfParts.prep} /> <span class="tick-label">Getting ready, with what's ticked</span></label>
+        <div class="actions">
+          {#if variant === "desk"}
+            <button type="button" class="primary" disabled={pdfBusy} onclick={() => exportPdf("save")}>Save PDF…</button>
+          {:else}
+            {#if canShareFiles}<button type="button" class="primary" disabled={pdfBusy} onclick={() => exportPdf("share")}>Share PDF…</button>{/if}
+            <button type="button" class={canShareFiles ? "ghost" : "primary"} disabled={pdfBusy} onclick={() => exportPdf("download")}>Download PDF</button>
+          {/if}
+          <button type="button" class="link" onclick={() => (pdfOpen = false)}>Cancel</button>
+        </div>
+        {#if pdfErr}<p class="err" role="alert">{pdfErr}</p>{/if}
+      </div>
+    {/if}
     {#if onStart && draft.experience_id == null && !draft.not_happened}
       {@const first = draft.doses.find((d) => d.substance_name.trim())}
       <div class="start">
@@ -1194,6 +1294,8 @@
   .listed li.caution strong { color: var(--p-caution); }
 
   .plain-note { border: 1px solid var(--p-line); border-radius: 10px; padding: 0.55rem 0.7rem; font-size: 0.93em; }
+  .pdf-choices { border: 1px solid var(--p-divider); border-radius: 10px; padding: 0.7rem 0.9rem; margin: 0.6rem 0; display: grid; gap: 0.1rem; }
+  .pdf-choices .actions { margin-top: 0.4rem; }
   .save-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem; border-top: 1px solid var(--p-divider); padding-top: 0.9rem; margin-top: 0.4rem; }
   .confirm { border: 1px solid var(--p-caution); border-radius: 10px; padding: 0.6rem 0.75rem; margin: 0.7rem 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }

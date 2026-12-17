@@ -241,3 +241,17 @@ test("your copy of a tagged plan holds the shared event, and names who sent it",
   assert.deepEqual(taggedDoseLines({ doses: [{ ...plan.doses[0], amount: null, note: "", offset_min: 90 }] }), ["LSD, at T+1:30"]);
   assert.deepEqual(taggedPrepDone(plan.prep), ["Tested what I have", "Eat a light meal 2-3 hours before dosing", "Charge the speaker"]);
 });
+
+test("the after-peak prep item shows only on plans with a psychedelic", async () => {
+  const { isPsychedelic, showsPrep } = await import("./plan.ts");
+  const item = PREP.find((p) => p.key === "after_peak");
+  assert.ok(item && item.psychedelic);
+  assert.ok(isPsychedelic({ psychoactive: ["Psychedelics", "Lysergamides"] }));
+  assert.ok(!isPsychedelic({ psychoactive: ["Stimulants"] }));
+  assert.ok(!isPsychedelic(null));
+  assert.ok(showsPrep(item, true));
+  assert.ok(!showsPrep(item, false));
+  assert.ok(showsPrep(PREP.find((p) => p.key === "water"), false));
+  // The two food items don't contradict each other.
+  assert.doesNotMatch(PREP.find((p) => p.key === "water").label, /something to eat nearby/i);
+});
