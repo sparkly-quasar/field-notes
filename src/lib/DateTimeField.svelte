@@ -15,6 +15,7 @@
     id,
     title = "",
     variant = "desk",
+    clearable = false,
   }: {
     value?: string;
     /** Goes on the date field, so an existing `<label for>` still points at it. */
@@ -22,6 +23,10 @@
     title?: string;
     /** "phone" matches the /m page's full-width, thumb-sized fields. */
     variant?: "desk" | "phone";
+    /** For a time that may be left out (when a trip report ended): emptying either
+     *  half empties the value, and a Clear button does it in one tap. Without it,
+     *  an emptied field keeps its old value, so a half-typed date can't wipe the time. */
+    clearable?: boolean;
   } = $props();
 
   const date = $derived(value ? value.slice(0, 10) : "");
@@ -37,9 +42,11 @@
   // wiping the other half.
   function setDate(d: string) {
     if (d) value = `${d}T${time || "00:00"}`;
+    else if (clearable) value = "";
   }
   function setTime(t: string) {
     if (t) value = `${date || today()}T${t.slice(0, 5)}`;
+    else if (clearable) value = "";
   }
 </script>
 
@@ -57,6 +64,9 @@
     aria-label={title ? `${title}: time` : "Time"}
     oninput={(e) => setTime(e.currentTarget.value)}
   />
+  {#if clearable && value}
+    <button type="button" class="clear" aria-label={title ? `Clear ${title}` : "Clear"} onclick={() => (value = "")}>Clear</button>
+  {/if}
 </span>
 
 <style>
@@ -85,4 +95,18 @@
   }
   .phone input[type="date"] { flex: 1.4; }
   .phone input[type="time"] { flex: 1; }
+  .clear {
+    font: inherit;
+    flex: none;
+    width: auto;
+    margin: 0;
+    background: transparent;
+    border: none;
+    color: var(--accent, var(--ink));
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    padding: 0 0.3rem;
+    min-height: var(--tap-min, 44px);
+    cursor: pointer;
+  }
 </style>

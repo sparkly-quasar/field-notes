@@ -25,7 +25,7 @@
 <script lang="ts">
   import { clockTime } from "$lib/clock";
   import { clockPref, setClock24 } from "$lib/clock.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     tagPeople,
     tagAllow,
@@ -399,6 +399,15 @@
    *  and at once when the phone wakes or the app comes back to the front; a
    *  sitter glancing at a stale elapsed time is worse than no number at all. */
   let nowTick = $state(Date.now());
+  // An open sheet still on "now" moves with the clock, so the time shown is the
+  // time saved (see followsClock).
+  $effect(() => {
+    const now = toLocalInput(new Date(nowTick));
+    untrack(() => {
+      if (sheet === "moment" && followsClock(mWhen, mAuto, target)) mWhen = mAuto = now;
+      if (sheet === "dose" && followsClock(dWhen, dAuto, target)) dWhen = dAuto = now;
+    });
+  });
 
   // ---------- discreet mode ($lib/discreet) ----------
   /** A title can name a drug ("Quiet LSD day"), so in discreet mode titles become
@@ -586,6 +595,7 @@
     dUnit = d.unit || dUnit;
     dRoute = d.route || dRoute;
     dWhen = isoToLocalInput(d.taken_at);
+    dAuto = "";
     dDetail = {
       form: d.form,
       per_unit: d.per_unit,
@@ -1118,6 +1128,17 @@
   const shift = (local: string, mins: number) =>
     toLocalInput(new Date(new Date(local).getTime() + mins * 60000));
 
+  // "Now" that stays now. A + Dose or + Moment sheet on a live trip (or a quick
+  // log) starts at the current minute; that used to be fixed when the sheet
+  // opened, so a moment written over a few minutes was filed when it was begun.
+  // `dAuto` / `mAuto` hold the "now" the sheet filled in itself (or the Now chip
+  // did). While the field still shows it, the field follows the clock and the
+  // save takes the time it's tapped. Any other time, picked or typed, is kept.
+  let dAuto = $state("");
+  let mAuto = $state("");
+  const followsClock = (when: string, auto: string, into: ExperienceDetail | null) =>
+    !!auto && when === auto && !into?.ended_at;
+
   const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1200,9 +1221,8 @@
     target = into;
     receipt = null;
     dSub = dAmt = "";
-    if (!into) dWhen = nowLocalInput();
-    else if (!into.ended_at) dWhen = nowLocalInput();
-    else dWhen = isoToLocalInput(lastAt(into));
+    dWhen = into?.ended_at ? isoToLocalInput(lastAt(into)) : nowLocalInput();
+    dAuto = into?.ended_at ? "" : dWhen;
     sheet = "dose";
   }
 
@@ -1266,7 +1286,7 @@
   const submitDose = () =>
     run("dose", async () => {
       if (!dSub.trim()) return;
-      const at = localInputToIso(dWhen);
+      const at = followsClock(dWhen, dAuto, target) ? new Date().toISOString() : localInputToIso(dWhen);
       const substance = dSubAs || dSub.trim();
       const amount = num(dAmt, "amount");
       // quickLog for every dose, not just new entries: it widens the interaction
@@ -1297,8 +1317,8 @@
       dDetail = {};
       await refresh();
       target = await getExperience(res.id);
-      if (!target.ended_at) dWhen = nowLocalInput();
-      else dWhen = isoToLocalInput(lastAt(target));
+      dWhen = target.ended_at ? isoToLocalInput(lastAt(target)) : nowLocalInput();
+      dAuto = target.ended_at ? "" : dWhen;
     });
 
   /** Undo the dose just logged, from its receipt: the same few-seconds Undo as a
@@ -1330,6 +1350,7 @@
     target = into;
     mText = mIntensity = mMood = "";
     mWhen = into.ended_at ? isoToLocalInput(lastAt(into)) : nowLocalInput();
+    mAuto = into.ended_at ? "" : mWhen;
     sheet = "moment";
   }
 
@@ -1354,7 +1375,7 @@
   const submitMoment = () =>
     run("moment", async () => {
       if (!target || !(mText.trim() || mMood || mIntensity)) return;
-      const at = localInputToIso(mWhen);
+      const at = followsClock(mWhen, mAuto, target) ? new Date().toISOString() : localInputToIso(mWhen);
       // Saved as written. Nothing reads the journal over the user's shoulder: the
       // only warnings are for dangerous combinations, never for what's written here.
       await addTimelineEvent({
@@ -1575,6 +1596,9 @@
       const start = localInputToIso(enStart, "start time");
       const end = enEnd.trim() ? localInputToIso(enEnd, "end time") : null;
       if (end && new Date(end) < new Date(start)) throw new Error("It can't end before it started.");
+      const reopening = open.kind === "session" && !!open.ended_at && !end;
+      if (reopening && session && session.id !== open.id)
+        throw new Error(`${session.title || "Another trip report"} is live. End it before making this one live again.`);
       await fullUpdate(open, {
         title: enTitle.trim(),
         intention: enIntention,
@@ -1584,6 +1608,7 @@
         ended_at: open.kind === "note" ? null : end,
         ...(open.kind === "session" && enSitting !== !!open.sitting ? { sitting: enSitting } : {}),
       });
+      if (reopening) forgetEndedLive();
       closeSheet();
       await refresh();
     });
@@ -1621,12 +1646,57 @@
       const at = localInputToIso(endAt, "end time");
       if (new Date(at) < new Date(open.started_at)) throw new Error("It can't end before it started.");
       const rating = num(endRating, "rating");
-      if (!open.ended_at) await endExperience(open.id, at, rating, endNotes);
-      else await fullUpdate(open, { ended_at: at, rating, notes: endNotes });
+      if (!open.ended_at) {
+        await endExperience(open.id, at, rating, endNotes);
+        rememberEndedLive(open.id);
+      } else await fullUpdate(open, { ended_at: at, rating, notes: endNotes });
       if (endSkip !== !!open.writeup_skipped) await setWriteupSkipped(open.id, endSkip);
       building = false;
       closeSheet();
       await refresh();
+    });
+
+  // ---------- resuming a trip report ended by mistake ----------
+  // End… is two taps, but they're easy to make mid-trip. The trip ended live on
+  // this phone is remembered for a while, and its page and its + Dose / + Moment
+  // sheets offer Resume. Any trip can also be reopened by clearing Ended in Edit details.
+  const ENDED_LIVE_KEY = "fieldnotes.endedLive";
+  const RESUME_MS = 6 * 3600_000;
+  function readEndedLive(): { id: number; at: number } | null {
+    try {
+      const v = JSON.parse(localStorage.getItem(ENDED_LIVE_KEY) ?? "null");
+      return v && typeof v.id === "number" && typeof v.at === "number" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  let endedLive = $state(readEndedLive());
+  function rememberEndedLive(id: number) {
+    endedLive = { id, at: Date.now() };
+    try { localStorage.setItem(ENDED_LIVE_KEY, JSON.stringify(endedLive)); } catch {}
+  }
+  function forgetEndedLive() {
+    endedLive = null;
+    try { localStorage.removeItem(ENDED_LIVE_KEY); } catch {}
+  }
+  /** Only while no other trip report is live: there's one live trip at a time. */
+  const canResume = (e: ExperienceDetail | null): e is ExperienceDetail =>
+    !!e &&
+    e.kind === "session" &&
+    !!e.ended_at &&
+    !building &&
+    endedLive?.id === e.id &&
+    nowTick - endedLive.at < RESUME_MS &&
+    (!session || session.id === e.id);
+  const resumeTrip = (e: ExperienceDetail) =>
+    run("resume", async () => {
+      if (session && session.id !== e.id) throw new Error(`${session.title || "Another trip report"} is live. End it before resuming this one.`);
+      await fullUpdate(e, { ended_at: null });
+      forgetEndedLive();
+      await refresh();
+      // A sheet that was open on it counts from the clock again.
+      if (sheet === "moment") mWhen = mAuto = nowLocalInput();
+      if (sheet === "dose") dWhen = dAuto = nowLocalInput();
     });
 
   // ---------- deleting, with Undo ----------
@@ -1859,6 +1929,13 @@
 <!-- ================= snippets ================= -->
 
 <!-- 0–10 as big taps, not a number typed with unsteady hands. Tap again to clear. -->
+{#snippet resumeNote(e: ExperienceDetail, inSheet = false)}
+  <div class="resume-note" role="status">
+    <p>This trip report ended at {hhmm(e.ended_at!)}.{inSheet ? " The time below counts from its last line, not from now." : ""}</p>
+    <button class="small" disabled={busy} onclick={() => resumeTrip(e)}>{busyKey === "resume" ? "Resuming…" : "Resume trip"}</button>
+  </div>
+{/snippet}
+
 {#snippet scale(value: string, set: (v: string) => void, label: string)}
   <div class="scale" role="group" aria-label={label}>
     {#each Array.from({ length: 11 }, (_, i) => String(i)) as i}
@@ -2486,6 +2563,7 @@
           <p class="facts">
             {span(e)}{e.rating != null ? ` · Rated ${e.rating}/10` : ""}
           </p>
+          {#if canResume(e)}{@render resumeNote(e)}{/if}
           {#if e.sitting}
             <!-- Present tense while it's live: the sit is still going. -->
             <p class="muted">{e.ended_at ? "You sat for someone in this one." : "You're sitting for someone in this one."} Its doses are theirs, not counted as yours.</p>
@@ -2553,8 +2631,10 @@
           {#if e.kind === "session"}
             <button class="primary log" onclick={() => startDose(e)}>+ Dose</button>
             <button class="moment log" onclick={() => startMoment(e)}>+ Moment</button>
-            {#if building || !e.ended_at}
-              <button onclick={() => startEnd(e)}>{building ? "Finish" : "End…"}</button>
+            <!-- Ending a live trip isn't here, beside + Moment where a thumb lands:
+                 it's under ⋯ and on the live card. Finish is for a past session. -->
+            {#if building}
+              <button onclick={() => startEnd(e)}>Finish</button>
             {/if}
           {/if}
           <button class="more" onclick={() => (sheet = "more")} aria-label="More: edit details, export, delete">⋯</button>
@@ -2910,10 +2990,11 @@
           {:else if dUnit === "hit"}
             <p class="hint">{HIT_NOTE}</p>
           {/if}
+          {#if canResume(target)}{@render resumeNote(target, true)}{/if}
           <label for="d-when">When</label>
           <div class="chips" role="group" aria-label="Quick times">
             {#each doseTimeChips as c}
-              <button class="chip" onclick={() => (dWhen = c.value())}>{c.label}</button>
+              <button class="chip" onclick={() => { dWhen = c.value(); dAuto = c.label === "Now" ? dWhen : ""; }}>{c.label}</button>
             {/each}
           </div>
           <DateTimeField id="d-when" bind:value={dWhen} variant="phone" />
@@ -2954,10 +3035,11 @@
           {#if target?.sitting && !target.ended_at}<p class="hint">A few words is enough now. The rest can go in after.</p>{/if}
           <p class="label">Intensity (optional)</p>
           {@render scale(mIntensity, (v) => (mIntensity = v), "Intensity 0 to 10")}
+          {#if canResume(target)}{@render resumeNote(target, true)}{/if}
           <label for="m-when">When</label>
           <div class="chips" role="group" aria-label="Quick times">
             {#each momentTimeChips as c}
-              <button class="chip" onclick={() => (mWhen = c.value())}>{c.label}</button>
+              <button class="chip" onclick={() => { mWhen = c.value(); mAuto = c.label === "Now" ? mWhen : ""; }}>{c.label}</button>
             {/each}
           </div>
           <DateTimeField id="m-when" bind:value={mWhen} variant="phone" />
@@ -3092,8 +3174,8 @@
           <DateTimeField id="en-start" bind:value={enStart} variant="phone" />
           {#if open.kind === "session"}
             <label for="en-end">Ended</label>
-            <DateTimeField id="en-end" bind:value={enEnd} variant="phone" />
-            <p class="hint">Leave it blank and the trip report stays live.</p>
+            <DateTimeField id="en-end" bind:value={enEnd} variant="phone" title="Ended" clearable />
+            <p class="hint">{open.ended_at ? "Clear it and the trip report is live again." : "Leave it blank and the trip report stays live."}</p>
             <p class="label">Rating (optional)</p>
             {@render scale(enRating, (v) => (enRating = v), "Rating 0 to 10")}
             <label for="en-int">Intention</label>
@@ -3175,6 +3257,9 @@
             <button class="ghost small" onclick={closeSheet}>Close</button>
           </div>
           <ul class="menu">
+            {#if open.kind === "session" && !open.ended_at && !building}
+              <li><button onclick={() => startEnd(open)}><strong>End trip report…</strong><span class="muted">When it ended, how it went, the write-up</span></button></li>
+            {/if}
             <li><button onclick={startDetails}><strong>Edit details</strong><span class="muted">Title, times{open.kind === "session" ? ", rating, intention, setting" : ""}</span></button></li>
             <li><button onclick={() => startWriteup(open)}><strong>{open.kind === "note" ? "Edit the note" : "Edit the write-up"}</strong></button></li>
             <li><button onclick={startPdf}><strong>Share as PDF</strong><span class="muted">A tidy report to send to someone, with what you choose in it</span></button></li>
@@ -3677,6 +3762,12 @@
 
   /* ---------- chips ---------- */
   .chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.6rem; }
+  .resume-note {
+    display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.8rem;
+    padding: 0.6rem 0.7rem; border: 1px solid var(--field-border); border-radius: var(--radius);
+  }
+  .resume-note p { margin: 0; flex: 1; font-size: var(--fs-sm); }
+  .resume-note button { flex: none; }
   .chips.scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.2rem; scrollbar-width: none; }
   .chip {
     width: auto; flex: none; margin: 0; min-height: var(--tap-min); padding: 0 0.9rem;
