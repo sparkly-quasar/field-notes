@@ -549,8 +549,13 @@ pub fn update_timeline_event_in(db: &Db, id: i64, update: TimelineUpdate) -> Res
 }
 
 #[tauri::command]
-pub fn delete_experience(db: State<'_, Db>, id: i64) -> Result<(), String> {
-    delete_experience_in(&db, id)
+pub fn delete_experience(app: AppHandle, db: State<'_, Db>, id: i64) -> Result<(), String> {
+    delete_experience_in(&db, id)?;
+    // Shared or handed over and not yet answered: the entry is gone, so is the offer.
+    if let Some(s) = app.try_state::<crate::sharing::Sharing>() {
+        s.withdraw_experience(crate::devices::OWNER, id);
+    }
+    Ok(())
 }
 
 /// [`delete_experience`] against any person's journal (the portal picks it by device).
@@ -1663,6 +1668,7 @@ pub fn person_remove(
     people: State<'_, crate::people::People>,
     devices: State<'_, Devices>,
     tagging: State<'_, crate::tagging::Tagging>,
+    sharing: State<'_, crate::sharing::Sharing>,
     id: u32,
     confirm: String,
 ) -> Result<Vec<crate::people::PersonInfo>, String> {
@@ -1673,6 +1679,7 @@ pub fn person_remove(
     devices.revoke_person(id)?;
     people.remove(id)?;
     tagging.forget(id);
+    sharing.forget(id);
     Ok(people.list())
 }
 
@@ -1948,6 +1955,183 @@ pub fn tag_plan_answer(tagging: State<'_, Tagging>, id: u64, accept: bool) -> Re
 #[tauri::command]
 pub fn tag_plan_sent(app: AppHandle, tagging: State<'_, Tagging>) -> Vec<SentPlanTag> {
     tagging.plan_sent(OWNER, |id| portal::name_of(&app, id))
+}
+
+// ---------- sharing a trip report, and a sitter's handoff (sharing.rs) ----------
+//
+// The `_in` functions take whose journal and who's asking, so the computer that
+// is the server (as its owner) and the portal (as the device's person) run the
+// same code. A computer connected to another server sends these there instead
+// (`remote::ROUTED`). Each reads or writes the caller's own journal and nothing else.
+
+use crate::sharing::{self, Kind, Picks, SharePerson, SharedReport, SharedReportRow, SentRow, Sharing};
+
+fn sharing_state<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<State<'_, Sharing>, String> {
+    app.try_state::<Sharing>().ok_or_else(|| "Sharing isn't available on this server.".to_string())
+}
+
+/// What `kind` would send of entry `experience_id`, built from this journal: the
+/// preview, and exactly what `share_send_in` sends.
+pub fn share_build_in(db: &Db, experience_id: i64, kind: Kind, picks: &Picks) -> Result<SharedReport, String> {
+    let e = db
+        .with(|c| db::get_experience(c, experience_id))
+        .map_err(|_| "That entry isn't in your journal.".to_string())?;
+    sharing::build(&e, kind, picks)
+}
+
+/// Offer entry `experience_id` to `to`, and note it in the sender's journal.
+#[allow(clippy::too_many_arguments)]
+pub fn share_send_in<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    person: u32,
+    db: &Db,
+    experience_id: i64,
+    to: u32,
+    kind: Kind,
+    picks: &Picks,
+    expires_days: Option<u32>,
+) -> Result<u64, String> {
+    let report = share_build_in(db, experience_id, kind, picks)?;
+    let to_name = portal::name_of(app, to).ok_or("That person isn't on this server.")?;
+    let s = sharing_state(app)?;
+    let id = s.send(person, to, kind, experience_id, report, expires_days)?;
+    let now = sharing::stamp(chrono::Utc::now());
+    let days = if kind == Kind::Report { expires_days } else { None };
+    if let Err(e) = db.with(|c| sharing::record_sent(c, id, kind, experience_id, to, &to_name, days, &now)) {
+        let _ = s.withdraw(person, id);
+        return Err(e);
+    }
+    Ok(id)
+}
+
+pub fn share_sent_in<R: tauri::Runtime>(app: &AppHandle<R>, person: u32, db: &Db, experience_id: Option<i64>) -> Result<Vec<SentRow>, String> {
+    let s = sharing_state(app)?;
+    db.with(|c| sharing::sent_rows(c, experience_id, |id| s.status(person, id)))
+}
+
+/// Take back one I sent that hasn't been answered, and forget it.
+pub fn share_withdraw_in<R: tauri::Runtime>(app: &AppHandle<R>, person: u32, db: &Db, id: u64) -> Result<(), String> {
+    if !db.with(|c| sharing::sent_exists(c, id))? {
+        return Err("That isn't one you sent.".into());
+    }
+    sharing_state(app)?.withdraw(person, id)?;
+    db.with(|c| sharing::forget_sent(c, id))
+}
+
+/// Accept (saved into the caller's own journal) or decline something offered.
+/// A handoff keeps what `keep` ticks, all of it by default, under `title`.
+pub fn share_answer_in<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    person: u32,
+    db: &Db,
+    id: u64,
+    accept: bool,
+    keep: Option<Picks>,
+    title: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let s = sharing_state(app)?;
+    if !accept {
+        s.decline(person, id)?;
+        return Ok(serde_json::json!({ "kind": null }));
+    }
+    db.with(|_| Ok(()))?; // Locked: say so before taking it off the list.
+    let (a, held) = s.take(person, id)?;
+    let from = portal::name_of(app, a.from).unwrap_or_else(|| "Someone".into());
+    let saved = match a.kind {
+        Kind::Report => db
+            .with(|c| sharing::save_report(c, &from, &a.report, a.expires_days, chrono::Utc::now()))
+            .map(|r| serde_json::json!({ "kind": "report", "report": r })),
+        Kind::Handoff => {
+            let keep = keep.unwrap_or(Picks { intention: true, moments: true, writeup: true, rating: false, doses: true });
+            db.with(|c| sharing::save_handoff(c, &from, &a.report, &keep, title.as_deref()))
+                .map(|id| serde_json::json!({ "kind": "handoff", "experience_id": id }))
+        }
+    };
+    match saved {
+        Ok(v) => {
+            s.accepted(held);
+            Ok(v)
+        }
+        Err(e) => {
+            s.put_back(held);
+            Err(e)
+        }
+    }
+}
+
+pub fn shared_reports_in(db: &Db) -> Result<Vec<SharedReportRow>, String> {
+    db.with(|c| sharing::list_reports(c, &sharing::stamp(chrono::Utc::now())))
+}
+
+pub fn shared_report_delete_in(db: &Db, id: i64) -> Result<(), String> {
+    db.with(|c| sharing::delete_report(c, id))
+}
+
+#[tauri::command]
+pub fn share_people(app: AppHandle, sharing: State<'_, Sharing>) -> Vec<SharePerson> {
+    sharing.people(OWNER, &portal::everyone(&app))
+}
+
+#[tauri::command]
+pub fn share_allow(app: AppHandle, sharing: State<'_, Sharing>, other: u32, allow: bool) -> Result<Vec<SharePerson>, String> {
+    let all = portal::everyone(&app);
+    sharing.allow(OWNER, other, allow, &all)?;
+    Ok(sharing.people(OWNER, &all))
+}
+
+#[tauri::command]
+pub fn share_preview(db: State<'_, Db>, experience_id: i64, kind: Kind, picks: Picks) -> Result<SharedReport, String> {
+    share_build_in(&db, experience_id, kind, &picks)
+}
+
+#[tauri::command]
+pub fn share_send(
+    app: AppHandle,
+    db: State<'_, Db>,
+    experience_id: i64,
+    to: u32,
+    kind: Kind,
+    picks: Picks,
+    expires_days: Option<u32>,
+) -> Result<u64, String> {
+    share_send_in(&app, OWNER, &db, experience_id, to, kind, &picks, expires_days)
+}
+
+#[tauri::command]
+pub fn share_sent(app: AppHandle, db: State<'_, Db>, experience_id: Option<i64>) -> Result<Vec<SentRow>, String> {
+    share_sent_in(&app, OWNER, &db, experience_id)
+}
+
+#[tauri::command]
+pub fn share_withdraw(app: AppHandle, db: State<'_, Db>, id: u64) -> Result<(), String> {
+    share_withdraw_in(&app, OWNER, &db, id)
+}
+
+#[tauri::command]
+pub fn share_inbox(app: AppHandle, sharing: State<'_, Sharing>) -> Vec<sharing::Incoming> {
+    sharing.inbox(OWNER, |id| portal::name_of(&app, id))
+}
+
+#[tauri::command]
+pub fn share_answer(
+    app: AppHandle,
+    db: State<'_, Db>,
+    id: u64,
+    accept: bool,
+    keep: Option<Picks>,
+    title: Option<String>,
+) -> Result<serde_json::Value, String> {
+    share_answer_in(&app, OWNER, &db, id, accept, keep, title)
+}
+
+#[tauri::command]
+pub fn shared_reports(db: State<'_, Db>) -> Result<Vec<SharedReportRow>, String> {
+    shared_reports_in(&db)
+}
+
+#[tauri::command]
+pub fn shared_report_delete(db: State<'_, Db>, id: i64) -> Result<(), String> {
+    shared_report_delete_in(&db, id)
 }
 
 // ---------- suggesting reference data (suggest.rs) ----------

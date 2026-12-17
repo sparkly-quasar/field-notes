@@ -32,6 +32,10 @@ pub fn open(path: &Path, key: Option<&str>) -> rusqlite::Result<Connection> {
     conn.execute_batch(SCHEMA)?;
     conn.execute_batch(crate::plans::SCHEMA)?;
     crate::plans::migrate(&conn)?;
+    // Shared trip reports (sharing.rs). Opening a journal is unlocking it, and
+    // that's one of the times a report past its expiry is deleted.
+    conn.execute_batch(crate::sharing::SCHEMA)?;
+    crate::sharing::purge_expired(&conn, &crate::sharing::stamp(chrono::Utc::now()))?;
     // Migration: `kind` postdates v0.5 journals. CREATE TABLE IF NOT EXISTS won't
     // touch an existing table, so add the column when it's missing.
     let has_kind: i64 = conn.query_row(
@@ -144,10 +148,25 @@ pub fn convert(path: &Path, from_key: Option<&str>, to_key: Option<&str>) -> Res
 
 /// Write a clean single-file copy of the live database to `dest` (same encryption
 /// state and key as the source). Uses VACUUM INTO so committed WAL data is included.
+///
+/// A shared report set to expire never goes into a backup (sharing.rs): the copy
+/// has them deleted, overwritten and vacuumed away before this returns. SQLCipher
+/// attaches the copy under the journal's own key when no other is given.
 pub fn backup_to(conn: &Connection, dest: &Path) -> rusqlite::Result<()> {
     let _ = std::fs::remove_file(dest);
     conn.execute("VACUUM INTO ?1", params![dest.to_string_lossy()])?;
-    Ok(())
+    conn.execute("ATTACH DATABASE ?1 AS backup_copy", params![dest.to_string_lossy()])?;
+    let stripped = conn.execute_batch(
+        "PRAGMA backup_copy.secure_delete = ON;
+         DELETE FROM backup_copy.shared_reports WHERE expires_at IS NOT NULL;
+         VACUUM backup_copy;",
+    );
+    let detached = conn.execute_batch("DETACH DATABASE backup_copy");
+    if stripped.is_err() {
+        // Never hand over a copy that may still hold them.
+        let _ = std::fs::remove_file(dest);
+    }
+    stripped.and(detached)
 }
 
 const SCHEMA: &str = r#"

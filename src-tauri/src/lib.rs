@@ -23,6 +23,7 @@ mod prefs;
 pub mod pw;
 mod remote;
 mod server_update;
+mod sharing;
 mod stats;
 mod suggest;
 mod tagging;
@@ -222,6 +223,7 @@ pub fn run() {
             }
             app.manage(people);
             app.manage(tagging::Tagging::load(dir.join("tagging.json")));
+            app.manage(sharing::Sharing::load(dir.join("sharing.json")));
             app.manage(prefs);
             // Other people's journals close themselves when unused (people.rs, rule 6).
             let handle = app.handle().clone();
@@ -349,6 +351,16 @@ pub fn run() {
             commands::tag_plan_inbox,
             commands::tag_plan_answer,
             commands::tag_plan_sent,
+            commands::share_people,
+            commands::share_allow,
+            commands::share_preview,
+            commands::share_send,
+            commands::share_sent,
+            commands::share_withdraw,
+            commands::share_inbox,
+            commands::share_answer,
+            commands::shared_reports,
+            commands::shared_report_delete,
             commands::portal_status,
             commands::portal_enable,
             commands::portal_disable,

@@ -119,6 +119,8 @@
     tagSend,
     tagInbox,
     tagPlanInbox,
+    shareInbox,
+    type IncomingShare,
     tagAnswer,
     relaunchAfterUpdate,
     tagSent,
@@ -167,6 +169,8 @@
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import ComboTool from "$lib/ComboTool.svelte";
   import Plans from "$lib/Plans.svelte";
+  import ShareReport from "$lib/ShareReport.svelte";
+  import SharedWithMe from "$lib/SharedWithMe.svelte";
   import PlanForEntry from "$lib/PlanForEntry.svelte";
   import { arcDosesFor } from "$lib/arcs";
   import DateTimeField from "$lib/DateTimeField.svelte";
@@ -434,6 +438,12 @@
   let planTagIn = $state<{ id: number; from_name: string; plan: { title: string } }[]>([]);
   let tagOut = $state<SentTag[]>([]);
   let tagErr = $state("");
+  /** Trip reports and sitters' records offered to you (sharing.rs), answered under Shared. */
+  let shareIn = $state<IncomingShare[]>([]);
+  /** The journal shows Shared with me instead of the list. */
+  let showShared = $state(false);
+  /** The entry's Share panel is open. */
+  let shareOpen = $state(false);
   /** The tag the quick log was filled in from, to accept once it's logged. */
   let qlFromTag = $state<IncomingTag | null>(null);
   const tagPartners = $derived(tagWho.filter((p) => p.you_allow && p.they_allow));
@@ -448,6 +458,7 @@
       tagIn = await tagInbox();
       tagOut = await tagSent();
       planTagIn = await tagPlanInbox().catch(() => []);
+      shareIn = await shareInbox().catch(() => []);
     } catch {
       /* nothing to tag with right now */
     }
@@ -1052,6 +1063,8 @@
     editingDoseId = null;
     dRef = null;
     exportErr = exportMsg = null;
+    shareOpen = false;
+    showShared = false;
     selected = await getExperience(id);
     dTime = defaultDoseTime();
   }
@@ -2467,6 +2480,9 @@
         </div>
         {#if tab === "journal" && !selected}
           <div class="tools">
+            {#if tagWho.length}
+              <button class="tb" class:on={showShared} aria-pressed={showShared} onclick={() => (showShared = !showShared)}>Shared{shareIn.length ? ` (${shareIn.length})` : ""}</button>
+            {/if}
             <button class="tb" onclick={() => (showPaste = !showPaste)}><Icon name="paste" size={15} />Paste a log</button>
             <button class="tb" onclick={openNewNote}><Icon name="note" size={15} />Note</button>
             <button class="tb" onclick={openNewExp}><Icon name="session" size={15} />Experience</button>
@@ -2480,6 +2496,31 @@
     <!-- ============ JOURNAL ============ -->
     {#if tab === "journal"}
       {#if !selected}<SleepCheckin />{/if}
+      {#if !selected && showShared}
+        <section class="card" aria-label="Shared with me">
+          <div class="shared-head">
+            <h2>Shared with me</h2>
+            <button class="ghost small-btn" onclick={() => (showShared = false)}>Close</button>
+          </div>
+          <SharedWithMe
+            onChange={() => shareInbox().then((s) => (shareIn = s)).catch(() => {})}
+            onOpenEntry={async (id) => { experiences = await listExperiences(); openExperience(id); }}
+          />
+        </section>
+      {:else if !selected && shareIn.length}
+        <section class="card tag-inbox" aria-label="Shared with you">
+          <div class="tag-row">
+            <span>
+              {#if shareIn.length === 1}
+                <strong>{shareIn[0].from_name}</strong> {shareIn[0].kind === "handoff" ? "sent you the record of a time they sat for you" : "shared a trip report with you"}
+              {:else}
+                <strong>{shareIn.length} trip reports</strong> are waiting for you to accept or decline
+              {/if}
+            </span>
+            <span class="row-actions"><button class="primary small-btn" onclick={() => (showShared = true)}>See it</button></span>
+          </div>
+        </section>
+      {/if}
       {#if !selected && tagIn.length}
         <!-- Doses someone else here tagged you in, to add to this journal or not. -->
         <section class="card tag-inbox" aria-label="Tagged in a dose">
@@ -2731,6 +2772,14 @@
           {/if}
           <button class="ghost" onclick={exportEntry}>Export this entry</button>
           <button class="ghost" onclick={() => { pdfOpen = !pdfOpen; pdfParts = { ...ALL_PARTS }; }}>Save as PDF…</button>
+          {#if tagWho.length && selected.kind === "session" && selected.ended_at}
+            <button class="ghost" onclick={() => (shareOpen = !shareOpen)}>{selected.sitting ? "Send to the person you sat for…" : "Share with someone here…"}</button>
+          {/if}
+          {#if shareOpen}
+            {#key selected.id}
+              <div class="share-panel"><ShareReport entry={selected} onClose={() => (shareOpen = false)} /></div>
+            {/key}
+          {/if}
           {#if pdfOpen}
             <div class="pdf-choices">
               <p class="muted small">
@@ -4762,4 +4811,7 @@
   .quick-log input { flex: 1; min-width: 6rem; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1rem; }
   .pdf-choices { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0 0.8rem; }
   .pdf-choices label { display: flex; gap: 0.5rem; align-items: center; }
+  .share-panel { margin-top: 0.8rem; padding: 0.9rem 1rem; border: 1px solid var(--divider, #444); border-radius: 12px; max-width: 640px; }
+  .shared-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .shared-head h2 { margin: 0; }
 </style>

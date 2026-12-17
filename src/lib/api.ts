@@ -77,6 +77,16 @@ const ROUTED = new Set([
   "tag_plan_inbox",
   "tag_plan_answer",
   "tag_plan_sent",
+  "share_people",
+  "share_allow",
+  "share_preview",
+  "share_send",
+  "share_sent",
+  "share_withdraw",
+  "share_inbox",
+  "share_answer",
+  "shared_reports",
+  "shared_report_delete",
 ]);
 
 let remoteMode = false;
@@ -1046,6 +1056,98 @@ export const tagInbox = () => invoke<IncomingTag[]>("tag_inbox");
 /** Accept only once the dose is in your own journal. */
 export const tagAnswer = (id: number, accept: boolean) => invoke<null>("tag_answer", { id, accept });
 export const tagSent = () => invoke<SentTag[]>("tag_sent");
+// Sharing a trip report with one person who allowed it, and a sitter handing a
+// sit's record to the person sat for (sharing.rs). Like tagging: on the server
+// computer it's the owner; elsewhere the server knows whose device is asking.
+export type ShareKind = "report" | "handoff";
+/** What goes, beyond the title and times. `intention` covers the setting too. */
+export interface SharePicks {
+  intention: boolean;
+  moments: boolean;
+  writeup: boolean;
+  rating: boolean;
+  doses: boolean;
+}
+export interface SharePerson {
+  id: number;
+  name: string;
+  /** You let them share with you. */
+  you_allow: boolean;
+  /** They let you share with them. */
+  they_allow: boolean;
+}
+export interface SharedDose extends DoseDetail {
+  substance_name: string;
+  amount: number | null;
+  unit: string;
+  route: string;
+  taken_at: string;
+  note: string;
+}
+export interface SharedMoment {
+  at: string;
+  note: string;
+  mood: string;
+  intensity: number | null;
+}
+/** A report as it travels. A part left out is `null`: not shared, not "had none". */
+export interface SharedReport {
+  title: string;
+  started_at: string;
+  ended_at: string | null;
+  intention: string | null;
+  setting: string | null;
+  rating: number | null;
+  moments: SharedMoment[] | null;
+  writeup: string | null;
+  doses: SharedDose[] | null;
+}
+export interface IncomingShare {
+  id: number;
+  kind: ShareKind;
+  from_name: string;
+  report: SharedReport;
+  /** Days after accepting that it leaves your Field Notes, or null to keep it. */
+  expires_days: number | null;
+  at: number;
+}
+export interface SentShare {
+  id: number;
+  kind: ShareKind;
+  experience_id: number;
+  to: number;
+  to_name: string;
+  sent_at: string;
+  status: "waiting" | "accepted" | "declined" | "not_delivered";
+  expires_days: number | null;
+}
+/** A report someone shared with you, kept in your journal apart from your entries. */
+export interface SharedReportRow {
+  id: number;
+  from_name: string;
+  report: SharedReport;
+  received_at: string;
+  expires_at: string | null;
+}
+export type ShareAnswer =
+  | { kind: null }
+  | { kind: "report"; report: SharedReportRow }
+  | { kind: "handoff"; experience_id: number };
+export const sharePeople = () => invoke<SharePerson[]>("share_people");
+export const shareAllow = (other: number, allow: boolean) => invoke<SharePerson[]>("share_allow", { other, allow });
+/** Exactly what `shareSend` would send, built from your journal. */
+export const sharePreview = (experienceId: number, kind: ShareKind, picks: SharePicks) =>
+  invoke<SharedReport>("share_preview", { experienceId, kind, picks });
+export const shareSend = (experienceId: number, to: number, kind: ShareKind, picks: SharePicks, expiresDays: number | null) =>
+  invoke<number>("share_send", { experienceId, to, kind, picks, expiresDays });
+export const shareSent = (experienceId: number | null = null) => invoke<SentShare[]>("share_sent", { experienceId });
+export const shareWithdraw = (id: number) => invoke<null>("share_withdraw", { id });
+export const shareInbox = () => invoke<IncomingShare[]>("share_inbox");
+/** Accepting saves it into your own journal; a handoff keeps what `keep` ticks. */
+export const shareAnswer = (id: number, accept: boolean, keep: SharePicks | null = null, title: string | null = null) =>
+  invoke<ShareAnswer>("share_answer", { id, accept, keep, title });
+export const sharedReports = () => invoke<SharedReportRow[]>("shared_reports");
+export const sharedReportDelete = (id: number) => invoke<null>("shared_report_delete", { id });
 export interface PhonePinStatus {
   method: "password" | "pin" | "off";
   has_pin: boolean;
