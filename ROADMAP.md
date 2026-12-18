@@ -513,7 +513,7 @@ learning is.
    Getting ready can each be left out. Real names, even in discreet mode, said
    on the screen as for trip reports. A plan goes into a PDF only when the
    person saves one.
-7. **Arcs in the PDFs.** Owner's request (2026-12-18), not released yet. A trip
+7. **Arcs in the PDFs.** Owner's request (2026-12-18), ✅ shipped in v0.44.0. A trip
    report's PDF and a plan's can carry the arcs chart, ticked by default and
    offered only when there are doses to draw ("Arcs: each substance's likely
    effect over time"; on a plan, "How it would likely overlap"). The chart's

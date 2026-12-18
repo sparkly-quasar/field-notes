@@ -11,6 +11,15 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.44.0
+
+- **Arcs in your PDFs.** Saving or sharing a trip report as a PDF can now
+  include the arcs chart, the same one you see on screen: each substance's
+  likely effect over time, with your moments on it if you include moments. A
+  plan's PDF can include how its doses would likely overlap. Both are ticked
+  by default and can be left out. A trip report's chart shows only its own
+  doses, never anything else you had going.
+
 ## v0.43.0
 
 - **Share a trip report with someone on your server.** From a finished trip
