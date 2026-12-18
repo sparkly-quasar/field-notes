@@ -93,6 +93,87 @@ what was, not what's planned.
 
 ---
 
+## Open: ideas from a comparison with a phone dose log (owner's request, 2026-12-18)
+
+An established, free phone app (iOS and Android) logs doses and shows their
+timelines. Comparing it with Field Notes gave the five items below; the owner
+knows which app. What's said here about it is from general knowledge of the
+app, not checked against its current page or store listings:
+**verify each claim before deciding anything on it.** Nothing here is decided;
+each item is a question for the owner.
+
+**Not to copy from it:** outside interaction data (ours is our own
+deterministic rules, with clear provenance), a wiki's subjective-effects
+catalogue (CC BY-SA, provenance flagged under the knowledge-corpus rules
+below), and
+journal data left unencrypted on the device.
+
+### 1. Reopen the app-store question
+
+The decision against a native iOS app (under "Phone portal", in Roadmap (not yet built) below) rests
+partly on a substance journal being "a near-certain rejection" under Apple's
+guidelines. That app has been on the App Store and Google Play for years,
+framed as harm reduction. That matters beyond convenience: Phase 1 of data
+trust (above) needs a signed app from a store, and a store app is the only way
+to reach people with no computer.
+
+- **Check first:** is it still listed, how does its listing describe
+  it, and did it go through rejections on the way?
+- **Open question:** does PolyForm Noncommercial conflict with Apple's or
+  Google's distribution terms?
+- The decision's other reasons still stand (a second codebase, two-way
+  encrypted sync). This reopens the question; it doesn't overturn it.
+- If a store app happens, it keeps journal encryption. Getting listed is not
+  worth giving that up.
+
+### 2. A live trip on the lock screen (needs item 1)
+
+That app reportedly shows the live timeline on the iPhone lock screen and
+Dynamic Island. Mid-trip, unlocking, finding the tab and reading a chart is
+real friction. A PWA can't do this, so it's something a native app would buy,
+not something to build now. If built: elapsed time, what's likely active now,
+and Get help, with substance names hidden when discreet mode is on.
+
+### 3. "I dissolved it": a calculator for doses in solution
+
+Total amount, total volume, volume taken, and the dose form gets the amount
+filled in ("100 mg in 10 mL, took 0.5 mL: 5 mg"). Converting a measured
+solution is arithmetic on what the person already did; it never suggests an
+amount, so it stays inside "it never suggests one." It also makes logged
+amounts, and so every dose-aware chart, more accurate for potent powders,
+where dosing in solution is standard harm-reduction advice.
+
+- **Open questions:** keep the solution's concentration for the next dose from
+  the same bottle? Show volume alongside the amount in the entry?
+
+### 4. Tolerance, as a fact and a quote
+
+That app has a tolerance view. The binding decision stands: **no tolerance
+meter with a percentage** (dose-aware Stats, below); the human evidence on
+psychedelic tolerance and cross-tolerance is thin and old. The middle ground,
+which answers the open question under Plan ("Tolerance from recent use"): on
+the Spacing card, show the reference's own tolerance prose beside "days since
+last use." No model in between, so no structured field is needed. A dated
+"about back to baseline by" would need one; keep resisting that.
+
+### 5. Measure how fast logging is
+
+That app's appeal is how few taps a log takes. Count, on the phone:
+
+- locked phone to a logged dose (quick log, and in a live trip report);
+- locked phone to a marked moment;
+- the same two in that app, as the target.
+
+Anything that has crept up gets a fix of its own.
+Worth repeating after any change to the Now screen or the dose form.
+
+**Related question for the owner:** that app tags effects from a catalogue;
+Field Notes has free-text moments. Would a short, freely usable after-trip
+measure (or a few items) help people see their own patterns without becoming
+homework? Not to be built from a wiki's effects catalogue (see above).
+
+---
+
 ## Planned next: social features (owner's decisions, 2026-12-09)
 
 Who a server holds today is usually partners, a household or a group of friends.
