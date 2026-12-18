@@ -513,6 +513,20 @@ learning is.
    Getting ready can each be left out. Real names, even in discreet mode, said
    on the screen as for trip reports. A plan goes into a PDF only when the
    person saves one.
+7. **Arcs in the PDFs.** Owner's request (2026-12-18), not released yet. A trip
+   report's PDF and a plan's can carry the arcs chart, ticked by default and
+   offered only when there are doses to draw ("Arcs: each substance's likely
+   effect over time"; on a plan, "How it would likely overlap"). The chart's
+   layout moved out of ActiveArcs.svelte into arcchart.ts, unchanged, so the
+   screen and the PDF draw from one place and can't drift. pdf.ts draws it in
+   lines (no picture, nothing embedded) at the desktop chart's size, scaled to
+   the page, with the tier grid, the key and the screen's own fine print. A
+   trip report's chart comes first, as on the screen, with its moments on it
+   only when moments are ticked; a plan's goes after the doses. A live trip
+   report's PDF draws what the screen does: what's active, with "now". Only
+   the entry's own doses, never other entries' still-active ones. The pages
+   look the reference up when the PDF choices open, so the phone's share
+   sheet still opens straight from the tap.
 
 **Open questions:**
 

@@ -38,8 +38,8 @@ export need the installed app.
   running timeline of how you feel. A street name is saved as the substance it
   means ("acid" as LSD, unless you choose to keep your wording), and Stats counts
   both spellings as one. Any entry can be saved or shared as a tidy **PDF**
-  (from the phone's share sheet too), choosing whether it includes intention and
-  setting, moments, the write-up and the rating. Alcohol logs in standard drinks (beer, wine
+  (from the phone's share sheet too), choosing whether it includes the arcs chart,
+  intention and setting, moments, the write-up and the rating. Alcohol logs in standard drinks (beer, wine
   and shot quick picks) and smoked cannabis in hits. A mushroom or truffle dose can say which strain
   it was, with the strains you've logged before offered first, and what that
   strain has been measured at in published lab studies, with about how much
@@ -109,7 +109,8 @@ export need the installed app.
   time comes, with its first dose filled in (not logged). Afterwards, pick
   the trip report a plan was for, or say it didn't happen, and see the plan
   beside what you logged, substance by substance. **Save as PDF…** beside
-  Save plan makes a one-page copy. Nothing planned ever counts as taken, and
+  Save plan makes a copy to print or send, with how its doses would
+  likely overlap if you like. Nothing planned ever counts as taken, and
   discarding a plan leaves nothing of it in the journal file.
 - **Dose reference** — dose ranges, durations, and graded interaction data for
   hundreds of substances, bundled with the app and available offline. Search the

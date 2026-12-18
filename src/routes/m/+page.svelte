@@ -131,7 +131,8 @@
   import DoseTagPicker from "$lib/DoseTagPicker.svelte";
   import { sendOnSave, tagState } from "$lib/tagging";
   import { describeAmount, detailOf, isMushroom } from "$lib/dosedetail";
-  import { ALL_PARTS, experiencePdf, pdfFilename, type PdfParts } from "$lib/pdf";
+  import { ALL_PARTS, experiencePdf, hasArcs, pdfFilename, type ArcInfos, type PdfParts } from "$lib/pdf";
+  import { lookupAll } from "$lib/arcchart";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import { lastDose as latestDose, span as gapText } from "$lib/livefacts";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
@@ -1794,8 +1795,14 @@
   // ---------- share as PDF (pdf.ts) ----------
 
   let pdfParts = $state<PdfParts>({ ...ALL_PARTS });
-  const pdfFile = (e: ExperienceDetail) =>
-    new File([experiencePdf(e, pdfParts) as BlobPart], pdfFilename(e), { type: "application/pdf" });
+  /** The dose reference's entries for the arcs, looked up when the sheet opens,
+   *  so sharing needn't wait on them after the tap (a share sheet has to open
+   *  straight from it). */
+  let pdfInfos: Promise<ArcInfos> | null = null;
+  const pdfFile = async (e: ExperienceDetail) => {
+    const infos = pdfParts.arcs && hasArcs(e) && pdfInfos ? await pdfInfos : undefined;
+    return new File([experiencePdf(e, pdfParts, new Date(), infos) as BlobPart], pdfFilename(e), { type: "application/pdf" });
+  };
   /** The phone's own share sheet (Messages, Mail, AirDrop…), where it has one. */
   const canShareFiles = $derived.by(() => {
     if (typeof navigator === "undefined" || !navigator.canShare || !open) return false;
@@ -1808,6 +1815,7 @@
 
   function startPdf() {
     pdfParts = { ...ALL_PARTS };
+    pdfInfos = open && hasArcs(open) ? lookupAll(open.doses, pwLookup) : null;
     sheet = "pdf";
   }
 
@@ -1815,7 +1823,7 @@
     run("pdf", async () => {
       if (!open) return;
       try {
-        await navigator.share({ files: [pdfFile(open)], title: open.title || "Experience" });
+        await navigator.share({ files: [await pdfFile(open)], title: open.title || "Experience" });
         closeSheet();
       } catch (e) {
         // Closing the share sheet isn't a failure.
@@ -1826,7 +1834,7 @@
   const downloadPdf = () =>
     run("pdf", async () => {
       if (!open) return;
-      const url = URL.createObjectURL(pdfFile(open));
+      const url = URL.createObjectURL(await pdfFile(open));
       const a = document.createElement("a");
       a.href = url;
       a.download = pdfFilename(open);
@@ -2079,6 +2087,9 @@
 
 <!-- What else goes in a shared PDF; only what this entry actually has. -->
 {#snippet pdfChoices(e: ExperienceDetail)}
+  {#if hasArcs(e)}
+    <label class="check"><input type="checkbox" bind:checked={pdfParts.arcs} /> Arcs: each substance's likely effect over time</label>
+  {/if}
   {#if e.intention.trim() || e.setting.trim()}
     <label class="check"><input type="checkbox" bind:checked={pdfParts.intention} /> Intention and setting</label>
   {/if}

@@ -142,7 +142,8 @@
   import { sendOnSave } from "$lib/tagging";
   import { CACTUS_RANGES_FROM, describeAmount, detailOf, inUnit, isCactus, isMushroom, measure, microCutoff, psilocybinTier } from "$lib/dosedetail";
   import MushroomPotency from "$lib/MushroomPotency.svelte";
-  import { ALL_PARTS, experiencePdf, pdfFilename, type PdfParts } from "$lib/pdf";
+  import { ALL_PARTS, experiencePdf, hasArcs, pdfFilename, type PdfParts } from "$lib/pdf";
+  import { lookupAll } from "$lib/arcchart";
   import {
     enable as autostartEnable,
     disable as autostartDisable,
@@ -1307,7 +1308,9 @@
         filters: [{ name: "PDF", extensions: ["pdf"] }],
       });
       if (!path) return;
-      await savePdfFile(path.toLowerCase().endsWith(".pdf") ? path : `${path}.pdf`, experiencePdf(selected, pdfParts));
+      // The arcs are drawn from the dose reference, looked up as the chart does.
+      const infos = pdfParts.arcs && hasArcs(selected) ? await lookupAll(selected.doses, pwLookup) : undefined;
+      await savePdfFile(path.toLowerCase().endsWith(".pdf") ? path : `${path}.pdf`, experiencePdf(selected, pdfParts, new Date(), infos));
       exportMsg = "Saved as a PDF.";
       pdfOpen = false;
     } catch (e) {
@@ -2786,6 +2789,9 @@
                 A tidy report to send to someone. The title, times and doses are always in it; choose what else. It uses
                 real names, even in discreet mode.
               </p>
+              {#if hasArcs(selected)}
+                <label><input type="checkbox" bind:checked={pdfParts.arcs} /> Arcs: each substance's likely effect over time</label>
+              {/if}
               {#if selected.intention.trim() || selected.setting.trim()}
                 <label><input type="checkbox" bind:checked={pdfParts.intention} /> Intention and setting</label>
               {/if}

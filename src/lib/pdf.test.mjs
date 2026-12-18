@@ -3,7 +3,7 @@
 // asked for, and without the parts left out.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { experiencePdf, pdfFilename } from "./pdf.ts";
+import { ALL_PARTS, experiencePdf, pdfFilename } from "./pdf.ts";
 
 export const sample = {
   id: 7,
@@ -55,7 +55,7 @@ test("the filename is dated and safe", () => {
 
 // ---- a plan as a PDF
 
-import { planPdf, planPdfFilename } from "./pdf.ts";
+import { ALL_PLAN_PARTS, planPdf, planPdfFilename } from "./pdf.ts";
 
 const plan = {
   id: 3,
@@ -105,4 +105,50 @@ test("a plan's PDF lists only the prep items shown on it", () => {
 
 test("a plan's PDF filename is dated and safe", () => {
   assert.match(planPdfFilename({ ...plan, title: "a/b: c?" }), /^2026-12-(19|20) Plan - a b c\.pdf$/);
+});
+
+// ---- the arcs
+
+const range = (min, max) => ({ min, max });
+const LSD = {
+  name: "LSD", common_names: [], psychoactive: ["Psychedelic"], chemical: [], interactions: [],
+  roas: [{
+    name: "oral", units: "µg", threshold: 15, light: range(25, 75), common: range(75, 150), strong: range(150, 300), heavy: 300,
+    onset: "20–40 minutes", come_up: "15–30 minutes", peak: "3–5 hours", offset: "3–5 hours",
+    after_effects: "12–48 hours", total: "8–12 hours", half_life: null,
+  }],
+};
+const infos = { lsd: LSD };
+const NOTE = "how it likely went, not a measurement";
+
+test("a trip report's arcs are drawn when asked for, with their key", () => {
+  const s = text(experiencePdf(sample, undefined, new Date("2026-10-05T00:00:00Z"), infos));
+  assert.ok(s.includes("(ARCS)"), "the heading");
+  assert.ok(s.includes(NOTE), "the screen's fine print");
+  assert.ok(s.includes("(Moments)"), "moments are on the chart");
+  assert.ok(s.includes("100 + 50 \\265g"), "the key says what was taken");
+  // The tier grid's labels, and curves for the moments' dots.
+  for (const t of ["threshold", "common", "heavy"]) assert.ok(s.includes(`(${t})`), t);
+  assert.ok(/ c B\n/.test(s), "a moment's dot is drawn");
+  // Still a complete file, with the cross-references right.
+  const xref = Number(s.match(/startxref\n(\d+)/)[1]);
+  const offsets = [...s.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  offsets.forEach((o, i) => assert.ok(s.slice(o).startsWith(`${i + 1} 0 obj`), `object ${i + 1}`));
+});
+
+test("the arcs stay out when left out, without the reference, and for a note", () => {
+  const at = new Date("2026-10-05T00:00:00Z");
+  assert.ok(!text(experiencePdf(sample, { ...ALL_PARTS, arcs: false }, at, infos)).includes("(ARCS)"));
+  assert.ok(!text(experiencePdf(sample, undefined, at)).includes("(ARCS)"));
+  assert.ok(!text(experiencePdf({ ...sample, kind: "note" }, undefined, at, infos)).includes("(ARCS)"));
+  // Moments left out leave the chart's dots out too.
+  const noMoments = text(experiencePdf(sample, { ...ALL_PARTS, moments: false }, at, infos));
+  assert.ok(noMoments.includes("(ARCS)") && !noMoments.includes("(Moments)"));
+});
+
+test("a plan's PDF can carry how its doses would likely overlap", () => {
+  const s = text(planPdf(plan, undefined, { infos }));
+  assert.ok(s.includes("HOW IT WOULD LIKELY OVERLAP"));
+  assert.ok(s.includes("how the planned doses would likely overlap, not a prediction"));
+  assert.ok(!text(planPdf(plan, { ...ALL_PLAN_PARTS, arcs: false }, { infos })).includes("LIKELY OVERLAP"));
 });

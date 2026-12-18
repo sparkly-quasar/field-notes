@@ -87,7 +87,8 @@
   import SubstanceInput from "$lib/SubstanceInput.svelte";
   import DateTimeField from "$lib/DateTimeField.svelte";
   import PlanCompare from "$lib/PlanCompare.svelte";
-  import { ALL_PLAN_PARTS, planPdf, planPdfFilename, type PlanPdfParts } from "$lib/pdf";
+  import { ALL_PLAN_PARTS, planPdf, planPdfFilename, type ArcInfos, type PlanPdfParts } from "$lib/pdf";
+  import { lookupAll } from "$lib/arcchart";
 
   let {
     variant = "desk",
@@ -493,14 +494,27 @@
   let pdfBusy = $state(false);
   let pdfMsg = $state("");
   let pdfErr = $state("");
-  function pdfBytes(): Uint8Array | null {
+  /** The dose reference's entries for the arcs, looked up as the choices open,
+   *  so sharing needn't wait on them after the tap. */
+  let pdfInfos: Promise<ArcInfos> | null = null;
+  function openPdf() {
+    pdfOpen = !pdfOpen;
+    pdfParts = { ...ALL_PLAN_PARTS };
+    pdfMsg = pdfErr = "";
+    pdfInfos = pdfOpen && planned.length ? lookupAll(planned, pwLookup) : null;
+  }
+  async function pdfBytes(): Promise<Uint8Array | null> {
     if (!draft) return null;
+    // The doses as they are now, which may have changed since the choices opened.
+    const infos = pdfParts.arcs && planned.length ? await (pdfInfos ?? lookupAll(planned, pwLookup)) : undefined;
+    const missing = infos && planned.some((d) => !(d.substance_name.trim().toLowerCase() in infos));
+    const all = missing ? await lookupAll(planned, pwLookup) : infos;
     const plan = { ...$state.snapshot(draft), doses: draft.doses.map(tidy) } as PlanIn;
     const reads = plan.doses.map((d) => {
       const r = readAmount(d, roaFor(infoOf(d.substance_name) ?? null, d.route));
       return r ? r.text : null;
     });
-    return planPdf(plan, pdfParts, { reads, warnings: checkErr ? null : warnings, counted, prepKeys: prepShown.map((i) => i.key) });
+    return planPdf(plan, pdfParts, { reads, warnings: checkErr ? null : warnings, counted, prepKeys: prepShown.map((i) => i.key), infos: all });
   }
   /** The phone's own share sheet, where it can take a file. */
   const canShareFiles = (() => {
@@ -516,7 +530,7 @@
     pdfMsg = pdfErr = "";
     pdfBusy = true;
     try {
-      const bytes = pdfBytes();
+      const bytes = await pdfBytes();
       if (!bytes) return;
       const name = planPdfFilename(draft);
       if (how === "save") {
@@ -1071,7 +1085,7 @@
     <div class="save-row">
       <button type="button" class="primary" disabled={saving || !dirty} onclick={save}>{saving ? "Saving…" : "Save plan"}</button>
       {#if saveMsg && !dirty}<span class="muted small" role="status">{saveMsg}</span>{/if}
-      <button type="button" class="ghost" onclick={() => { pdfOpen = !pdfOpen; pdfParts = { ...ALL_PLAN_PARTS }; pdfMsg = pdfErr = ""; }}>Save as PDF…</button>
+      <button type="button" class="ghost" onclick={openPdf}>Save as PDF…</button>
       {#if pdfMsg && !pdfOpen}<span class="muted small" role="status">{pdfMsg}</span>{/if}
       <button type="button" class="link danger-link" onclick={() => (confirmDiscard = true)}>Discard plan</button>
     </div>
@@ -1083,6 +1097,9 @@
           else. It uses real names, even in discreet mode.
         </p>
         <label class="tick"><input type="checkbox" bind:checked={pdfParts.intention} /> <span class="tick-label">Intention, setting and who'll be there</span></label>
+        {#if planned.length}
+          <label class="tick"><input type="checkbox" bind:checked={pdfParts.arcs} /> <span class="tick-label">How it would likely overlap (the arcs)</span></label>
+        {/if}
         <label class="tick"><input type="checkbox" bind:checked={pdfParts.notes} /> <span class="tick-label">Combination notes</span></label>
         <label class="tick"><input type="checkbox" bind:checked={pdfParts.limits} /> <span class="tick-label">Limits</span></label>
         <label class="tick"><input type="checkbox" bind:checked={pdfParts.prep} /> <span class="tick-label">Getting ready, with what's ticked</span></label>
