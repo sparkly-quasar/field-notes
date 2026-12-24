@@ -11,6 +11,16 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.44.1
+
+- **Pairing codes keep up with Tailscale.** If you showed a pairing code before
+  Tailscale had connected, it pointed at 127.0.0.1, which only works on this
+  computer, and it stayed that way after Tailscale connected. Codes now redraw
+  as soon as the address changes.
+- **No dead codes for other people.** When you add someone to your server, their
+  code and link appear only once this computer is connected to Tailscale. Until
+  then you'll see what to finish first.
+
 ## v0.44.0
 
 - **Arcs in your PDFs.** Saving or sharing a trip report as a PDF can now

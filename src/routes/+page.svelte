@@ -177,6 +177,7 @@
   import DateTimeField from "$lib/DateTimeField.svelte";
   import UsageStats from "$lib/UsageStats.svelte";
   import { lastDose as latestDose, span as gapText } from "$lib/livefacts";
+  import { ownPairLink, personPairLink } from "$lib/pairlink";
   import { discreet, hiding, shown as nameShown } from "$lib/discreet.svelte";
   import DiscreetToggle from "$lib/DiscreetToggle.svelte";
   import Icon from "$lib/Icon.svelte";
@@ -370,6 +371,7 @@
     try { return u ? new URL(u).hostname.split(".")[0] : null; } catch { return null; }
   });
   let personQrSvg = $state<string | null>(null);
+  let showPersonQr = $state(false);
   let personLinkCopied = $state(false);
   let removingPerson = $state<number | null>(null);
   let removeTyped = $state("");
@@ -1697,20 +1699,31 @@
     kc = await keychainStatus();
     loginStart = await autostartIsEnabled().catch(() => false);
     await loadRemote();
-    if (!portal.running) { portalQrSvg = null; showQr = false; }
+    if (!portal.running) { showQr = false; showPersonQr = false; }
   }
 
-  /** The link a device opens. Over the tailnet if Tailscale can carry it there;
-   *  otherwise the loopback URL, which only this machine can reach — so the QR is
-   *  honest about the portal being this-computer-only until Tailscale is set up. */
-  function pairLink(token: string): string | null {
-    // Prefer the URL the backend actually published on — a link built from a guessed
-    // port sends the device to whatever else is serving there.
-    const base = ts?.url ?? tailscaleUrl;
-    if (base) return `${base}#t=${token}`;
-    if (portal.port) return `http://127.0.0.1:${portal.port}/m#t=${token}`;
-    return null;
+  // The links a new device opens. They follow this computer's address, so the
+  // codes and "Copy link" below are never left pointing at an old one.
+  const pairAddress = $derived({ url: ts?.url, serving: ts?.serving, expectedUrl: tailscaleUrl, port: portal.port });
+  const pairTarget = $derived(pairing ? ownPairLink(pairing.token, pairAddress) : null);
+  const personTarget = $derived(personPairing ? personPairLink(personPairing.pair.token, pairAddress) : null);
+
+  /** Draw `target` as a code, unless it has changed again by the time it's ready. */
+  function drawQr(target: string | null, set: (svg: string | null) => void, fail: (msg: string) => void) {
+    set(null);
+    if (!target) return;
+    let stale = false;
+    portalQr(target).then(
+      (svg) => { if (!stale) set(svg); },
+      (e) => { if (!stale) fail(e instanceof Error ? e.message : String(e)); },
+    );
+    return () => { stale = true; };
   }
+  $effect(() => drawQr(showQr ? pairTarget : null, (svg) => (portalQrSvg = svg), (msg) => (portalErr = msg)));
+  $effect(() => drawQr(showPersonQr ? personTarget : null, (svg) => (personQrSvg = svg), (msg) => (personErr = msg)));
+  // A link copied before the address changed is no longer the one to send.
+  $effect(() => { pairTarget; pairLinkCopied = false; });
+  $effect(() => { personTarget; personLinkCopied = false; });
 
   // ---- phone setup checklist ----
   // Most people set this up alone, and every step that can go wrong is outside
@@ -1815,7 +1828,7 @@
     await doPair();
     if (!pairing) return;
     setupPairing = true;
-    await revealQr();
+    showQr = true;
   }
 
   async function disconnectBuiltin() {
@@ -1851,8 +1864,8 @@
     try {
       portal = portal.running ? await portalDisable() : await portalEnable();
       ts = await portalTailscale();
-      portalQrSvg = null;
       showQr = false;
+      showPersonQr = false;
     } catch (e) {
       portalErr = e instanceof Error ? e.message : String(e);
     }
@@ -1865,7 +1878,6 @@
       pairName = "";
       pairedId = null;
       pairLinkCopied = false;
-      portalQrSvg = null;
       showQr = false;
       devices = await portalDevices();
     } catch (e) {
@@ -1873,17 +1885,9 @@
     }
   }
 
-  async function revealQr() {
-    const target = pairing && pairLink(pairing.token);
-    if (!target) return;
-    portalQrSvg = await portalQr(target);
-    showQr = true;
-  }
-
   async function copyPairLink() {
-    const target = pairing && pairLink(pairing.token);
-    if (!target) return;
-    await navigator.clipboard.writeText(target);
+    if (!pairTarget) return;
+    await navigator.clipboard.writeText(pairTarget);
     pairLinkCopied = true;
   }
 
@@ -1891,7 +1895,6 @@
   function donePairing() {
     setupPairing = false;
     pairing = null;
-    portalQrSvg = null;
     showQr = false;
     pairLinkCopied = false;
   }
@@ -1931,7 +1934,7 @@
       const n = deviceCount(p.id);
       const pair = await portalPair(n ? `${p.name}'s new device` : `${p.name}'s phone`, p.id);
       personPairing = { who: p, pair, first: n === 0 };
-      personQrSvg = null;
+      showPersonQr = false;
       personLinkCopied = false;
       pairedId = null;
       devices = await portalDevices();
@@ -1940,21 +1943,15 @@
     }
   }
 
-  async function revealPersonQr() {
-    const target = personPairing && pairLink(personPairing.pair.token);
-    if (target) personQrSvg = await portalQr(target);
-  }
-
   async function copyPersonLink() {
-    const target = personPairing && pairLink(personPairing.pair.token);
-    if (!target) return;
-    await navigator.clipboard.writeText(target);
+    if (!personTarget) return;
+    await navigator.clipboard.writeText(personTarget);
     personLinkCopied = true;
   }
 
   function donePersonPairing() {
     personPairing = null;
-    personQrSvg = null;
+    showPersonQr = false;
     personLinkCopied = false;
   }
 
@@ -1988,9 +1985,6 @@
     serving = true;
     try {
       ts = ts?.serving ? await portalUnserve() : await portalServe();
-      // The pairing link changes with it, so any QR on screen is now stale.
-      portalQrSvg = null;
-      showQr = false;
     } catch (e) {
       portalErr = e instanceof Error ? e.message : String(e);
     } finally {
@@ -3731,10 +3725,10 @@
                 <li><strong>A computer:</strong> copy the link and paste it into Field Notes there, under Settings → Devices &amp; sync → Use another computer as your server. (Send it to yourself some private way — it's a key.)</li>
               </ul>
               <div class="row-actions">
-                {#if showQr && portalQrSvg}
+                {#if showQr}
                   <button class="ghost small-btn" onclick={() => (showQr = false)}>Hide code</button>
                 {:else}
-                  <button class="ghost small-btn" onclick={revealQr}>Show QR code…</button>
+                  <button class="ghost small-btn" onclick={() => (showQr = true)}>Show QR code…</button>
                 {/if}
                 <button class="ghost small-btn" onclick={copyPairLink}>{pairLinkCopied ? "Link copied ✓" : "Copy link"}</button>
                 <button class="ghost small-btn" onclick={donePairing}>Done</button>
@@ -3864,27 +3858,40 @@
                 <strong>Pair {pp.who.name}'s device.</strong> Let them scan the code with their phone's camera. The first
                 time, their phone asks them to choose a password for their journal.
               </p>
-              {#if !ts?.serving}
-                <p class="muted small">
-                  Not published to your tailnet yet, so this link only works on this computer. Publish first.
-                </p>
-              {/if}
-              <div class="row-actions">
-                {#if personQrSvg}
-                  <button class="ghost small-btn" onclick={() => (personQrSvg = null)}>Hide code</button>
-                {:else}
-                  <button class="ghost small-btn" onclick={revealPersonQr}>Show QR code…</button>
+              {#if personTarget}
+                <div class="row-actions">
+                  {#if showPersonQr}
+                    <button class="ghost small-btn" onclick={() => (showPersonQr = false)}>Hide code</button>
+                  {:else}
+                    <button class="ghost small-btn" onclick={() => (showPersonQr = true)}>Show QR code…</button>
+                  {/if}
+                  <button class="ghost small-btn" onclick={copyPersonLink}>{personLinkCopied ? "Link copied ✓" : "Copy link"}</button>
+                  <button class="ghost small-btn" onclick={donePersonPairing}>Done</button>
+                </div>
+                {#if showPersonQr && personQrSvg}
+                  <div class="qr">{@html personQrSvg}</div>
                 {/if}
-                <button class="ghost small-btn" onclick={copyPersonLink}>{personLinkCopied ? "Link copied ✓" : "Copy link"}</button>
-                <button class="ghost small-btn" onclick={donePersonPairing}>Done</button>
-              </div>
-              {#if personQrSvg}
-                <div class="qr">{@html personQrSvg}</div>
+                <p class="muted small">
+                  <strong>This is a key to {pp.who.name}'s journal,</strong> though it can't open it without their password.
+                  Show it only to them. It's shown only until you press Done.
+                </p>
+              {:else}
+                <p class="small" role="status">
+                  <strong>Connect Tailscale first.</strong> This computer isn't answering on your tailnet yet, so
+                  {pp.who.name}'s phone couldn't reach it.
+                  {#if ts?.builtin}
+                    Finish <strong>Connect this computer</strong> in the steps at the top of this page.
+                  {:else if !portal.running}
+                    Turn on device access above, then publish to your tailnet.
+                  {:else}
+                    Finish connecting under <strong>Your tailnet</strong> above.
+                  {/if}
+                  Their code and link appear here once it's connected.
+                </p>
+                <div class="row-actions">
+                  <button class="ghost small-btn" onclick={donePersonPairing}>Done</button>
+                </div>
               {/if}
-              <p class="muted small">
-                <strong>This is a key to {pp.who.name}'s journal,</strong> though it can't open it without their password.
-                Show it only to them. It's shown only until you press Done.
-              </p>
             {:else}
               <form class="remote-form" onsubmit={(e) => { e.preventDefault(); addPerson(); }}>
                 <input placeholder="Their name, e.g. Sam" maxlength="40" bind:value={personName} />
