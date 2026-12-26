@@ -323,10 +323,10 @@ fn http(base: &str, token: &str, cmd: &str, args: &Value) -> Result<Value, HttpE
 }
 
 /// Split a pairing link into (server address, token). The link is what the server's
-/// "Pair a device" screen shows: `https://host[:port]/m#t=<64 hex>`.
+/// "Add a device" screen shows: `https://host[:port]/m#t=<64 hex>`.
 pub fn parse_link(link: &str) -> Result<(String, String), String> {
     let link = link.trim();
-    let bad = || "That doesn't look like a Field Notes pairing link. Copy it from \"Pair a device\" on the server.".to_string();
+    let bad = || "That doesn't look like a Field Notes pairing link. Copy it from \"Add a device\" on the server.".to_string();
     let (base, frag) = link.split_once('#').ok_or_else(bad)?;
     let token = frag
         .split('&')

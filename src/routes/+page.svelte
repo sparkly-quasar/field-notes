@@ -2,7 +2,7 @@
 <script lang="ts">
   import { clock24, clockTime } from "$lib/clock";
   import { clockPref, setClock24 } from "$lib/clock.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     listExperiences,
     listSubstances,
@@ -196,10 +196,11 @@
   let acknowledged = $state(false);
   let tab = $state<Tab>("journal");
   // Settings is split into a few sections so nothing is a long scroll away.
-  type SettingsSection = "general" | "devices" | "data" | "feedback";
+  type SettingsSection = "general" | "people" | "server" | "data" | "feedback";
   const SETTINGS_SECTIONS: [SettingsSection, string][] = [
     ["general", "General"],
-    ["devices", "Devices & sync"],
+    ["people", "People & devices"],
+    ["server", "This computer"],
     ["data", "Data & privacy"],
     ["feedback", "Feedback"],
   ];
@@ -352,27 +353,32 @@
   // Device access (the portal) — off by default, and it stays off until the user says otherwise.
   let portal = $state<PortalStatus>({ running: false, port: null, paired: false });
   let devices = $state<DeviceInfo[]>([]);
-  let pairName = $state("");
-  // The device just paired on this screen, with its token — shown once, then gone.
-  let pairing = $state<PairResult | null>(null);
+  /** The last device to use its key for the first time ("portal-paired"). */
   let pairedId = $state<number | null>(null);
-  let pairLinkCopied = $state(false);
   // Other people on this server (people.rs). Names, device counts and locked or
   // unlocked: never anything from inside their journals.
   let people = $state<PersonInfo[]>([]);
-  let personName = $state("");
   let personErr = $state<string | null>(null);
-  // A device just paired for someone else, shown once like `pairing` above.
-  let personPairing = $state<{ who: PersonInfo; pair: PairResult; first: boolean } | null>(null);
+  /** Adding a person, or a device for someone, one step at a time. `who` is null
+   *  for the owner's own device. `pair` holds a key, so it's shown once, then gone. */
+  type AddFlow = {
+    kind: "person" | "device";
+    step: "name" | "invite" | "code";
+    who: PersonInfo | null;
+    name: string;
+    pair: PairResult | null;
+    copied: boolean;
+  };
+  let flow = $state<AddFlow | null>(null);
+  let flowBusy = $state(false);
+  let flowQr = $state<string | null>(null);
   /** The name this computer goes by on the tailnet, which is what the owner looks
    *  for on Tailscale's Machines page to share it. */
   let tailnetMachine = $derived.by(() => {
     const u = ts?.url ?? tailscaleUrl;
     try { return u ? new URL(u).hostname.split(".")[0] : null; } catch { return null; }
   });
-  let personQrSvg = $state<string | null>(null);
-  let showPersonQr = $state(false);
-  let personLinkCopied = $state(false);
+  const PRIVACY_URL = "https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md";
   let removingPerson = $state<number | null>(null);
   let removeTyped = $state("");
   // Serving for your other devices: start with the app, open at login, and the
@@ -394,12 +400,8 @@
   let remoteBusy = $state(false);
   let remoteErr = $state<string | null>(null);
   const serverName = $derived(remote.server_name ?? "your server");
-  let portalQrSvg = $state<string | null>(null);
   let ts = $state<TailscaleStatus | null>(null);
   let portalErr = $state<string | null>(null);
-  // The pairing QR carries the bearer token, so it is hidden until asked for —
-  // it should not be sitting on screen behind you while you're screen-sharing.
-  let showQr = $state(false);
   let serving = $state(false);
   // Not necessarily port 443 — if something else on this machine already holds it we
   // publish alongside on another, and the phone needs to be told which.
@@ -1699,14 +1701,15 @@
     kc = await keychainStatus();
     loginStart = await autostartIsEnabled().catch(() => false);
     await loadRemote();
-    if (!portal.running) { showQr = false; showPersonQr = false; }
   }
 
-  // The links a new device opens. They follow this computer's address, so the
-  // codes and "Copy link" below are never left pointing at an old one.
+  // The link a new device opens. It follows this computer's address, so the code
+  // and "Copy link" are never left pointing at an old one.
   const pairAddress = $derived({ url: ts?.url, serving: ts?.serving, expectedUrl: tailscaleUrl, port: portal.port });
-  const pairTarget = $derived(pairing ? ownPairLink(pairing.token, pairAddress) : null);
-  const personTarget = $derived(personPairing ? personPairLink(personPairing.pair.token, pairAddress) : null);
+  const flowTarget = $derived.by(() => {
+    if (!flow?.pair) return null;
+    return flow.who ? personPairLink(flow.pair.token, pairAddress) : ownPairLink(flow.pair.token, pairAddress);
+  });
 
   /** Draw `target` as a code, unless it has changed again by the time it's ready. */
   function drawQr(target: string | null, set: (svg: string | null) => void, fail: (msg: string) => void) {
@@ -1719,33 +1722,23 @@
     );
     return () => { stale = true; };
   }
-  $effect(() => drawQr(showQr ? pairTarget : null, (svg) => (portalQrSvg = svg), (msg) => (portalErr = msg)));
-  $effect(() => drawQr(showPersonQr ? personTarget : null, (svg) => (personQrSvg = svg), (msg) => (personErr = msg)));
-  // A link copied before the address changed is no longer the one to send.
-  $effect(() => { pairTarget; pairLinkCopied = false; });
-  $effect(() => { personTarget; personLinkCopied = false; });
+  $effect(() => drawQr(flowTarget, (svg) => (flowQr = svg), (msg) => (personErr = msg)));
+  // A link copied before the address changed is no longer the one to send. The
+  // backend's key is the same, so `copied` still says it may be in someone's hands.
+  let copiedLink = $state<string | null>(null);
 
-  // ---- phone setup checklist ----
+  // ---- connecting this computer ----
   // Most people set this up alone, and every step that can go wrong is outside
   // Field Notes (Tailscale, the tailnet's admin page). So: one list, ticked from
   // what's actually true right now, with the fix for the first unticked step.
+  // It shows under This computer, and inside a flow that can't go on without it.
   type SetupStep = { key: string; label: string; done: boolean };
-  // The phone has used its key at least once: the only proof the scan worked.
-  const phonePaired = $derived(pairedId != null || devices.some((d) => d.person === 1 && d.last_seen));
   // This computer is on the tailnet and answering there.
   const computerConnected = $derived(!!ts?.signed_in && !!ts?.https_enabled && !!ts?.serving);
-  // With the built-in Tailscale, the whole path is four steps, and only the first
-  // happens on this computer. Steps 2 and 3 happen on the phone, where we can't
-  // see; they tick together with step 4, when the phone first uses its key.
+  /** A new device could reach this computer right now. */
+  const reachable = $derived(portal.running && computerConnected);
   const builtinSteps = $derived<SetupStep[]>([
-    { key: "connect", label: "Connect this computer", done: computerConnected },
-    { key: "phone-app", label: "Install Tailscale on your phone", done: phonePaired },
-    {
-      key: "phone-signin",
-      label: ts?.login ? `Sign in on your phone with the same account: ${ts.login}` : "Sign in on your phone with the same account",
-      done: phonePaired,
-    },
-    { key: "scan", label: "Scan the code with your phone's camera", done: phonePaired },
+    { key: "connect", label: "Connect this computer", done: reachable },
   ]);
   const appSteps = $derived<SetupStep[]>([
     { key: "install", label: "Install Tailscale on this computer", done: !!ts?.installed },
@@ -1753,15 +1746,9 @@
     { key: "https", label: "Turn on HTTPS for your tailnet", done: !!ts?.https_enabled },
     { key: "access", label: "Turn on device access", done: portal.running },
     { key: "publish", label: "Publish to your tailnet", done: !!ts?.serving },
-    { key: "pair", label: "Pair your phone", done: devices.some((d) => d.person === 1) },
   ]);
   const setupSteps = $derived(ts?.builtin ? builtinSteps : appSteps);
   const setupNext = $derived(setupSteps.find((st) => !st.done)?.key ?? null);
-  // Once this computer is connected, the three phone steps are all live at once:
-  // they're done in a row on the phone, not one at a time here.
-  const setupActive = (key: string) =>
-    ts?.builtin && computerConnected && !phonePaired ? key !== "connect" : key === setupNext;
-  let setupOpen = $state(false);
   let setupChecking = $state(false);
   async function recheckSetup() {
     setupChecking = true;
@@ -1779,9 +1766,6 @@
   // The sign-in page is opened once per link, not on every status poll.
   let openedAuthUrl: string | null = null;
   let storeQr = $state<{ ios: string; android: string } | null>(null);
-  // Pairing from step 4 shows its code in the step, not in "Pair a device" below.
-  let setupPairing = $state(false);
-
   /** "Connect this computer": device access on, the built-in Tailscale started,
    *  and Tailscale's sign-in page opened in the browser as soon as it exists. */
   async function connectBuiltin() {
@@ -1800,7 +1784,7 @@
   // While the built-in Tailscale is getting going (starting, waiting for sign-in,
   // fetching its certificate), follow it closely so each step ticks on its own.
   $effect(() => {
-    const following = tab === "data" && settingsSection === "devices" && !!ts?.builtin && portal.running && (!computerConnected || connecting);
+    const following = tab === "data" && (settingsSection === "people" || settingsSection === "server") && !!ts?.builtin && portal.running && (!computerConnected || connecting);
     if (!following) return;
     const id = setInterval(async () => {
       try { ts = await portalTailscale(); } catch {}
@@ -1823,14 +1807,6 @@
     };
   }
 
-  /** Step 4: make this phone's key and show it as a code, right in the step. */
-  async function pairFromSetup() {
-    await doPair();
-    if (!pairing) return;
-    setupPairing = true;
-    showQr = true;
-  }
-
   async function disconnectBuiltin() {
     portalErr = null;
     try { ts = await portalUnserve(); } catch (e) { portalErr = e instanceof Error ? e.message : String(e); }
@@ -1846,17 +1822,9 @@
     portalErr = null;
     try {
       ts = await tailnetUseApp(useApp);
-      donePairing();
     } catch (e) {
       portalErr = e instanceof Error ? e.message : String(e);
     }
-  }
-
-  let pairInput = $state<HTMLInputElement | null>(null);
-  function startPairFromChecklist() {
-    if (!pairName.trim()) pairName = "Phone";
-    pairInput?.scrollIntoView({ behavior: "smooth", block: "center" });
-    pairInput?.focus();
   }
 
   async function togglePortal() {
@@ -1864,95 +1832,127 @@
     try {
       portal = portal.running ? await portalDisable() : await portalEnable();
       ts = await portalTailscale();
-      showQr = false;
-      showPersonQr = false;
     } catch (e) {
       portalErr = e instanceof Error ? e.message : String(e);
     }
   }
 
-  async function doPair() {
-    portalErr = null;
+  // ---- adding a person, or a device ----
+  // One flow for everyone, so there's one place to learn. The key is made only when
+  // its code is asked for, and goes away again if nobody used or copied it.
+  function addPersonFlow() {
+    personErr = null;
+    removingPerson = null;
+    flow = { kind: "person", step: "name", who: null, name: "", pair: null, copied: false };
+  }
+
+  /** A device for `who`, or for the owner. Someone who has never connected one
+   *  still needs the Tailscale invite, so they pick up at that step. */
+  function addDeviceFlow(who: PersonInfo | null) {
+    personErr = null;
+    removingPerson = null;
+    const first = !!who && !who.has_journal && !hasConnected(who.id);
+    flow = {
+      kind: first ? "person" : "device",
+      step: first ? "invite" : "name",
+      who,
+      name: who ? `${who.name}'s ${first ? "phone" : "new device"}` : "",
+      pair: null,
+      copied: false,
+    };
+  }
+
+  async function saveNewPerson() {
+    if (!flow || flowBusy) return;
+    personErr = null;
+    flowBusy = true;
     try {
-      pairing = await portalPair(pairName.trim() || "Phone");
-      pairName = "";
-      pairedId = null;
-      pairLinkCopied = false;
-      showQr = false;
+      const who = await personAdd(flow.name);
+      people = await peopleList();
+      if (flow) flow = { ...flow, who, name: `${who.name}'s phone`, step: "invite" };
+    } catch (e) {
+      personErr = e instanceof Error ? e.message : String(e);
+    } finally {
+      flowBusy = false;
+    }
+  }
+
+  async function showPairCode() {
+    if (!flow || flowBusy) return;
+    personErr = null;
+    flowBusy = true;
+    const mine = flow;
+    try {
+      const pair = await portalPair(flow.name.trim() || "Phone", flow.who?.id);
+      // Left while the key was being made: nobody has seen it.
+      if (flow !== mine) await portalRevoke(pair.device.id);
+      else flow = { ...flow, pair, copied: false, step: "code" };
       devices = await portalDevices();
     } catch (e) {
-      portalErr = e instanceof Error ? e.message : String(e);
+      personErr = e instanceof Error ? e.message : String(e);
+    } finally {
+      flowBusy = false;
     }
   }
 
-  async function copyPairLink() {
-    if (!pairTarget) return;
-    await navigator.clipboard.writeText(pairTarget);
-    pairLinkCopied = true;
+  async function copyFlowLink() {
+    if (!flow || !flowTarget) return;
+    const link = flowTarget;
+    await navigator.clipboard.writeText(link);
+    copiedLink = link;
+    if (flow) flow.copied = true;
   }
 
-  /** Finished pairing: drop the token from the screen for good. */
-  function donePairing() {
-    setupPairing = false;
-    pairing = null;
-    showQr = false;
-    pairLinkCopied = false;
+  /** Drop the key from the screen for good. One that was only ever a code on this
+   *  screen, and that nothing used, is un-paired too; a copied link may be on its
+   *  way to someone, so it's kept and shows as waiting. */
+  async function endFlow() {
+    const f = flow;
+    flow = null;
+    copiedLink = null;
+    if (!f?.pair) return;
+    try {
+      const id = f.pair.device.id;
+      devices = await portalDevices();
+      if (!f.copied && pairedId !== id && devices.some((d) => d.id === id && !d.last_seen)) {
+        devices = await portalRevoke(id);
+      }
+    } catch (e) {
+      personErr = e instanceof Error ? e.message : String(e);
+    }
   }
+  // A key never stays up behind another screen.
+  $effect(() => {
+    if (flow && (tab !== "data" || settingsSection !== "people")) untrack(() => endFlow());
+  });
+  const flowPaired = $derived(!!flow?.pair && pairedId === flow.pair.device.id);
 
   async function revokeDevice(d: DeviceInfo) {
-    if (!confirm(`Un-pair “${d.name}”? It stops reaching this journal immediately. You can pair it again later.`)) return;
+    if (!confirm(`Un-pair “${d.name}”? It stops reaching ${d.person === 1 ? "your" : `${personOf(d.person)}'s`} journal immediately. You can pair it again later.`)) return;
     devices = await portalRevoke(d.id);
-    if (pairing?.device.id === d.id) donePairing();
-    if (personPairing?.pair.device.id === d.id) donePersonPairing();
   }
 
   // ---- People: more than one person on this server ----
   const personOf = (id: number) => people.find((p) => p.id === id)?.name ?? "someone removed";
-  const deviceCount = (id: number) => devices.filter((d) => d.person === id).length;
+  const devicesOf = (id: number) => devices.filter((d) => d.person === id);
+  const hasConnected = (id: number) => devicesOf(id).some((d) => d.last_seen);
+  // Every card shows its devices until there are enough people to make that a long
+  // scroll; then each opens on its own.
+  const OPEN_CARDS_UP_TO = 8;
+  const foldCards = $derived(people.length + 1 > OPEN_CARDS_UP_TO);
+  let openCards = $state<number[]>([]);
+  const cardOpen = (id: number) => !foldCards || openCards.includes(id);
+  const toggleCard = (id: number) => (openCards = openCards.includes(id) ? openCards.filter((x) => x !== id) : [...openCards, id]);
+  function personSummary(id: number, p: PersonInfo | null): string {
+    const n = devicesOf(id).length;
+    const count = n ? `${n} ${n === 1 ? "device" : "devices"}` : "No devices yet";
+    if (!p) return count;
+    return !p.has_journal && !hasConnected(id) ? "Setup not finished" : `${count}, ${personState(p)}`;
+  }
   function personState(p: PersonInfo): string {
     if (!p.has_journal) return "waiting for them to choose a password";
-    if (!p.unlocked) return "locked";
-    return p.remembered ? "unlocked, kept unlocked on this server" : "unlocked";
-  }
-
-  async function addPerson() {
-    personErr = null;
-    try {
-      const p = await personAdd(personName);
-      personName = "";
-      people = await peopleList();
-      await pairForPerson(p);
-    } catch (e) {
-      personErr = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  /** Their first device, or a replacement for a lost one. */
-  async function pairForPerson(p: PersonInfo) {
-    personErr = null;
-    try {
-      const n = deviceCount(p.id);
-      const pair = await portalPair(n ? `${p.name}'s new device` : `${p.name}'s phone`, p.id);
-      personPairing = { who: p, pair, first: n === 0 };
-      showPersonQr = false;
-      personLinkCopied = false;
-      pairedId = null;
-      devices = await portalDevices();
-    } catch (e) {
-      personErr = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  async function copyPersonLink() {
-    if (!personTarget) return;
-    await navigator.clipboard.writeText(personTarget);
-    personLinkCopied = true;
-  }
-
-  function donePersonPairing() {
-    personPairing = null;
-    showPersonQr = false;
-    personLinkCopied = false;
+    if (!p.unlocked) return "journal locked";
+    return p.remembered ? "journal kept unlocked on this server" : "journal unlocked";
   }
 
   async function removePerson(p: PersonInfo) {
@@ -1962,14 +1962,13 @@
       devices = await portalDevices();
       removingPerson = null;
       removeTyped = "";
-      if (personPairing?.who.id === p.id) donePersonPairing();
     } catch (e) {
       personErr = e instanceof Error ? e.message : String(e);
     }
   }
 
   function whenSeen(unix: number | null): string {
-    if (!unix) return "never connected";
+    if (!unix) return "waiting to connect";
     const mins = Math.round((Date.now() / 1000 - unix) / 60);
     if (mins < 2) return "active just now";
     if (mins < 60) return `last seen ${mins} min ago`;
@@ -2445,7 +2444,7 @@
           class="remote-pill"
           class:off={!remote.online}
           title={remote.online ? `Your journal lives on ${remote.server}` : `Can't reach ${remote.server}`}
-          onclick={() => goTab("data", "devices")}
+          onclick={() => goTab("data", "server")}
         >
           <span class="remote-dot" class:off={!remote.online} aria-hidden="true"></span>
           {remote.online ? `Journal on ${serverName}` : `${serverName} unreachable`}{remote.pending ? ` · ${remote.pending} waiting` : ""}{remote.failed.length ? ` · ${remote.failed.length} not saved` : ""}
@@ -3016,7 +3015,7 @@
                   </li>
                   {#if !remote.connected}
                     <li>
-                      <strong>Want it on your phone?</strong> <button class="link-inline" onclick={() => goTab("data", "devices")}>Set up your phone</button>
+                      <strong>Want it on your phone?</strong> <button class="link-inline" onclick={() => goTab("data", "people")}>Set up your phone</button>
                       in Settings. It walks you through each step.
                     </li>
                   {/if}
@@ -3374,25 +3373,220 @@
         </section>
       {/if}
 
-      {#if settingsSection === "devices"}
+      {#snippet storeCodes()}
+        {#if storeQr}
+          <div class="store-qrs">
+            <figure><div class="qr">{@html storeQr.ios}</div><figcaption>iPhone (App Store)</figcaption></figure>
+            <figure><div class="qr">{@html storeQr.android}</div><figcaption>Android (Google Play)</figcaption></figure>
+          </div>
+        {:else}
+          <button type="button" class="link-btn" onclick={showStoreCodes}>Show codes to download Tailscale</button>
+        {/if}
+      {/snippet}
+
+      {#snippet portalProblem()}
+        {#if portalErr}
+          <!-- Tailscale's approval link (Serve or HTTPS not yet enabled for the
+               tailnet) is the fix, so it's a button, not text to copy. -->
+          {@const approve = portalErr.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0]}
+          <p class="notice bad-notice">
+            {portalErr}
+            {#if approve}<br /><button class="primary small-btn" onclick={() => openUrl(approve)}>Open the approval page</button>{/if}
+          </p>
+        {/if}
+      {/snippet}
+
+      <!-- What's left before another device can reach this computer. Shown under This
+           computer, and in the add flow when it can't go on without it. -->
+      {#snippet connectSteps()}
+        {#if ts != null}
+          <div class="setup">
+            <div class="setup-head">
+              <h3>Let other devices reach this computer</h3>
+              <button class="ghost small-btn" disabled={setupChecking} onclick={recheckSetup}>{setupChecking ? "Checking…" : "Check again"}</button>
+            </div>
+        <ol class="setup-steps">
+          {#each setupSteps as st, n}
+            {@const active = !st.done && st.key === setupNext}
+            <li class:done={st.done} class:next={active}>
+              <span class="setup-mark" aria-hidden="true">{st.done ? "✓" : n + 1}</span>
+              <div>
+                <span class="setup-label">{st.label}<span class="visually-hidden">{st.done ? " (done)" : active ? " (next)" : ""}</span></span>
+                {#if active}
+                  <div class="setup-fix small">
+                    {#if st.key === "connect"}
+                      {#if !ts.installed}
+                        <p>This copy of Field Notes is missing its built-in Tailscale. Reinstall Field Notes{ts.app_available ? ", or use the Tailscale app that's already on this computer" : ""}.</p>
+                        {#if ts.app_available}
+                          <button class="primary small-btn" onclick={() => switchTailscale(true)}>Use the Tailscale app</button>
+                        {/if}
+                      {:else if ts.signed_in && !ts.https_enabled}
+                        <p>Signed in as <strong>{ts.login ?? "you"}</strong>. One last switch: your Tailscale account needs secure (HTTPS) connections turned on. It's off on new accounts and only needs doing once.</p>
+                        <p>On the page this opens, find <strong>HTTPS Certificates</strong> and click <strong>Enable HTTPS</strong>. If it asks you to turn on MagicDNS first, do that too. Then come back here.</p>
+                        <button class="primary small-btn" onclick={() => openUrl("https://login.tailscale.com/admin/dns")}>Open Tailscale's DNS settings</button>
+                      {:else if ts.signed_in}
+                        <p>Signed in as <strong>{ts.login ?? "you"}</strong>. Setting up a secure connection; the first time takes a few seconds.</p>
+                      {:else if ts.auth_url}
+                        <p>Sign in on the Tailscale page that opened in your browser, with Google, Apple, Microsoft or GitHub. No account yet? Signing in creates one. Then come back here: this step ticks by itself.</p>
+                        <button class="ghost small-btn" onclick={() => openUrl(ts!.auth_url!)}>Open the sign-in page again</button>
+                      {:else if connecting}
+                        <p>Starting Tailscale…</p>
+                      {:else}
+                        <p>Other devices reach this computer through <strong>Tailscale</strong>, a free, private connection. It's built into Field Notes, so there's nothing to install here. Tailscale can see which devices are connected, never what's in a journal.</p>
+                        <button class="primary small-btn" onclick={connectBuiltin}>Connect</button>
+                        <p class="muted">Opens Tailscale's sign-in page in your browser. Sign in with Google, Apple, Microsoft or GitHub; no account yet? Signing in creates one.</p>
+                      {/if}
+                      {#if ts.problem}<p class="muted">Tailscale said: {ts.problem}</p>{/if}
+                    {:else if st.key === "install"}
+                      <p>Tailscale is a free app that privately links your own devices. It's what carries the connection between this computer and your phone, encrypted.</p>
+                      <button class="primary small-btn" onclick={() => openUrl("https://tailscale.com/download")}>Download Tailscale</button>
+                    {:else if st.key === "signin"}
+                      <p>Open Tailscale and sign in{isMac ? " (its icon is at the top of the screen, next to the clock)" : ""}. Use the same account you'll use on your phone.</p>
+                    {:else if st.key === "https"}
+                      <p>Tailscale only lets this computer publish once HTTPS is on for your tailnet. It's off on a new tailnet, and it's a one-time switch.</p>
+                      <p>On the page this opens, find <strong>HTTPS Certificates</strong> and click <strong>Enable HTTPS</strong>. If it asks you to turn on MagicDNS first, do that too.</p>
+                      <button class="primary small-btn" onclick={() => openUrl("https://login.tailscale.com/admin/dns")}>Open Tailscale's DNS settings</button>
+                    {:else if st.key === "access"}
+                      <p>This lets your devices reach the journal while Field Notes is running here. It listens only on this computer until the next step.</p>
+                      <button class="primary small-btn" onclick={togglePortal}>Turn on device access</button>
+                    {:else if st.key === "publish"}
+                      <p>Makes this computer reachable from devices on your tailnet, and nowhere else. Nothing is opened to the internet or your home network.</p>
+                      <button class="primary small-btn" disabled={serving} onclick={toggleServe}>{serving ? "Publishing…" : "Publish to my tailnet"}</button>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ol>
+            {#if ["install", "signin", "https"].includes(setupNext ?? "")}
+              <p class="muted small">Come back here when that's done; this list updates by itself.</p>
+            {/if}
+          </div>
+        {/if}
+      {/snippet}
+
+      {#snippet deviceRows(id: number)}
+        {#each devicesOf(id) as d (d.id)}
+          <li>
+            <span class="device-name">{d.name} <span class="muted small">{whenSeen(d.last_seen)}</span></span>
+            <button class="link-btn" aria-label="Un-pair {d.name}" onclick={() => revokeDevice(d)}>Un-pair</button>
+          </li>
+        {/each}
+      {/snippet}
+
+      {#snippet personCard(id: number, p: PersonInfo | null)}
+        {@const unfinished = !!p && !p.has_journal && !hasConnected(id)}
+        <section class="person-card" aria-label={p?.name ?? "You"}>
+          <div class="person-head">
+            <div>
+              <h3>{p?.name ?? "You"}</h3>
+              <p class="muted small">{personSummary(id, p)}</p>
+            </div>
+            <div class="person-actions">
+              {#if foldCards && devicesOf(id).length}
+                <button class="link-btn" aria-expanded={cardOpen(id)} onclick={() => toggleCard(id)}>{cardOpen(id) ? "Hide devices" : "Show devices"}</button>
+              {/if}
+              {#if p}
+                <button class="link-btn" aria-label="Remove {p.name}" onclick={() => { removingPerson = removingPerson === p.id ? null : p.id; removeTyped = ""; }}>Remove</button>
+              {/if}
+              <button class="ghost small-btn" aria-label={unfinished ? `Finish setup for ${p?.name}` : `Add a device for ${p?.name ?? "you"}`} onclick={() => addDeviceFlow(p)}>{unfinished ? "Finish setup" : "Add a device"}</button>
+            </div>
+          </div>
+          {#if p && removingPerson === p.id}
+            <div class="person-remove">
+                      <form onsubmit={(e) => { e.preventDefault(); removePerson(p); }}>
+                        <p class="small">
+                          <strong>This deletes {p.name}'s journal and un-pairs all their devices.</strong> It can't be undone,
+                          and because their journal is encrypted with their password, nobody can open it first to check
+                          what's in it or keep a copy. If they want to keep any entries, they can export them one at a time from their own phone first.
+                        </p>
+                        <label class="small" for="remove-{p.id}">Type <strong>{p.name}</strong> to confirm</label>
+                        <span class="remote-form">
+                          <input id="remove-{p.id}" bind:value={removeTyped} autocomplete="off" />
+                          <button class="danger-btn" type="submit" disabled={removeTyped.trim().toLowerCase() !== p.name.toLowerCase()}>Remove {p.name}</button>
+                          <button class="ghost small-btn" type="button" onclick={() => (removingPerson = null)}>Cancel</button>
+                        </span>
+                      </form>
+            </div>
+          {/if}
+          {#if cardOpen(id) && devicesOf(id).length}
+            <ul class="person-devices">{@render deviceRows(id)}</ul>
+          {/if}
+        </section>
+      {/snippet}
+
+      {#snippet tagging()}
+        {#if tagWho.length}
+          <details class="more setting-row">
+            <summary><strong>Dose tagging</strong><span class="muted small">Choose who can tag you in a dose.</span></summary>
+            <p class="muted small">
+              When you both allow it, you can tag each other in a dose. They get a copy of that one dose to add to their
+              own journal or decline. Neither of you sees the rest of the other's journal.
+            </p>
+            <ul class="device-list">
+              {#each tagWho as p (p.id)}
+                <li class="person-row">
+                  <label>
+                    <input type="checkbox" checked={p.you_allow} onchange={(e) => setTagAllow(p, e.currentTarget.checked)} />
+                    Let {p.name} tag me
+                  </label>
+                  <span class="muted small">
+                    {#if p.you_allow && p.they_allow}You can tag each other.{:else if p.they_allow}{p.name} lets you tag them.{:else if p.you_allow}Waiting for {p.name} to allow it too.{/if}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+            <!-- Connected to a server, this renames whoever this computer is paired as there. -->
+            <form class="remote-form" onsubmit={(e) => { e.preventDefault(); saveOwnerTagName(); }}>
+              <label class="small" for="tag-owner-name">Your name, as others here see it</label>
+              <input
+                id="tag-owner-name"
+                bind:value={tagOwnerDraft}
+                placeholder={remote.connected ? myTagName : tagOwnerName}
+                autocomplete="off"
+                maxlength="40"
+              />
+              <button class="ghost small-btn" type="submit" disabled={!tagOwnerDraft.trim()}>Save</button>
+            </form>
+            {#if tagOut.length}
+              <h3>Tags you sent</h3>
+              <ul class="device-list">
+                {#each tagOut as t (t.id)}
+                  <li>
+                    {t.substance_name} to {t.to_name}
+                    <span class="muted small">· {fmtDate(t.taken_at)} · {t.status === "waiting" ? "waiting" : t.status === "accepted" ? "added" : "declined"}</span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <p class="muted small">Waiting tags are kept only while the server is running, so a restart clears them.</p>
+            {#if tagErr}<p class="notice bad-notice">{tagErr}</p>{/if}
+          </details>
+        {/if}
+      {/snippet}
+
+      {#snippet remoteCard()}
         <section class="card">
           <h2>Use another computer as your server <span class="off-badge" class:on={remote.connected}>{remote.connected ? "on" : "off"}</span></h2>
           {#if !remote.connected}
             <p class="muted small">
-              Keep one journal on a computer that stays on — a desktop at home, say — and have this one read
-              and write there over your <strong>tailnet</strong>, the same way a phone does. Pair this
-              computer on the server (Settings → Devices &amp; sync → Pair a device), copy the link it
-              shows, and paste it here.
+              Keep your journal on a computer that stays on, and read and write it from this one. On that computer,
+              add this one under People &amp; devices, copy the link and paste it here.
             </p>
-            <p class="muted small">
-              If the server can't be reached, new experiences, doses and timeline notes still save here and are
-              sent the moment it's back; the interaction checker and crisis resources keep working on this
-              computer. Editing and deleting wait for the connection. Entries already on this computer stay
-              here, hidden while you're connected — once connected, <strong>Sync journal to server</strong>
-              copies them over.
-            </p>
+            <details class="more small">
+              <summary>What happens if it can't be reached?</summary>
+              <p class="muted">
+                New experiences, doses and timeline notes save here and are sent when it's back. The interaction
+                checker and crisis resources keep working. Editing and deleting wait for the connection.
+              </p>
+              <p class="muted">
+                Entries already on this computer stay here, hidden while you're connected. Once connected,
+                <strong>Sync journal to server</strong> copies them over.
+              </p>
+            </details>
             {#if portal.running}
-              <p class="muted small">⚠️ This computer is serving its own journal right now. Turn off device access below first.</p>
+              <p class="muted small">⚠️ This computer is serving its own journal right now. Turn off device access above first.</p>
             {:else}
               <form class="remote-form" onsubmit={(e) => { e.preventDefault(); connectRemote(); }}>
                 <input
@@ -3406,7 +3600,7 @@
                   {remoteBusy ? "Connecting…" : "Connect"}
                 </button>
               </form>
-              <p class="muted small">The link is a key to your journal — it's hidden as you paste it, and stored only inside this computer's journal.</p>
+              <p class="muted small">The link is a key to your journal. It's hidden as you paste it, and stored only inside this computer's journal.</p>
             {/if}
           {:else}
             <p class="small remote-line">
@@ -3463,214 +3657,238 @@
           {/if}
           {#if remoteErr && !remote.connected}<p class="notice bad-notice">{remoteErr}</p>{/if}
         </section>
+      {/snippet}
 
-        <section class="card">
-          <h2>Devices &amp; server <span class="off-badge" class:on={portal.running}>{portal.running ? "on" : "off"}</span></h2>
-          {#if remote.connected}
-            <p class="muted small">
-              This computer uses {serverName} as its journal, so it doesn't serve one of its own. Pair your
-              phone with {serverName} instead.
+      {#if settingsSection === "people"}
+        {#if remote.connected}
+          <section class="card">
+            <h2>People &amp; devices</h2>
+            <p class="muted">
+              Your journal lives on {serverName}, so people and devices are added there, in Field Notes on that computer.
             </p>
-          {:else}
-          <p class="muted small">
-            Optional. Field Notes is an offline, on-device app and it stays that way unless you turn this
-            on: it lets your phone — or another computer — on your <strong>tailnet</strong> reach this
-            journal while the app is running here.
-          </p>
-          <p class="muted small">
-            The server listens on <strong>127.0.0.1 only</strong>, so nothing is exposed to your local
-            network; Tailscale is what carries it to your devices, encrypted. Every device has its own key,
-            which you can revoke on its own, and nothing is served while the journal is locked. Your data
-            still never reaches a third party.
-          </p>
+            {@render tagging()}
+          </section>
+        {:else if flow}
+          {@const who = flow.who?.name ?? null}
+          <section class="card add-flow">
+            <button class="link-btn" onclick={endFlow}>← People &amp; devices</button>
+            <h2>{flow.kind === "person" ? "Add a person" : who ? `Add a device for ${who}` : "Add a device"}</h2>
+            {#if flow.kind === "person"}
+              <ol class="flow-steps">
+                {#each [["name", "Name"], ["invite", "Invite"], ["code", "Connect phone"]] as [key, label], n (key)}
+                  <li class:on={flow.step === key} aria-current={flow.step === key ? "step" : undefined}>{n + 1}. {label}</li>
+                {/each}
+              </ol>
+            {/if}
+            {@render portalProblem()}
 
-          {#if ts != null}
-            {@const allDone = setupNext === null}
-            <div class="setup" class:done={allDone}>
-              <div class="setup-head">
-                <h3>{allDone ? "Your phone is set up" : "Set up your phone"}</h3>
-                {#if allDone}
-                  <button class="link" onclick={() => (setupOpen = !setupOpen)}>{setupOpen ? "Hide steps" : "Show steps"}</button>
-                {:else}
-                  <button class="ghost small-btn" disabled={setupChecking} onclick={recheckSetup}>{setupChecking ? "Checking…" : "Check again"}</button>
-                {/if}
-              </div>
-              {#if !allDone || setupOpen}
-                <ol class="setup-steps">
-                  {#each setupSteps as st, n}
-                    {@const active = !st.done && setupActive(st.key)}
-                    <li class:done={st.done} class:next={active}>
-                      <span class="setup-mark" aria-hidden="true">{st.done ? "✓" : n + 1}</span>
-                      <div>
-                        <span class="setup-label">{st.label}<span class="visually-hidden">{st.done ? " (done)" : active ? " (next)" : ""}</span></span>
-                        {#if active}
-                          <div class="setup-fix small">
-                            {#if st.key === "connect"}
-                              {#if !ts.installed}
-                                <p>This copy of Field Notes is missing its built-in Tailscale. Reinstall Field Notes{ts.app_available ? ", or use the Tailscale app that's already on this computer" : ""}.</p>
-                                {#if ts.app_available}
-                                  <button class="primary small-btn" onclick={() => switchTailscale(true)}>Use the Tailscale app</button>
-                                {/if}
-                              {:else if ts.signed_in && !ts.https_enabled}
-                                <p>Signed in as <strong>{ts.login ?? "you"}</strong>. One last switch: your Tailscale account needs secure (HTTPS) connections turned on. It's off on new accounts and only needs doing once.</p>
-                                <p>On the page this opens, find <strong>HTTPS Certificates</strong> and click <strong>Enable HTTPS</strong>. If it asks you to turn on MagicDNS first, do that too. Then come back here.</p>
-                                <button class="primary small-btn" onclick={() => openUrl("https://login.tailscale.com/admin/dns")}>Open Tailscale's DNS settings</button>
-                              {:else if ts.signed_in}
-                                <p>Signed in as <strong>{ts.login ?? "you"}</strong>. Setting up a secure connection; the first time takes a few seconds.</p>
-                              {:else if ts.auth_url}
-                                <p>Sign in on the Tailscale page that opened in your browser, with Google, Apple, Microsoft or GitHub. No account yet? Signing in creates one. Then come back here: this step ticks by itself.</p>
-                                <button class="ghost small-btn" onclick={() => openUrl(ts!.auth_url!)}>Open the sign-in page again</button>
-                              {:else if connecting}
-                                <p>Starting Tailscale…</p>
-                              {:else}
-                                <p>Your phone reaches this computer through <strong>Tailscale</strong>, a free, private connection between your own devices. It's built into Field Notes, so there's nothing to install here. Tailscale can see which of your devices are connected, never what's in your journal.</p>
-                                <button class="primary small-btn" onclick={connectBuiltin}>Connect</button>
-                                <p class="muted">Opens Tailscale's sign-in page in your browser. Sign in with Google, Apple, Microsoft or GitHub; no account yet? Signing in creates one.</p>
-                              {/if}
-                              {#if ts.problem}<p class="muted">Tailscale said: {ts.problem}</p>{/if}
-                            {:else if st.key === "phone-app"}
-                              <p>Get <strong>Tailscale</strong> from the App Store or Google Play. It's free.</p>
-                              {#if storeQr}
-                                <div class="store-qrs">
-                                  <figure><div class="qr">{@html storeQr.ios}</div><figcaption>iPhone (App Store)</figcaption></figure>
-                                  <figure><div class="qr">{@html storeQr.android}</div><figcaption>Android (Google Play)</figcaption></figure>
-                                </div>
-                              {:else}
-                                <button class="ghost small-btn" onclick={showStoreCodes}>Show download codes</button>
-                              {/if}
-                            {:else if st.key === "phone-signin"}
-                              <p>Open Tailscale on your phone and sign in{ts.login ? ` as ${ts.login}` : ""}. It has to be <strong>the same account</strong> as this computer: signing in with a different one (say Google here, Apple there) is the most common reason a phone can't connect.</p>
-                              <p>Allow the VPN when your phone asks, and check that Tailscale says <strong>Connected</strong>.</p>
-                            {:else if st.key === "scan"}
-                              {#if setupPairing && pairing}
-                                {#if showQr && portalQrSvg}<div class="qr">{@html portalQrSvg}</div>{/if}
-                                <p>Field Notes opens on your phone, already set up. To keep it as an app, use <strong>Share → Add to Home Screen</strong>.</p>
-                                <p class="muted"><strong>This code is a key</strong>: whoever scans it can read and write this journal. Don't photograph it. It disappears when you press Done.</p>
-                                <button class="ghost small-btn" onclick={donePairing}>Done</button>
-                              {:else}
-                                <p>Field Notes opens on your phone, already set up. Nothing to type.</p>
-                                <button class="primary small-btn" onclick={pairFromSetup}>Show the code</button>
-                              {/if}
-                            {:else if st.key === "install"}
-                              <p>Tailscale is a free app that privately links your own devices. It's what carries the connection between this computer and your phone, encrypted.</p>
-                              <button class="primary small-btn" onclick={() => openUrl("https://tailscale.com/download")}>Download Tailscale</button>
-                            {:else if st.key === "signin"}
-                              <p>Open Tailscale and sign in{isMac ? " (its icon is at the top of the screen, next to the clock)" : ""}. Use the same account you'll use on your phone.</p>
-                            {:else if st.key === "https"}
-                              <p>Tailscale only lets this computer publish once HTTPS is on for your tailnet. It's off on a new tailnet, and it's a one-time switch.</p>
-                              <p>On the page this opens, find <strong>HTTPS Certificates</strong> and click <strong>Enable HTTPS</strong>. If it asks you to turn on MagicDNS first, do that too.</p>
-                              <button class="primary small-btn" onclick={() => openUrl("https://login.tailscale.com/admin/dns")}>Open Tailscale's DNS settings</button>
-                            {:else if st.key === "access"}
-                              <p>This lets your devices reach the journal while Field Notes is running here. It listens only on this computer until the next step.</p>
-                              <button class="primary small-btn" onclick={togglePortal}>Turn on device access</button>
-                            {:else if st.key === "publish"}
-                              <p>Makes this computer reachable from devices on your tailnet, and nowhere else. Nothing is opened to the internet or your home network.</p>
-                              <button class="primary small-btn" disabled={serving} onclick={toggleServe}>{serving ? "Publishing…" : "Publish to my tailnet"}</button>
-                            {:else if st.key === "pair"}
-                              <p>Install Tailscale on your phone and sign in with the same account. Then pair it below and scan the code with the phone's camera.</p>
-                              <button class="primary small-btn" onclick={startPairFromChecklist}>Pair a phone</button>
-                            {/if}
-                          </div>
-                        {/if}
-                      </div>
-                    </li>
-                  {/each}
-                </ol>
-                {#if !allDone && ["install", "signin", "https"].includes(setupNext ?? "")}
-                  <p class="muted small">Come back here when that's done; this list updates by itself.</p>
-                {/if}
-              {/if}
-            </div>
-          {/if}
-
-          {#if portalErr}
-            <!-- Tailscale's approval link (Serve or HTTPS not yet enabled for the
-                 tailnet) is the fix, so it's a button, not text to copy. -->
-            {@const approve = portalErr.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0]}
-            <p class="notice bad-notice">
-              {portalErr}
-              {#if approve}<br /><button class="primary small-btn" onclick={() => openUrl(approve)}>Open the approval page</button>{/if}
-            </p>
-          {/if}
-
-          {#if portal.running || !ts?.builtin}
-            <button
-              class="primary small-btn"
-              onclick={togglePortal}
-              disabled={!portal.running && ts != null && !ts.installed}
-            >
-              {portal.running ? "Turn off device access" : "Turn on device access"}
-            </button>
-          {/if}
-          {#if !portal.running && ts != null && !ts.installed && !ts.builtin}
-            <p class="muted small">Install and sign into Tailscale first — there's no point serving this where only this machine can reach it.</p>
-          {/if}
-
-          {#if portal.running}
-            <div class="sec-block">
-              <h3>Your tailnet</h3>
-              {#if ts?.builtin}
-                {#if ts.serving}
-                  <p class="muted small">
-                    Connected to Tailscale as <strong>{ts.login ?? "you"}</strong>, at <strong>{ts.url}</strong>. Only
-                    devices signed in to that account can reach it, and every request still needs a paired device's key.
-                  </p>
-                {:else if ts.signed_in}
-                  <p class="muted small">Signed in to Tailscale as <strong>{ts.login ?? "you"}</strong>, but not answering on your tailnet.</p>
-                  <button class="primary small-btn" onclick={connectBuiltin}>Connect</button>
-                {:else}
-                  <p class="muted small">Not connected to Tailscale. Use <strong>Connect</strong> in the steps above.</p>
-                {/if}
+            {#if flow.step === "name" && flow.kind === "person"}
+              <form class="flow-body" onsubmit={(e) => { e.preventDefault(); saveNewPerson(); }}>
+                <label for="flow-person">Their name</label>
+                <input id="flow-person" placeholder="e.g. Sam" maxlength="40" autocomplete="off" bind:value={flow.name} />
+                <p class="muted small">
+                  They get their own journal on this computer, locked with a password only they choose. You can't open it.
+                  If you remove them later, it's deleted.
+                </p>
                 <div class="row-actions">
-                  {#if ts.serving}<button class="ghost small-btn" onclick={disconnectBuiltin}>Disconnect</button>{/if}
-                  {#if ts.signed_in}<button class="ghost small-btn" onclick={signOutBuiltin}>Sign out of Tailscale</button>{/if}
+                  <button class="primary" type="submit" disabled={flowBusy || !flow.name.trim()}>Continue</button>
                 </div>
-                {#if ts.app_available}
-                  <p class="muted small">
-                    The Tailscale app is installed on this computer too.
-                    <button class="link-inline" onclick={() => switchTailscale(true)}>Use it instead of the built-in one</button>
-                  </p>
-                {/if}
-              {:else if !ts?.installed}
-                <p class="muted small">
-                  ⚠️ Tailscale isn't installed, so the portal is only reachable from this machine.
-                  Install Tailscale on this computer and your devices, then come back.
-                </p>
-              {:else if !tailscaleUrl}
-                <p class="muted small">⚠️ Tailscale is installed but isn't logged in — sign in, then reopen this tab.</p>
-              {:else if ts.serving}
-                <p class="muted small">
-                  Published to your tailnet at <strong>{ts.url ?? tailscaleUrl}</strong> — and nothing else can
-                  reach it: it's your tailnet, encrypted end to end, and every request still needs a paired
-                  device's key.
-                </p>
-                <button class="ghost small-btn" disabled={serving} onclick={toggleServe}>
-                  {serving ? "Working…" : "Stop publishing to my tailnet"}
-                </button>
-
+              </form>
+            {:else if flow.step === "name"}
+              {#if !reachable}
+                {@render connectSteps()}
               {:else}
-                <p class="muted small">
-                  One more step: publish the portal to your tailnet, so your devices can reach it.
-                  Tailscale carries it, encrypted — this does not open anything to the internet or to
-                  your local network. You can undo it here at any time.
-                </p>
-                <button class="primary small-btn" disabled={serving} onclick={toggleServe}>
-                  {serving ? "Publishing…" : "Publish to my tailnet"}
-                </button>
+                <form class="flow-body" onsubmit={(e) => { e.preventDefault(); showPairCode(); }}>
+                  <label for="flow-device">Name this device</label>
+                  <input id="flow-device" placeholder="e.g. Phone, Laptop" maxlength="60" autocomplete="off" bind:value={flow.name} />
+                  {#if who}
+                    <p class="muted small">
+                      On the new device, {who} installs Tailscale and signs in with the same account as before. No new
+                      invite needed.
+                    </p>
+                  {:else}
+                    <p class="small">
+                      On the new device, install <strong>Tailscale</strong> (it's free) and sign in with
+                      <strong>the same account as this computer</strong>{ts?.login ? `: ${ts.login}` : ""}. Allow the VPN if
+                      it asks, and check that it says <strong>Connected</strong>.
+                    </p>
+                  {/if}
+                  {@render storeCodes()}
+                  <div class="row-actions">
+                    <button class="primary" type="submit" disabled={flowBusy}>Show the code</button>
+                  </div>
+                </form>
               {/if}
-              {#if ts && !ts.builtin}
-                <p class="muted small">
-                  Using the Tailscale app on this computer.
-                  <button class="link-inline" onclick={() => switchTailscale(false)}>Use Field Notes' built-in Tailscale instead</button>
-                  (paired phones will need a new code scanned, since the address changes).
+            {:else if flow.step === "invite"}
+              {#if !reachable}
+                {@render connectSteps()}
+                <p class="muted small">{who} is saved. You can leave and come back with <strong>Finish setup</strong>.</p>
+              {:else}
+                <div class="flow-body">
+                  <p>Tailscale is the free app that connects {who}'s phone privately to this computer.</p>
+                  <ol class="flow-todo">
+                    <li>
+                      <strong>You:</strong> on Tailscale's Machines page, find <strong>{tailnetMachine ?? "this computer"}</strong>,
+                      open its <strong>…</strong> menu, choose <strong>Share</strong>, and send {who} the link.<br />
+                      <button class="link-btn" onclick={() => openUrl("https://login.tailscale.com/admin/machines")}>Open the Machines page</button>
+                    </li>
+                    <li>
+                      <strong>{who}:</strong> installs Tailscale, signs in with <strong>their own</strong> account, opens your link
+                      and accepts it. Tailscale should say <strong>Connected</strong>.
+                    </li>
+                  </ol>
+                  {@render storeCodes()}
+                  <details class="more small">
+                    <summary>Why their own account?</summary>
+                    <p class="muted">
+                      Signing in with yours would let them reach every device you have on Tailscale and open its settings.
+                      Sharing gives them this computer only, and it can't reach their devices. There's no need for them to
+                      share anything back. To cut someone off, remove them here and stop sharing on the Machines page.
+                    </p>
+                  </details>
+                  <div class="row-actions">
+                    <button class="primary" disabled={flowBusy} onclick={showPairCode}>They're connected, show the code</button>
+                    <button class="ghost" onclick={endFlow}>Finish later</button>
+                  </div>
+                </div>
+              {/if}
+            {:else if flowPaired}
+              <div class="flow-body">
+                <p class="paired" role="status">
+                  <span class="paired-dot" aria-hidden="true"></span>{flow.pair?.device.name} is connected
                 </p>
+                <p>
+                  {#if flow.kind === "person"}
+                    {who} chooses a password on their phone, and their journal is ready.
+                  {:else if who}
+                    {who} unlocks their journal there with their password.
+                  {:else}
+                    Your journal is open on it. On a phone, use <strong>Share → Add to Home Screen</strong> to keep it as an app.
+                  {/if}
+                  {#if flow.kind === "device"}Replacing a lost device? Un-pair the old one from the list.{/if}
+                </p>
+                <div class="row-actions"><button class="primary" onclick={endFlow}>Done</button></div>
+              </div>
+            {:else if !reachable}
+              {@render connectSteps()}
+              <p class="muted small">The code comes back once this computer is connected.</p>
+            {:else}
+              <div class="flow-body">
+                <div class="flow-code">
+                  <div class="qr" aria-label="Pairing code" role="img">{#if flowQr}{@html flowQr}{/if}</div>
+                  <div>
+                    <p><strong>{who ? `Have ${who} scan this with their phone's camera.` : "Scan this with your phone's camera."}</strong></p>
+                    {#if flow.kind === "person"}<p class="muted small">Their phone will ask them to choose a password for their journal.</p>{/if}
+                    <p class="muted small">
+                      {#if who}
+                        On a computer, copy the link and open it in the browser there.
+                      {:else}
+                        On a computer, copy the link and paste it into Field Notes there: Settings → This computer → Use
+                        another computer as your server.
+                      {/if}
+                    </p>
+                    <button class="ghost small-btn" disabled={!flowTarget} onclick={copyFlowLink}>{copiedLink && copiedLink === flowTarget ? "Link copied ✓" : "Copy link"}</button>
+                    <p class="muted small">
+                      <strong>This is a key</strong> to {who ? `${who}'s` : "your"} journal. {who ? `Show or send it only to ${who}.` : "Don't photograph it or share it."}
+                      {flow.copied ? "The copied link works until you un-pair this device." : "The code stops working if you leave before it's used."}
+                    </p>
+                  </div>
+                </div>
+                <div class="row-actions"><button class="ghost" onclick={endFlow}>{flow.copied ? "Done" : "Cancel"}</button></div>
+              </div>
+            {/if}
+            {#if personErr}<p class="notice bad-notice" role="alert">{personErr}</p>{/if}
+          </section>
+        {:else}
+          <section class="card people">
+            <div class="people-top">
+              <div>
+                <h2>People &amp; devices</h2>
+                <p class="muted small">Everyone who keeps a journal on this computer.</p>
+              </div>
+              <button class="primary" onclick={addPersonFlow}>Add a person</button>
+            </div>
+            <div class="reach small">
+              <p><span class="remote-dot" class:off={!reachable} aria-hidden="true"></span>
+                {reachable ? "Connected. Devices can reach this computer." : "Not connected. Other devices can't reach this computer yet."}</p>
+              <button class="link-btn" onclick={() => (settingsSection = "server")}>{reachable ? "Connection settings" : "Connect"}</button>
+            </div>
+            {#if personErr}<p class="notice bad-notice" role="alert">{personErr}</p>{/if}
+            {@render personCard(1, null)}
+            {#each people as p (p.id)}{@render personCard(p.id, p)}{/each}
+            <p class="muted small">
+              You can see names, devices and whether a journal is locked, never anyone's entries.
+              <a href={PRIVACY_URL} onclick={(e) => { e.preventDefault(); openUrl(PRIVACY_URL); }}>What you can and can't see</a>
+            </p>
+            {@render portalProblem()}
+            <div class="setting-row">
+              <label class="share">
+                <input type="checkbox" checked={sprefs.community_hosting} onchange={toggleCommunityHosting} />
+                <strong>Community mode</strong>
+              </label>
+              <p class="muted small">
+                For a group, or anyone you don't live with. This computer never keeps their passwords, and every journal
+                locks when it isn't being used.
+              </p>
+            </div>
+            {@render tagging()}
+          </section>
+        {/if}
+      {/if}
+
+      {#if settingsSection === "server"}
+        {#if remote.connected}
+          {@render remoteCard()}
+        {:else}
+          <section class="card">
+            <h2>Connection <span class="off-badge" class:on={reachable}>{reachable ? "on" : "off"}</span></h2>
+            <p class="muted small">
+              Lets your phone, your other computers and people you add reach this computer while Field Notes is open.
+              Optional, and off until you turn it on.
+            </p>
+            {@render portalProblem()}
+            {#if reachable}
+              <p class="small">
+                Connected to Tailscale{ts?.login ? ` as ${ts.login}` : ""}, at <strong>{ts?.url ?? tailscaleUrl}</strong>.
+              </p>
+            {:else}
+              {@render connectSteps()}
+            {/if}
+            <div class="row-actions">
+              {#if portal.running}
+                <button class="ghost small-btn" onclick={togglePortal}>Turn off device access</button>
+              {/if}
+              {#if ts?.builtin}
+                {#if portal.running && ts.serving}<button class="ghost small-btn" onclick={disconnectBuiltin}>Disconnect Tailscale</button>{/if}
+                {#if portal.running && ts.signed_in && !ts.serving}<button class="ghost small-btn" onclick={connectBuiltin}>Reconnect</button>{/if}
+                {#if ts.signed_in}<button class="ghost small-btn" onclick={signOutBuiltin}>Sign out of Tailscale</button>{/if}
+              {:else if ts?.serving}
+                <button class="ghost small-btn" disabled={serving} onclick={toggleServe}>{serving ? "Working…" : "Stop publishing to my tailnet"}</button>
               {/if}
             </div>
-          {/if}
-
-          {#if pinStatus}
-            <div class="sec-block">
-              <h3>Pairing from your phone</h3>
+            {#if ts?.builtin && ts.app_available}
+              <p class="muted small">
+                The Tailscale app is installed on this computer too.
+                <button class="link-inline" onclick={() => switchTailscale(true)}>Use it instead of the built-in one</button>
+              </p>
+            {:else if ts && !ts.builtin}
+              <p class="muted small">
+                Using the Tailscale app on this computer.
+                <button class="link-inline" onclick={() => switchTailscale(false)}>Use Field Notes' built-in Tailscale instead</button>
+                (paired devices will need a new code, since the address changes).
+              </p>
+            {/if}
+            <details class="more small">
+              <summary>How this stays private</summary>
+              <p class="muted">
+                Field Notes listens on <strong>127.0.0.1 only</strong>, so nothing is open to your local network or the
+                internet. Tailscale carries it to your devices, encrypted. Every device has its own key, which you can
+                un-pair on its own, and nothing of yours is served while your journal is locked.
+              </p>
+            </details>
+            {#if pinStatus}
+              <details class="more setting-row">
+                <summary><strong>Pairing from your phone</strong><span class="muted small">{pinStatus.method === "password" ? "On, with your journal's password." : pinStatus.has_pin ? "On, with a PIN." : "Off until you set a PIN."}</span></summary>
               {#if pinStatus.method === "password"}
                 <p class="muted small">
                   Your phone can pair and un-pair your devices (the gear next to Help). It asks for your journal's
@@ -3692,220 +3910,16 @@
                 {/if}
                 {#if pinMsg}<p class="muted small" role="status">{pinMsg}</p>{/if}
               {/if}
-            </div>
-          {/if}
-
-          <div class="sec-block">
-            <h3>Pair a device</h3>
-            {#if setupPairing}
-              <p class="muted small">The code is showing in the setup steps above.</p>
-            {:else if !pairing}
-              <p class="muted small">
-                Give it a name you'll recognise later — you can un-pair each device separately.
-              </p>
-              <form class="remote-form" onsubmit={(e) => { e.preventDefault(); doPair(); }}>
-                <input placeholder="e.g. Phone, Laptop" maxlength="60" bind:value={pairName} bind:this={pairInput} />
-                <button class="ghost small-btn" type="submit">Pair</button>
-              </form>
-            {:else}
-              {#if pairedId === pairing.device.id}
-                <p class="paired" role="status">
-                  <span class="paired-dot" aria-hidden="true"></span>{pairing.device.name} is connected
-                </p>
-              {/if}
-              {#if !ts?.serving}
-                <p class="muted small">
-                  ⚠️ Not published to your tailnet yet, so this link only works on this computer. Publish
-                  first, then the link and code here update to your tailnet address.
-                </p>
-              {/if}
-              <p class="small"><strong>{pairing.device.name}</strong> — pair it one of two ways:</p>
-              <ul class="muted small pair-ways">
-                <li><strong>A phone:</strong> scan the code with its camera.</li>
-                <li><strong>A computer:</strong> copy the link and paste it into Field Notes there, under Settings → Devices &amp; sync → Use another computer as your server. (Send it to yourself some private way — it's a key.)</li>
-              </ul>
-              <div class="row-actions">
-                {#if showQr}
-                  <button class="ghost small-btn" onclick={() => (showQr = false)}>Hide code</button>
-                {:else}
-                  <button class="ghost small-btn" onclick={() => (showQr = true)}>Show QR code…</button>
-                {/if}
-                <button class="ghost small-btn" onclick={copyPairLink}>{pairLinkCopied ? "Link copied ✓" : "Copy link"}</button>
-                <button class="ghost small-btn" onclick={donePairing}>Done</button>
-              </div>
-              {#if showQr && portalQrSvg}
-                <div class="qr">{@html portalQrSvg}</div>
-              {/if}
-              <p class="muted small">
-                <strong>This is a key</strong> — whoever has it can read and write this journal. Don't leave
-                it on screen, and don't photograph it. It's shown only until you press Done.
-              </p>
-            {/if}
-          </div>
-
-          {#if devices.length}
-            <div class="sec-block">
-              <h3>Paired devices</h3>
-              <ul class="device-list">
-                {#each devices as d (d.id)}
-                  <li>
-                    <span><strong>{d.name}</strong>{#if d.person !== 1} <span class="person-tag">{personOf(d.person)}</span>{/if}<br /><span class="muted small">{whenSeen(d.last_seen)}</span></span>
-                    <button class="ghost small-btn" onclick={() => revokeDevice(d)}>Un-pair</button>
-                  </li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
-
-          <div class="sec-block">
-            <h3>People</h3>
-            <p class="muted small">
-              Someone else who uses this server gets their own journal, locked with a password only they know. You can
-              pair their devices and remove them, but you can't open their journal: this list shows names, devices and
-              whether a journal is locked, never entries.
-            </p>
-            <p class="muted small">
-              They're still trusting you: their journal lives on this computer, and removing them deletes it. Each person
-              joins with their own Tailscale account and you share just this computer with them; the steps show when
-              you pair their first device.
-            </p>
-            <label class="share">
-              <input type="checkbox" checked={sprefs.community_hosting} onchange={toggleCommunityHosting} />
-              This server hosts a community
-            </label>
-            <p class="muted small">
-              {#if sprefs.community_hosting}
-                On. This computer never keeps anyone else's password, so nobody's journal opens by itself after a
-                restart, and every journal locks when it hasn't been used for a while (each person picks 1, 8 or 24
-                hours). Turn this on for a group, an organisation or anyone you don't share a home with.
-              {:else}
-                For a group or an organisation rather than a household. When it's on, this computer never keeps anyone
-                else's password (so "keep my journal unlocked on this server" goes away) and every journal locks when
-                it isn't being used. Either way, each person can lock their own journal from their phone.
-              {/if}
-              <a href="https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md" onclick={(e) => { e.preventDefault(); openUrl("https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md"); }}>What the person running a server can and can't see</a>
-            </p>
-            {#if people.length}
-              <ul class="device-list">
-                {#each people as p (p.id)}
-                  <li class="person-row">
-                    <span>
-                      <strong>{p.name}</strong><br />
-                      <span class="muted small">
-                        {deviceCount(p.id)} {deviceCount(p.id) === 1 ? "device" : "devices"} · {personState(p)}
-                      </span>
-                    </span>
-                    <span class="row-actions">
-                      <button class="ghost small-btn" onclick={() => pairForPerson(p)}>Pair a device for them</button>
-                      <button class="ghost small-btn" onclick={() => { removingPerson = removingPerson === p.id ? null : p.id; removeTyped = ""; }}>Remove…</button>
-                    </span>
-                  </li>
-                  {#if removingPerson === p.id}
-                    <li class="person-remove">
-                      <form onsubmit={(e) => { e.preventDefault(); removePerson(p); }}>
-                        <p class="small">
-                          <strong>This deletes {p.name}'s journal and un-pairs all their devices.</strong> It can't be undone,
-                          and because their journal is encrypted with their password, nobody can open it first to check
-                          what's in it or keep a copy. If they want to keep any entries, they can export them one at a time from their own phone first.
-                        </p>
-                        <label class="small" for="remove-{p.id}">Type <strong>{p.name}</strong> to confirm</label>
-                        <span class="remote-form">
-                          <input id="remove-{p.id}" bind:value={removeTyped} autocomplete="off" />
-                          <button class="danger-btn" type="submit" disabled={removeTyped.trim().toLowerCase() !== p.name.toLowerCase()}>Remove {p.name}</button>
-                          <button class="ghost small-btn" type="button" onclick={() => (removingPerson = null)}>Cancel</button>
-                        </span>
-                      </form>
-                    </li>
-                  {/if}
-                {/each}
-              </ul>
-            {/if}
-
-            {#if personPairing}
-              {@const pp = personPairing}
-              {#if pairedId === pp.pair.device.id}
-                <p class="paired" role="status">
-                  <span class="paired-dot" aria-hidden="true"></span>{pp.pair.device.name} is connected
-                </p>
-              {/if}
-              <details class="share-steps" open={pp.first}>
-                <summary class="small"><strong>First, connect {pp.who.name} to this computer through Tailscale</strong></summary>
-                <p class="small">
-                  {pp.who.name} uses <strong>their own</strong> Tailscale account, not yours. Signing in with yours would
-                  let them reach every device on your tailnet and open your Tailscale settings. Sharing just this computer
-                  lets them reach Field Notes here and nothing else of yours, and this computer can't reach their devices.
-                </p>
-                <ol class="small">
-                  <li>{pp.who.name} installs Tailscale on their phone and signs in with an account of their own. No account
-                    yet? Signing in creates one.</li>
-                  <li>
-                    On Tailscale's Machines page, find <strong>{tailnetMachine ?? "this computer"}</strong>, open its
-                    <strong>…</strong> menu, choose <strong>Share</strong> and send {pp.who.name} the invite link it gives you.
-                    <button class="link-inline" onclick={() => openUrl("https://login.tailscale.com/admin/machines")}>Open the Machines page</button>
-                  </li>
-                  <li>{pp.who.name} opens the invite and accepts it with their own account, then checks that Tailscale on
-                    their phone says <strong>Connected</strong>.</li>
-                  <li>Then they scan the code below.</li>
-                </ol>
-                <p class="muted small">
-                  A share is to their account, so a new phone of theirs needs only a new code, not a new share. There's no
-                  need to share their devices back to you: it isn't needed for Field Notes, and Tailscale can stop finding
-                  shared devices by name when two people share both ways. To cut them off, remove them here and stop
-                  sharing on the Machines page.
-                </p>
               </details>
-              <p class="small">
-                <strong>Pair {pp.who.name}'s device.</strong> Let them scan the code with their phone's camera. The first
-                time, their phone asks them to choose a password for their journal.
-              </p>
-              {#if personTarget}
-                <div class="row-actions">
-                  {#if showPersonQr}
-                    <button class="ghost small-btn" onclick={() => (showPersonQr = false)}>Hide code</button>
-                  {:else}
-                    <button class="ghost small-btn" onclick={() => (showPersonQr = true)}>Show QR code…</button>
-                  {/if}
-                  <button class="ghost small-btn" onclick={copyPersonLink}>{personLinkCopied ? "Link copied ✓" : "Copy link"}</button>
-                  <button class="ghost small-btn" onclick={donePersonPairing}>Done</button>
-                </div>
-                {#if showPersonQr && personQrSvg}
-                  <div class="qr">{@html personQrSvg}</div>
-                {/if}
-                <p class="muted small">
-                  <strong>This is a key to {pp.who.name}'s journal,</strong> though it can't open it without their password.
-                  Show it only to them. It's shown only until you press Done.
-                </p>
-              {:else}
-                <p class="small" role="status">
-                  <strong>Connect Tailscale first.</strong> This computer isn't answering on your tailnet yet, so
-                  {pp.who.name}'s phone couldn't reach it.
-                  {#if ts?.builtin}
-                    Finish <strong>Connect this computer</strong> in the steps at the top of this page.
-                  {:else if !portal.running}
-                    Turn on device access above, then publish to your tailnet.
-                  {:else}
-                    Finish connecting under <strong>Your tailnet</strong> above.
-                  {/if}
-                  Their code and link appear here once it's connected.
-                </p>
-                <div class="row-actions">
-                  <button class="ghost small-btn" onclick={donePersonPairing}>Done</button>
-                </div>
-              {/if}
-            {:else}
-              <form class="remote-form" onsubmit={(e) => { e.preventDefault(); addPerson(); }}>
-                <input placeholder="Their name, e.g. Sam" maxlength="40" bind:value={personName} />
-                <button class="ghost small-btn" type="submit" disabled={!personName.trim()}>Add a person</button>
-              </form>
             {/if}
-            {#if personErr}<p class="notice bad-notice">{personErr}</p>{/if}
-          </div>
+          </section>
 
-          <div class="sec-block">
+          <section class="card">
+            <div class="sec-block first">
             <h3>Server Mode</h3>
             <p class="muted small">
-              For a computer that <em>is</em> your server — one that stays on so your other devices can
-              always reach it. Leave these off on a laptop you carry around.
+              For a computer that stays on, so other devices can always reach it. Leave these off on a laptop you
+              carry around.
             </p>
             <label class="share">
               <input type="checkbox" checked={sprefs.serve_on_launch} onchange={toggleServeOnLaunch} />
@@ -3958,11 +3972,10 @@
                 <button class="ghost small-btn" onclick={forgetPassword}>Forget the saved password</button>
               {:else}
                 <p class="muted small">
-                  Your journal is encrypted, so after a restart it stays locked — and serves nothing — until
-                  someone types the password here. You can save the password in this computer's keychain
-                  instead. <strong>The trade-off:</strong> anyone who can log in to this computer's user account
-                  could then open the journal. Encryption still protects the file if the disk or a backup is
-                  taken.
+                  After a restart your journal stays locked until someone types its password here. You can save the
+                  password in this computer's keychain instead. <strong>The trade-off:</strong> anyone who can log in
+                  to this computer's user account could then open the journal. Encryption still protects the file if
+                  the disk or a backup is taken.
                 </p>
                 <form class="remote-form" onsubmit={(e) => { e.preventDefault(); rememberPassword(); }}>
                   <input type="password" autocomplete="current-password" placeholder="Journal password" bind:value={kcPass} />
@@ -3971,56 +3984,9 @@
               {/if}
               {#if kcErr}<p class="notice bad-notice">{kcErr}</p>{/if}
             {/if}
-          </div>
-          {/if}
-        </section>
-        {#if tagWho.length}
-          <section class="card">
-            <h2>Tagging</h2>
-            <p class="muted small">
-              When you both allow it, you and someone else on this server can tag each other in a dose, from Edit dose
-              (on a phone, right after logging it too). They get a copy of that one dose to add to their own journal, changing
-              anything that was different for them, or decline. Neither of you sees the rest of the other's journal.
-            </p>
-            <ul class="device-list">
-              {#each tagWho as p (p.id)}
-                <li class="person-row">
-                  <label>
-                    <input type="checkbox" checked={p.you_allow} onchange={(e) => setTagAllow(p, e.currentTarget.checked)} />
-                    Let {p.name} tag me
-                  </label>
-                  <span class="muted small">
-                    {#if p.you_allow && p.they_allow}You can tag each other.{:else if p.they_allow}{p.name} lets you tag them.{:else if p.you_allow}Waiting for {p.name} to allow it too.{/if}
-                  </span>
-                </li>
-              {/each}
-            </ul>
-            <!-- Connected to a server, this renames whoever this computer is paired as there. -->
-            <form class="remote-form" onsubmit={(e) => { e.preventDefault(); saveOwnerTagName(); }}>
-              <label class="small" for="tag-owner-name">Your name, as others here see it</label>
-              <input
-                id="tag-owner-name"
-                bind:value={tagOwnerDraft}
-                placeholder={remote.connected ? myTagName : tagOwnerName}
-                autocomplete="off"
-                maxlength="40"
-              />
-              <button class="ghost small-btn" type="submit" disabled={!tagOwnerDraft.trim()}>Save</button>
-            </form>
-            {#if tagOut.length}
-              <h3>Tags you sent</h3>
-              <ul class="device-list">
-                {#each tagOut as t (t.id)}
-                  <li>
-                    {t.substance_name} to {t.to_name}
-                    <span class="muted small">· {fmtDate(t.taken_at)} · {t.status === "waiting" ? "waiting" : t.status === "accepted" ? "added" : "declined"}</span>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-            <p class="muted small">Waiting tags are kept only while the server is running, so a restart clears them.</p>
-            {#if tagErr}<p class="notice bad-notice">{tagErr}</p>{/if}
+            </div>
           </section>
+          {@render remoteCard()}
         {/if}
       {/if}
 
@@ -4582,7 +4548,6 @@
   .store-qrs { display: flex; flex-wrap: wrap; gap: 1rem; }
   .store-qrs figure { margin: 0; text-align: center; }
   .store-qrs figcaption { font-size: 0.85rem; color: var(--muted); }
-  .setup.done { border-color: color-mix(in srgb, var(--note) 40%, var(--line)); }
   .setup-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .setup-head h3 { margin: 0; font-size: 1rem; }
   .setup-steps { list-style: none; padding: 0; margin: 0.8rem 0 0; display: grid; gap: 0.55rem; }
@@ -4740,12 +4705,49 @@
 
   .remote-form { display: flex; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
   .remote-form input { flex: 1; min-width: 0; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-  .person-tag { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 6px; padding: 0 0.35rem; margin-left: 0.3rem; color: var(--muted); font-weight: 500; }
-  .device-list li.person-remove { display: block; border-color: var(--danger); }
   .person-remove form { display: flex; flex-direction: column; gap: 0.4rem; }
+  .link-btn { background: none; border: 0; margin: 0; padding: 0.4rem 0; min-height: 40px; color: var(--accent); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
+  .link-btn:hover { text-decoration: underline; }
+  /* People & devices: a card for each person, with their own devices in it. */
+  .people-top, .reach, .person-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.4rem 1rem; }
+  .people-top h2, .people-top p, .reach p, .person-head h3, .person-head p { margin: 0; }
+  .reach { margin: 0.6rem 0; }
+  .reach .remote-dot { margin-right: 0.45rem; }
+  .person-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 0.8rem 1rem; margin-bottom: 0.8rem; }
+  .person-head h3 { font-size: 1.05rem; color: var(--ink); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+  .person-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; }
+  .person-devices { list-style: none; margin: 0.7rem 0 0; padding: 0; }
+  .person-devices li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-top: 1px solid var(--line); padding: 0.15rem 0; }
+  .person-devices li:last-child { margin-bottom: -0.4rem; }
+  .device-name { min-width: 0; overflow-wrap: anywhere; }
+  .device-name .small { margin-left: 0.5rem; }
+  .person-remove { border: 1px solid var(--danger); border-radius: 8px; padding: 0.7rem 0.8rem; margin-top: 0.7rem; }
+  .person-remove p { margin: 0; }
+  .setting-row { border-top: 1px solid var(--line); padding: 0.8rem 0; margin-top: 0.6rem; }
+  .setting-row p { margin: 0.25rem 0 0.5rem; }
+  .more summary { cursor: pointer; }
+  .more.setting-row summary .small { margin-left: 0.6rem; }
+  /* Adding a person or a device, a step at a time. */
+  .add-flow h2 { font-size: 1.3rem; margin: 0.2rem 0 0.8rem; }
+  .flow-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin: 0 0 1.2rem; padding: 0; color: var(--muted); font-weight: 600; }
+  .flow-steps li { padding-bottom: 0.3rem; border-bottom: 3px solid var(--line); }
+  .flow-steps li.on { color: var(--ink); border-color: var(--accent); }
+  .flow-body { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
+  .flow-body p { margin: 0; }
+  .flow-body input { box-sizing: border-box; width: 100%; max-width: 24rem; padding: 0.6rem 0.75rem; border-radius: 9px; border: 1px solid var(--edge); background: var(--field); color: var(--ink); font: inherit; }
+  .flow-body .ghost { margin-top: 0; }
+  .flow-body .row-actions { margin: 0.4rem 0 0; }
+  .people a { color: var(--accent); }
+  .people .share strong { color: var(--ink); }
+  .setup-fix button + p { margin-top: 0.55rem; }
+  .more { margin: 0.8rem 0; }
+  .flow-todo { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.7rem; line-height: 1.5; }
+  .flow-code { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; }
+  .flow-code > div:last-child { flex: 1 1 16rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+  .flow-code .qr { min-width: 220px; min-height: 220px; margin: 0; }
+  .sec-block.first { border-top: 0; margin-top: 0; padding-top: 0; }
   .device-list { list-style: none; padding: 0; margin: 0.4rem 0; display: flex; flex-direction: column; gap: 0.4rem; }
   .device-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
-  .pair-ways { margin: 0.2rem 0 0.5rem; padding-left: 1.2rem; }
   .remote-line { display: flex; align-items: baseline; gap: 0.45rem; }
   .remote-dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #3fa46a; flex: none; }
   .remote-dot.off { background: #d08a2e; }
@@ -4763,10 +4765,6 @@
   .vault-pick { display: flex; gap: 0.6rem; align-items: center; margin: 0.9rem 0; flex-wrap: wrap; }
   .vault-pick input { flex: 1; min-width: 14rem; padding: 0.5rem 0.65rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
   .disclaimer { margin-top: 0; }
-  .share-steps { margin: 0.4rem 0 0.6rem; }
-  .share-steps summary { cursor: pointer; }
-  .share-steps ol { margin: 0.4rem 0; padding-left: 1.3rem; }
-  .share-steps li { margin: 0.25rem 0; }
   .share { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--muted); margin: 0.4rem 0 0.3rem; }
   .share input { width: auto; }
 

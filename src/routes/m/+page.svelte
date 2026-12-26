@@ -2212,7 +2212,7 @@
         <ul class="muted small steps">
           <li>If this phone is already paired in Safari, open Field Notes there and tap
             <strong>Copy link for the Home Screen app</strong>.</li>
-          <li>Or, on your server, open <strong>Settings → Devices &amp; server → Pair a device</strong>
+          <li>Or, on your server, open <strong>Settings → People &amp; devices → Add a device</strong>
             and use <strong>Copy link</strong>. Send it to yourself privately; it's a key.</li>
         </ul>
         <form onsubmit={(e) => { e.preventDefault(); pairFromText(); }}>
@@ -2224,8 +2224,8 @@
         </form>
       {:else}
         <p>
-          On the computer that runs your Field Notes server, open <strong>Settings → Devices &amp; server →
-          Pair a device</strong>, name this phone, and scan the code with its camera.
+          On the computer that runs your Field Notes server, open <strong>Settings → People &amp; devices →
+          Add a device</strong>, name this phone, and scan the code with its camera.
         </p>
       {/if}
     </section>

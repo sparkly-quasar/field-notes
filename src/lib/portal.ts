@@ -104,7 +104,7 @@ export async function portalInvoke<T>(
   opts: { timeoutMs?: number; raw?: boolean } = {},
 ): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
-  if (!token) throw new Error("This phone isn't paired. On your server, open Settings → Devices & server → Pair a device.");
+  if (!token) throw new Error("This phone isn't paired. On your server, open Settings → People & devices → Add a device.");
 
   let res: Response;
   // A sleeping server or a dropped tailnet can leave a request hanging with the
@@ -137,7 +137,7 @@ export async function portalInvoke<T>(
 
   if (res.status === 401) {
     forgetToken();
-    throw new Error("This phone is no longer paired. Pair it again on your server: Settings → Devices & server.");
+    throw new Error("This phone is no longer paired. Pair it again on your server: Settings → People & devices.");
   }
   if (res.status === 502 || res.status === 504) {
     // Tailscale reached the computer, but Field Notes isn't running there.

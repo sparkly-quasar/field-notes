@@ -243,8 +243,8 @@ All screenshots use a fictional demo journal. To regenerate them, see
 | **Check**: test a combination, see what's still active, keep your own catalogue | **Reference search**: thousands of DoseWiki passages, searchable offline |
 | ![Emergency help](docs/screenshots/emergency-help.png) | ![Updates](docs/screenshots/settings-updates.png) |
 | **Get help now**: real crisis and peer-support contacts, always one tap away | **Updates**: automatic, or check by hand any time |
-| ![Devices and server](docs/screenshots/settings-phone-access.png) | ![Encryption and backup](docs/screenshots/settings-encryption-backup.png) |
-| **Devices & server**: optional, built-in Tailscale, off by default | **Encryption & backups**: AES-256 at rest, one-file backup and restore |
+| ![People and devices](docs/screenshots/settings-phone-access.png) | ![Encryption and backup](docs/screenshots/settings-encryption-backup.png) |
+| **People & devices**: optional, built-in Tailscale, off by default | **Encryption & backups**: AES-256 at rest, one-file backup and restore |
 | ![Obsidian vault sync](docs/screenshots/settings-obsidian-sync.png) | ![Erase and uninstall](docs/screenshots/settings-data-location.png) |
 | **Obsidian sync**: two-way Markdown export, fully offline | **Your data, one folder**: everything lives on your device, erase anytime |
 
@@ -319,16 +319,16 @@ trust whoever runs the server, set up like this:
   that gives them every device on your tailnet and your Tailscale settings.
   Instead, on Tailscale's Machines page, **Share** just the Field Notes computer
   with them. They see that one device and nothing else of yours, and it can't
-  reach theirs. Settings → Devices & sync → People walks through it when you
-  pair their first device. There's no need to share their devices back.
+  reach theirs. Settings → People & devices → Add a person walks
+  through it. There's no need to share their devices back.
 - **The owner is trusted.** Their journal lives on the owner's computer, and
   removing someone deletes their journal. While a journal is unlocked it's open
   in the program's memory, so someone with full control of that computer and the
   skill to inspect a running program could reach it. **Lock your journal** from
   your phone when you're done; it also locks itself once it's gone unused for a
   while (8 hours unless you choose 1 or 24).
-- **For a group or organisation, turn on "This server hosts a community"**
-  (Settings → Devices & sync → People). The server then never keeps anyone's
+- **For a group or organisation, turn on Community mode**
+  (Settings → People & devices). The server then never keeps anyone's
   password and every journal locks when it isn't being used.
 - **Use a long password,** and leave "keep my journal unlocked on this server"
   off unless the server has to unlock itself after a reboot: it puts your

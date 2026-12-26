@@ -48,8 +48,7 @@ impossible yet.
 
 ## Community servers
 
-The owner can mark their server as **hosting a community** (Settings, Devices &
-sync, People). Use it for a group, an organisation, or anyone you don't share a
+The owner can turn on **Community mode** (Settings, People & devices). Use it for a group, an organisation, or anyone you don't share a
 home with. Then:
 
 - **Nobody's password is ever kept.** "Keep my journal unlocked on this server"

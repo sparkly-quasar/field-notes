@@ -11,6 +11,20 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## Unreleased
+
+- **Adding people and devices is simpler.** Settings has a new **People &
+  devices** section: everyone who keeps a journal on your computer, with their
+  own devices under their name. **Add a person** goes one step at a time (name,
+  invite, connect their phone), and **Add a device** is beside each person,
+  including you. If you stop partway, **Finish setup** picks up where you were.
+- **Unused codes don't linger.** Leave a pairing code before anyone scans it and
+  it stops working. If you copied its link, it keeps working and shows as
+  waiting to connect until you un-pair it.
+- **This computer** is a new section for the connection, Server Mode and using
+  another computer as your server. "This server hosts a community" is now
+  **Community mode**, under People & devices, and works the same way.
+
 ## v0.44.1
 
 - **Pairing codes keep up with Tailscale.** If you showed a pairing code before

@@ -109,7 +109,7 @@ await home();
 await side("Settings");
 await toHeading("Updates");
 await shot("settings-updates");
-await page.getByText("Devices & sync", { exact: true }).first().click();
+await page.getByText("People & devices", { exact: true }).first().click();
 await shot("settings-phone-access");
 await page.getByText("Data & privacy", { exact: true }).first().click();
 await shot("settings-encryption-backup");
