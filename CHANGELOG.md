@@ -11,7 +11,7 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
-## Unreleased
+## v0.45.0
 
 - **Adding people and devices is simpler.** Settings has a new **People &
   devices** section: everyone who keeps a journal on your computer, with their
@@ -21,6 +21,10 @@ The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 - **Unused codes don't linger.** Leave a pairing code before anyone scans it and
   it stops working. If you copied its link, it keeps working and shows as
   waiting to connect until you un-pair it.
+- **Know what you're agreeing to.** Someone joining your server now sees, on
+  their own phone and before they choose a password, that their journal is kept
+  on your computer, what you can and can't see, and that removing them deletes
+  it.
 - **This computer** is a new section for the connection, Server Mode and using
   another computer as your server. "This server hosts a community" is now
   **Community mode**, under People & devices, and works the same way.

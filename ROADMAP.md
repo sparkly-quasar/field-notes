@@ -259,11 +259,12 @@ that person and quarantined (it can't open connections into their tailnet), and
 it's reached by its full `*.ts.net` name, which is the address Field Notes
 already pairs with.
 
-- **Done:** Settings → People explains this when pairing someone's first device
-  (collapsed for later ones): their own account, Share from the Machines page
+- **Done:** Settings → People & devices → Add a person walks through this for
+  someone's first device (v0.45.0): their own account, Share from the Machines page
   (with a button to it, naming this computer's tailnet name), accept the invite,
-  then scan. It also says plainly that they're trusting the owner with the
-  computer their journal lives on.
+  then scan. Their own phone says, before they choose a
+  password, that they're trusting the owner with the computer their journal
+  lives on, and that being removed deletes it.
 - **To verify by hand before release** (CI can't sign in to Tailscale): with a
   second account, share the built-in `field-notes` device, accept, and pair a
   phone over cellular. The built-in Tailscale answers with `ListenTLS` on its

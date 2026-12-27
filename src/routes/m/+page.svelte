@@ -2303,11 +2303,33 @@
       <!-- ================= LOCKED: another person's journal ================= -->
       <section class="pane bare lock">
         {#if me.new_journal}
-          <h1>Choose a password</h1>
+          <!-- Said before the password, not after: this is the moment they agree to it.
+               Keep it true to docs/PRIVACY.md. -->
+          <h1>Before you start</h1>
           <p>
-            This is your journal{me.person_name ? `, ${me.person_name}` : ""}. Nobody else who uses this server can see
-            it, and the person who runs the server can't read it without your password.
+            This journal is yours{me.person_name ? `, ${me.person_name}` : ""}. Nobody else on this server can see it, and
+            Field Notes gives the person who runs the server no way to open it. A few things to know before you decide:
           </p>
+          <ul class="know">
+            <li><strong>It's kept on their computer,</strong> not on your phone, and encrypted with a password you choose.</li>
+            <li>
+              <strong>You're still trusting them.</strong> Your password and entries pass through their computer while you
+              use it. Someone with full control of it, and the skill, could get at them.
+            </li>
+            <li>
+              <strong>They can see some things:</strong> your name here, your devices and when they were last used, and
+              whether your journal is locked. Never your entries.
+            </li>
+            <li>
+              <strong>They can remove you, and that deletes your journal for good.</strong> You can download a backup any
+              time from your settings.
+            </li>
+          </ul>
+          <p>
+            <a href="https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">What they can and can't see, in full</a>
+          </p>
+          <p class="muted small">Not sure? Close this page and talk it over with them. Your journal isn't created until you choose a password.</p>
+          <h2>Choose a password</h2>
         {:else}
           <h1>Your journal is locked</h1>
           <p>
@@ -2333,7 +2355,7 @@
             <input id="lock-pw2" type="password" bind:value={pw2} autocomplete="new-password" autocapitalize="off" spellcheck="false" />
             <p class="banner caution small">
               Only you know this. If you forget it, your journal can't be recovered: nobody can reset it, including the
-              person who runs the server. You can download a backup any time from your settings.
+              person who runs the server.
             </p>
           {/if}
           {#if lockErr}<p class="err" role="alert">{lockErr}</p>{/if}
@@ -3747,6 +3769,8 @@
   .pill.me, .pill.icon { padding: 0 0.6rem; display: inline-flex; align-items: center; flex-shrink: 0; }
   .pill.icon.on { color: var(--accent); border-color: var(--accent); }
   .lock h1 { margin-top: 0.6rem; }
+  .lock a { color: var(--accent); }
+  .lock .know { margin: 0.8rem 0; padding-left: 1.2rem; display: grid; gap: 0.6rem; line-height: 1.5; }
   .devices li { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .paired-new { margin: 0.6rem 0; }
   .paired-new .qr { background: #fff; border-radius: 8px; padding: 0.4rem; width: fit-content; margin: 0.4rem 0; }
