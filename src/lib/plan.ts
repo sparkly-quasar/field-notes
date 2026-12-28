@@ -464,6 +464,44 @@ export function compare(
   };
 }
 
+// ---- the plan while its trip report is live
+
+export interface PlanStep<D> {
+  planned: PlannedDose;
+  /** The logged dose that stands for this one, or null. */
+  taken: D | null;
+  /** About when it falls, counting from when the plan's doses really began, in
+   *  ms. Null until one is logged: the plan's own clock times may be hours off. */
+  at: number | null;
+}
+
+/**
+ * The planned doses in the order they're planned, each with the logged dose
+ * that stands for it: the first of the same substance not already spoken for.
+ * Worked out from what's logged, so undoing or deleting a dose opens its step
+ * again. A different amount still counts: the plan isn't being marked.
+ */
+export function planProgress<D extends Pick<Dose, "substance_name" | "taken_at">>(
+  plan: Pick<Plan, "doses">,
+  logged: D[],
+  same: (a: string, b: string) => boolean = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase(),
+): PlanStep<D>[] {
+  const left = [...logged].sort((a, b) => Date.parse(a.taken_at) - Date.parse(b.taken_at));
+  const steps = plan.doses
+    .filter((d) => d.substance_name.trim())
+    .sort((a, b) => a.offset_min - b.offset_min)
+    .map((planned) => {
+      const i = left.findIndex((d) => same(d.substance_name, planned.substance_name));
+      return { planned, taken: i < 0 ? null : left.splice(i, 1)[0], at: null as number | null };
+    });
+  const first = steps.find((s) => s.taken);
+  if (first) {
+    const zero = Date.parse(first.taken!.taken_at) - first.planned.offset_min * MIN;
+    for (const s of steps) s.at = zero + s.planned.offset_min * MIN;
+  }
+  return steps;
+}
+
 // ---------- tagging someone in a plan (tagging.rs) ----------
 
 export type PlanTagState = "none" | "waiting" | "accepted" | "declined";

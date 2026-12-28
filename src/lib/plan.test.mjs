@@ -24,6 +24,7 @@ import {
   nextHour,
   offsetText,
   planLabel,
+  planProgress,
   rangeText,
   readAmount,
   roaFor,
@@ -254,4 +255,32 @@ test("the after-peak prep item shows only on plans with a psychedelic", async ()
   assert.ok(showsPrep(PREP.find((p) => p.key === "water"), false));
   // The two food items don't contradict each other.
   assert.doesNotMatch(PREP.find((p) => p.key === "water").label, /something to eat nearby/i);
+});
+
+// ---- the plan while its trip report is live
+
+const took = (substance_name, iso, amount = 100) => ({ substance_name, taken_at: iso, amount, unit: "mg" });
+
+test("each logged dose stands for the next planned one of the same substance", () => {
+  const p = plan([dose("MDMA", 40, 120), dose("MDMA", 100, 0), dose("Ketamine", 30, 180)]);
+  const none = planProgress(p, []);
+  assert.deepEqual(none.map((s) => [s.planned.offset_min, s.taken, s.at]), [[0, null, null], [120, null, null], [180, null, null]]);
+
+  const one = planProgress(p, [took("mdma ", "2026-12-26T21:10:00Z")]);
+  assert.deepEqual(one.map((s) => !!s.taken), [true, false, false]);
+  // Counted from when it really began, not the plan's own start.
+  assert.equal(new Date(one[1].at).toISOString(), "2026-12-26T23:10:00.000Z");
+
+  const two = planProgress(p, [took("MDMA", "2026-12-26T23:30:00Z", 60), took("MDMA", "2026-12-26T21:10:00Z")]);
+  assert.deepEqual(two.map((s) => s.taken?.taken_at ?? null), ["2026-12-26T21:10:00Z", "2026-12-26T23:30:00Z", null]);
+});
+
+test("something not on the plan leaves it as it was, and a skipped dose stays open", () => {
+  const p = plan([dose("LSD", 100, 0, "µg"), dose("Cannabis", 5, 60)]);
+  assert.deepEqual(planProgress(p, [took("Caffeine", "2026-12-26T21:00:00Z")]).map((s) => s.taken), [null, null]);
+  const same = (a, b) => (a === "acid" ? "LSD" : a) === (b === "acid" ? "LSD" : b);
+  assert.deepEqual(planProgress(p, [took("acid", "2026-12-26T21:00:00Z")], same).map((s) => !!s.taken), [true, false]);
+  const skipped = planProgress(p, [took("Cannabis", "2026-12-26T21:00:00Z")]);
+  assert.deepEqual(skipped.map((s) => !!s.taken), [false, true]);
+  assert.equal(new Date(skipped[0].at).toISOString(), "2026-12-26T20:00:00.000Z");
 });

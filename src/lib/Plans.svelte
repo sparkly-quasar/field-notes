@@ -81,6 +81,7 @@
   } from "$lib/plan";
   import { clock } from "$lib/arcs";
   import { recentDoses } from "$lib/quicklog";
+  import { ownLive } from "$lib/livereport";
   import { shown as nameShown } from "$lib/discreet.svelte";
   import ActiveArcs from "$lib/ActiveArcs.svelte";
   import RiskNotes from "$lib/RiskNotes.svelte";
@@ -116,14 +117,21 @@
   const coming = $derived((plans ?? []).filter((p) => !isPast(p, now)));
   const passed = $derived((plans ?? []).filter((p) => isPast(p, now)).reverse());
   const groups = $derived<[string, Plan[]][]>([
-    ["Coming up", coming],
-    ["Already past", passed],
+    ["Happening now", (plans ?? []).filter(isLive)],
+    ["Coming up", coming.filter((p) => !isLive(p))],
+    ["Already past", passed.filter((p) => !isLive(p))],
   ]);
 
   // Doses logged lately, so what may still be active counts in a plan's check.
   let recent = $state<Dose[]>([]);
   /** The journal's entries, for picking the trip report a plan was for. */
   let entries = $state<ExperienceSummary[]>([]);
+  /** Your own live trip report, if one is going. */
+  const liveNow = $derived(ownLive(entries));
+  /** Whether a plan's trip report is still live. */
+  function isLive(p: { experience_id?: number | null }): boolean {
+    return p.experience_id != null && entries.some((e) => e.id === p.experience_id && e.kind === "session" && !e.ended_at);
+  }
   /** Everyone else on the server, for tagging under "Who'll be there". Empty with
    *  no server, or one that can't be reached: then there's nobody to tag. */
   let tagWho = $state<TagPerson[]>([]);
@@ -453,6 +461,26 @@
     }
   }
 
+  /** Go to a live report this plan is for, where its doses are ready to log.
+   *  When the report was started first, this is also what says it's for it. */
+  async function goToLive(id: number) {
+    if (!draft || !onStart) return;
+    starting = true;
+    startErr = "";
+    try {
+      if (dirty || draft.id == null) {
+        await save();
+        if (saveErr || draft.id == null) return;
+      }
+      await linkPlan(draft.id!, { kind: "was", experience_id: id });
+      await onStart({ experienceId: id, dose: null });
+    } catch (e) {
+      startErr = String(e);
+    } finally {
+      starting = false;
+    }
+  }
+
   async function discard() {
     if (!draft) return;
     if (draft.id != null) {
@@ -730,7 +758,9 @@
                   {#if p.people?.length}
                     <span class="row-subs">With {p.people.map(personName).join(", ")}</span>
                   {/if}
-                  {#if p.experience_id != null}
+                  {#if isLive(p)}
+                    <span class="row-out">Its trip report is live</span>
+                  {:else if p.experience_id != null}
                     <span class="row-out">Set beside its trip report</span>
                   {:else if p.not_happened}
                     <span class="row-out">Didn't happen</span>
@@ -755,6 +785,15 @@
           <button type="button" class="ghost" onclick={() => (confirmLeave = false)}>Keep editing</button>
           <button type="button" class="ghost" onclick={() => leave(true)}>Leave</button>
         </div>
+      </div>
+    {/if}
+
+    {#if onStart && isLive(draft) && !confirmLeave}
+      <div class="live-now">
+        <p>This plan's trip report is live. Log each dose there as you take it.</p>
+        <button type="button" class="primary" disabled={starting || saving} onclick={() => draft?.experience_id != null && goToLive(draft.experience_id)}>Go to live trip report</button>
+        {#if dirty}<p class="muted small">Your changes are saved first.</p>{/if}
+        {#if startErr}<p class="err" role="alert">{startErr}</p>{/if}
       </div>
     {/if}
 
@@ -1118,14 +1157,22 @@
     {#if onStart && draft.experience_id == null && !draft.not_happened}
       {@const first = draft.doses.find((d) => d.substance_name.trim())}
       <div class="start">
-        <button type="button" class="primary" disabled={starting || saving} onclick={startReport}>
-          {starting ? "Starting…" : "Start trip report"}
+        {#if liveNow}
+          <button type="button" class="primary" disabled={starting || saving} onclick={() => liveNow && goToLive(liveNow.id)}>
+            Use it with the live trip report
+          </button>
+          <p class="muted small">
+            You have one going: {entryLabel(liveNow)}. This plan's doses show up in it, ready to log as you take them{dirty ? ". Saves the plan first" : ""}.
+          </p>
+        {/if}
+        <button type="button" class={liveNow ? "ghost" : "primary"} disabled={starting || saving} onclick={startReport}>
+          {starting ? "Starting…" : liveNow ? "Start a separate trip report" : "Start trip report"}
         </button>
         <p class="muted small">
           Starts a live trip report now, with this plan's name, intention and setting{dirty ? ", and saves the plan first" : ""}.
           {#if first}
             {nameShown(first.substance_name)}{first.amount != null ? `, ${first.amount}${first.unit ? ` ${first.unit}` : ""}` : ""} is
-            filled in, ready to log when you take it.
+            filled in, ready to log when you take it. The rest of the plan is there too, for as you go.
           {/if}
         </p>
         {#if startErr}<p class="err" role="alert">{startErr}</p>{/if}
@@ -1255,6 +1302,8 @@
   .tagged-whole { margin: 0.3rem 0 0; display: grid; gap: 0.3rem; }
   .tagged-whole dt { font-size: 0.82em; color: var(--p-muted); }
   .tagged-whole dd { margin: 0; white-space: pre-line; font-weight: 400; }
+  .live-now { border: 1px solid var(--p-divider); border-radius: 12px; padding: 0.7rem 0.9rem; margin: 0.6rem 0; }
+  .live-now p { margin: 0 0 0.5rem; }
   .start { border-top: 1px solid var(--p-divider); margin-top: 0.9rem; padding-top: 0.9rem; display: grid; gap: 0.3rem; justify-items: start; }
   .start p { margin: 0; }
   .inbox { display: grid; gap: 0.6rem; margin: 0.4rem 0 1rem; }

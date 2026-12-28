@@ -159,11 +159,13 @@
     stretchToCover,
     defaultUnitFor,
     UNITS,
+    sameUnit,
     STANDARD_DRINK,
     HIT_NOTE,
     DRINK_PICKS,
     recentDoses,
   } from "$lib/quicklog";
+  import { belongsInLive, ownLive } from "$lib/livereport";
   import { holdSplash } from "$lib/splash";
   import { SITTER_POINTS, SIT_PRIVACY_HINT, isMarkOnly, markSitterNoteSeen, sitterNoteSeen } from "$lib/sitting";
 
@@ -612,6 +614,7 @@
     dRoute = d.route || dRoute;
     dWhen = isoToLocalInput(d.taken_at);
     dAuto = "";
+    if (session && !session.sitting && belongsInLive(session, Date.parse(d.taken_at))) target = session;
     dDetail = {
       form: d.form,
       per_unit: d.per_unit,
@@ -1246,19 +1249,42 @@
    *  dose sheet open and the plan's first dose filled in, to log once it's taken. */
   async function startFromPlan({ experienceId, dose }: { experienceId: number; dose: PlannedDose | null }) {
     await refresh();
-    goTo("today");
+    // Today shows one live report. If that's another one, open this one instead.
+    if (session?.id === experienceId) goTo("today");
+    else await openEntry(experienceId);
     if (!dose) return;
     const into = session?.id === experienceId ? session : await getExperience(experienceId).catch(() => null);
-    if (!into) return;
+    if (into) takePlanned(into, dose);
+  }
+
+  /** "I'm taking this now" on a planned dose: the dose sheet with it filled in,
+   *  to check and log. */
+  function takePlanned(into: ExperienceDetail, dose: PlannedDose) {
     startDose(into);
+    dDetail = {};
     dSub = dose.substance_name;
     applyRemembered();
-    if (dose.unit) dUnit = dose.unit;
+    if (dose.unit) dUnit = UNITS.find((u) => sameUnit(u, dose.unit)) ?? dose.unit;
     // Only a route the sheet offers: the reference names a few this list lacks.
     const route = ROUTES.find((r) => r.toLowerCase() === dose.route.trim().toLowerCase());
     if (route) dRoute = route;
     dAmt = dose.amount == null ? "" : String(dose.amount);
   }
+
+  // ---- where the dose is going, while a trip report of your own is live
+  const liveOwn = $derived(ownLive(recent));
+  /** Shown on a dose that's for the live report or for an entry of its own; not
+   *  on one going into a past entry, someone else's, or after it's logged. */
+  const canPlace = $derived(!!liveOwn && !receipt && !building && (!target || target.id === liveOwn.id));
+  async function placeInLive() {
+    if (!liveOwn) return;
+    const id = liveOwn.id;
+    const into = session?.id === id ? session : await getExperience(id).catch(() => null);
+    if (into) target = into;
+    else err = "Couldn't open the live trip report.";
+  }
+  /** Logging into the live report from before it began moves its start back. */
+  const beforeStart = $derived(!!target && !target.ended_at && !!dWhen && Date.parse(dWhen) < Date.parse(target.started_at) - 60_000);
 
   function pickSubstance(name: string) {
     dSub = name;
@@ -2504,6 +2530,8 @@
                  (Open trip report), and Now charts your own doses below. -->
             <ActiveArcs doses={arcDoses} moments={live.timeline} now={nowTick} compact />
           {/if}
+          <!-- The plan it was started from: each dose, ready to log as it's taken. -->
+          <PlanForEntry entry={live} heading="h2" onTake={(d) => takePlanned(live, d)} />
           {@render timeline({ ...live, doses: live.doses.slice(-4), timeline: live.timeline.slice(-3) })}
           {#if live.sitting}
             <!-- Sitting: the fewest taps that keep a record, so eyes go back to the
@@ -2653,6 +2681,7 @@
                    chart has its own heading and draws nothing once nothing's active. -->
               <ActiveArcs doses={arcDosesFor(e, activeDoses)} moments={e.timeline} now={nowTick} />
             {/if}
+            {#if !e.ended_at}<PlanForEntry entry={e} heading="h2" onTake={(d) => takePlanned(e, d)} />{/if}
             <h2 class="sec">Timeline</h2>
             {@render timeline(e)}
           {/if}
@@ -2665,7 +2694,7 @@
             <h2 class="sec">Setting</h2>
             <p class="prose">{e.setting}</p>
           {/if}
-          <PlanForEntry entry={e} heading="h2" />
+          {#if e.ended_at}<PlanForEntry entry={e} heading="h2" />{/if}
 
           <div class="sec-head">
             <h2 class="sec">{e.kind === "note" ? "Note" : "Write-up"}</h2>
@@ -3026,6 +3055,13 @@
             </p>
           {/if}
 
+          {#if canPlace && liveOwn}
+            <p class="label" id="d-goes">Goes in</p>
+            <div class="chips" role="group" aria-labelledby="d-goes">
+              <button class="chip" class:on={!!target} aria-pressed={!!target} onclick={placeInLive}>Live trip report{liveOwn.title && !hiding() ? `: ${liveOwn.title}` : ""}</button>
+              <button class="chip" class:on={!target} aria-pressed={!target} onclick={() => (target = null)}>Its own entry</button>
+            </div>
+          {/if}
           {#if qRecents.length}
             <div class="chips scroll" role="group" aria-label="Recent substances">
               {#each qRecents as s}
@@ -3069,6 +3105,9 @@
             {/each}
           </div>
           <DateTimeField id="d-when" bind:value={dWhen} variant="phone" />
+          {#if beforeStart}
+            <p class="hint">That's before the trip report started, so its start moves back to match.</p>
+          {/if}
           {#if sinceSame}
             <p class="since-same">{sinceSame}</p>
           {/if}

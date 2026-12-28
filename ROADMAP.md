@@ -428,8 +428,22 @@ learning is.
    pick). The live view opens with the first planned substance and its amount,
    unit and route filled into the dose form (the quick log on the computer,
    the dose sheet on the phone). It is **filled in, not logged**: a dose is
-   logged when it's taken, by the person. The rest of the plan's doses stay in
-   the plan. Ghost doses on the arcs are still only an idea.
+   logged when it's taken, by the person. Ghost doses on the arcs are still only
+   an idea.
+   - **The rest of the plan, in the live report** (owner's request, 2026-12-27;
+     **v0.45.1**): **Your plan** in the live report (`PlanLive.svelte`) lists
+     every planned dose. **I'm taking this now** fills in the dose form; still
+     never logged for the person. Which are done is worked out from what's
+     logged (`planProgress` in plan.ts), not stored, so Undo opens a step again.
+     Times count from the first planned dose as it was really taken. No
+     countdown, no alert, and nothing is called late or missed. The person's own
+     limits and dose notes show beside it.
+   - A report started first can be given a plan: **Use it with the live trip
+     report** on the plan. Plans whose report is live are under **Happening now**.
+   - Any dose logged while your own report is live says where it's going
+     (**Goes in**: the live report, or its own entry), starting on the report
+     unless it's from over an hour before it began or the report has been open
+     over a day (`livereport.ts`). Never into one you're sitting for.
 3. **Plan against what happened.** A factual note in the write-up ("planned one
    redose, took three"; "planned 2 g, took 2 g"). Worded as something to notice,
    never a score, in keeping with Stats' no-streaks rule. A pattern in Stats

@@ -2,7 +2,7 @@
 <script lang="ts">
   import { clock24, clockTime } from "$lib/clock";
   import { clockPref, setClock24 } from "$lib/clock.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import {
     listExperiences,
     listSubstances,
@@ -162,6 +162,7 @@
     HIT_NOTE,
     recentDoses,
   } from "$lib/quicklog";
+  import { belongsInLive, ownLive } from "$lib/livereport";
   import { aboutDose } from "$lib/aboutdose";
   import { searchEntries } from "$lib/journalsearch";
   import { getVersion } from "@tauri-apps/api/app";
@@ -315,6 +316,13 @@
   let qAsk = $state({ s: "", n: 0 });
   let qlInto = $state<number | null>(null);
   const qlRecents = $derived(recentSubstances(experiences));
+  /** Your own live trip report, and whether this dose is headed for it. It is
+   *  unless its time says otherwise (livereport.ts) or the person picks. */
+  const qlLive = $derived(ownLive(experiences));
+  let qlPicked = $state<"live" | "own" | null>(null);
+  const qlIntoLive = $derived(
+    qlInto == null && !!qlLive && (qlPicked ? qlPicked === "live" : belongsInLive(qlLive, qlWhen ? Date.parse(qlWhen) : NaN, minuteNow)),
+  );
 
   // dose form
   let dSubstance = $state("");
@@ -494,6 +502,7 @@
     showQuickLog = true;
     showNewExp = showNewNote = false;
     qlInto = null;
+    qlPicked = null;
     qlSub = d.substance_name;
     qlAmt = d.amount == null ? "" : String(d.amount);
     qlUnit = d.unit || qlUnit;
@@ -1134,7 +1143,7 @@
       unit: qlUnit,
       route: qlRoute,
       at,
-      intoId: qlInto,
+      intoId: qlInto ?? (qlIntoLive ? qlLive!.id : null),
       detail: qlDetail,
     });
     rememberDoseShape(qlSub, { unit: qlUnit, route: qlRoute });
@@ -1150,6 +1159,7 @@
     qlSaved = { id: res.id, title: res.title, at };
     qlAsk = { s: qlSubAs || qlSub.trim(), n: qlAsk.n + 1 };
     qlInto = null;
+    qlPicked = null;
     qlSub = qlAmt = "";
     qlDetail = {};
     qlWhen = nowLocalInput();
@@ -1537,12 +1547,25 @@
     tab = "journal";
     await openExperience(experienceId);
     startLiveSession();
+    fillFromPlan(dose);
+  }
+  function fillFromPlan(dose: PlannedDose | null) {
     qNote = "";
     qDetail = {};
     qSub = dose?.substance_name ?? "";
     qAmt = dose?.amount == null ? "" : String(dose.amount);
     if (dose?.unit) qUnit = dose.unit;
     if (dose?.route) qRoute = dose.route;
+  }
+  /** "I'm taking this now" on a planned dose: the live view's quick log with it
+   *  filled in, to check and log. */
+  async function takePlanned(dose: PlannedDose) {
+    if (!liveSession) startLiveSession();
+    fillFromPlan(dose);
+    await tick();
+    const btn = document.getElementById("live-log-dose");
+    btn?.scrollIntoView({ block: "center" });
+    btn?.focus();
   }
 
   // ---- live session ----
@@ -2639,7 +2662,7 @@
           {:else}
             {#if selected.intention}<p><strong>Intention:</strong> <span class="reflect">{selected.intention}</span></p>{/if}
             {#if selected.setting}<p><strong>Setting:</strong> <span class="reflect">{selected.setting}</span></p>{/if}
-            <PlanForEntry entry={selected} />
+            <PlanForEntry entry={selected} onTake={takePlanned} />
             {#if selected.notes}
               <p><strong>Write-up:</strong></p>
               <p class="reflect write-up">{selected.notes}</p>
@@ -2829,11 +2852,21 @@
                   belongs with the first, so they're checked against each other.
                   <button class="link" onclick={() => (qlInto = null)}>Separate entry instead</button>
                 </p>
-              {:else}
+              {:else if !qlIntoLive}
                 <p class="muted small">
                   A dose and roughly when — that's the whole entry. No trip report to end and
                   nothing to write up, though you can add all of that later.
                 </p>
+              {/if}
+
+              {#if qlLive && !qlInto}
+                <div class="quick-row goes-in" role="group" aria-label="Where it goes">
+                  <span class="muted small">Goes in</span>
+                  <div class="chips">
+                  <button class="chip" class:on={qlIntoLive} aria-pressed={qlIntoLive} onclick={() => (qlPicked = "live")}>Live trip report{qlLive.title && !hiding() ? `: ${qlLive.title}` : ""}</button>
+                  <button class="chip" class:on={!qlIntoLive} aria-pressed={!qlIntoLive} onclick={() => (qlPicked = "own")}>Its own entry</button>
+                  </div>
+                </div>
               {/if}
 
               {#if qlRecents.length}
@@ -4314,6 +4347,7 @@
 
       <div class="live-body">
         <section class="live-timeline">
+          <PlanForEntry entry={selected} onTake={takePlanned} />
           <h3>Doses</h3>
           {#if selected.doses.length}
             <ul class="live-doses">
@@ -4331,7 +4365,7 @@
             <input placeholder="Amount" inputmode="decimal" bind:value={qAmt} />
             <input placeholder="Unit" bind:value={qUnit} />
             <input placeholder="Route" bind:value={qRoute} />
-            <button class="primary" disabled={!qSub.trim()} onclick={logIntoSession}>Log dose</button>
+            <button id="live-log-dose" class="primary" disabled={!qSub.trim()} onclick={logIntoSession}>Log dose</button>
           </div>
           <DoseDetailFields substance={qSub} unit={qUnit} amount={qAmt} bind:detail={qDetail} />
           {#if lastLogged}
@@ -4825,4 +4859,5 @@
   .share-panel { margin-top: 0.8rem; padding: 0.9rem 1rem; border: 1px solid var(--divider, #444); border-radius: 12px; max-width: 640px; }
   .shared-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .shared-head h2 { margin: 0; }
+  .goes-in { flex-basis: 100%; }
 </style>

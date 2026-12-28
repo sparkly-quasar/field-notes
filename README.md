@@ -93,7 +93,8 @@ export need the installed app.
   ibuprofen also warn as a day's total nears the daily maximum. Named stacks such
   as the "Borax combo" are recognised and checked as the substances behind them.
 - **Plan** (desktop and phone; on the phone, a tab in Check): lay out an
-  experience before it happens, in a section of its own. Name it, set when it
+  experience before it happens, in a section of its own, then log each planned
+  dose from the live trip report as you take it. Name it, set when it
   starts, your intention and setting, who'll be there, and each substance with
   an amount, route and time from the start. Each substance shows the
   reference's dose ranges, timings and listed interactions as soon as you name

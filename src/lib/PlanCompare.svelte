@@ -8,30 +8,15 @@
   (PlanForEntry.svelte), on the desktop and the phone.
 -->
 <script lang="ts">
-  import { canonicalName, type Dose, type Plan } from "$lib/api";
+  import type { Dose, Plan } from "$lib/api";
   import { compare } from "$lib/plan";
   import { shown as nameShown } from "$lib/discreet.svelte";
+  import { sameSubstance } from "$lib/samesubstance.svelte";
 
   let { plan, doses, showIntention = true }: { plan: Pick<Plan, "starts_at" | "doses" | "limits" | "intention">; doses: Dose[]; showIntention?: boolean } = $props();
 
-  // Street names mean the substance ("acid" is LSD), so a plan written one way
-  // and a dose logged the other still line up.
-  let canon = $state<Record<string, string>>({});
-  $effect(() => {
-    const names = [...plan.doses.map((d) => d.substance_name), ...doses.map((d) => d.substance_name)];
-    for (const n of names) {
-      const k = n.trim().toLowerCase();
-      if (!k || k in canon) continue;
-      canon[k] = k;
-      canonicalName(n)
-        .then((c) => {
-          if (c) canon[k] = c.trim().toLowerCase();
-        })
-        .catch(() => {});
-    }
-  });
-  const key = (n: string) => canon[n.trim().toLowerCase()] ?? n.trim().toLowerCase();
-  const result = $derived(compare(plan, doses, (a, b) => key(a) === key(b)));
+  const same = sameSubstance(() => [...plan.doses, ...doses].map((d) => d.substance_name));
+  const result = $derived(compare(plan, doses, same));
 </script>
 
 <div class="cmp">

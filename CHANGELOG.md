@@ -11,6 +11,21 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.45.1
+
+- **Your plan comes with you.** Start a trip report from a plan and the live
+  report now shows **Your plan**: every dose, which ones you've logged, and an
+  **I'm taking this now** button on the rest. It fills in the dose for you to
+  check and log. Your notes and the limits you set are there too.
+- **Already started a trip report?** Open the plan and choose **Use it with the
+  live trip report**.
+- **Doses go where you want them.** While you have a live trip report, logging
+  a dose shows **Goes in**: the live trip report or its own entry. It starts on
+  the live report, so a dose logged from the journal on the computer no longer
+  ends up on its own.
+- **Find a plan that's under way.** Plans whose trip report is live are at the
+  top of Plan, under **Happening now**, with a button back to the report.
+
 ## v0.45.0
 
 - **Adding people and devices is simpler.** Settings has a new **People &
