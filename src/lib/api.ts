@@ -766,6 +766,10 @@ export interface UsageStats {
   sleep_checkin?: boolean;
   /** Every rated night, oldest first. */
   sleep?: { night: string; rating: number }[];
+  /** Times in the last 28 days two substances the interaction checker warns
+   *  about were active together, across entries (insights.rs). Missing from
+   *  older servers. */
+  overlaps?: { a: string; b: string; severity: string; message: string; at: string; experience_ids: number[] }[];
 }
 /** Read-only. `since` is an ISO time; omit for all time. */
 export const usageStats = (since: string | null) => invoke<UsageStats>("usage_stats", { since });

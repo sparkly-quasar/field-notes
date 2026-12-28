@@ -302,6 +302,49 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Shipped in v0.46.0: Insights at the top of Stats (owner's request, 2026-12-20)
+
+A plain-language card, "The last four weeks", above Trends in Stats' All view,
+on both pages (`Insights.svelte`, `$lib/insights.ts`, `insights.rs`).
+
+- **Numbers only, by design.** The owner asked for the kind of reading a person
+  gets from going over their journal with someone. Reading write-ups would
+  break the README's promise that writing is never scanned, and the local AI
+  went in v0.42.0, so the card reads doses, times and drug classes only.
+  Anything about what someone wrote stays with them.
+- **Always the last 28 days**, against the 28 before, whatever range Stats
+  shows (it reads the year's data the microdose row already loads). A day runs
+  from 4am. Fewer than 3 days with anything logged: "not enough to say much".
+- **Routine and as-needed doses count here**, unlike Trends: the everyday
+  picture is the point, and a sleeping pill most nights is part of it.
+- **What it says:**
+  - Days logged out of 28.
+  - Days with each drug class. A class has moved under Trends' drug-class rule
+    (bigger period at least 3, 1.5 times the other, `splitP` under 0.1).
+  - **Up by day, down by night:** days with a stimulant from 4am to 4pm and a
+    sedative, drink or opioid from 6pm to 4am, shown from 3 days. Caffeine,
+    coffee, tea and nicotine don't count as the stimulant.
+  - **Experiences and everything else:** days with a psychedelic, entactogen
+    or dissociative not marked routine or as needed, against days with only
+    other things.
+  - **Taken close enough to overlap** (`insights::overlaps`, on
+    `UsageStats.overlaps`): every pair of doses of two substances within 36
+    hours, wherever they were logged, through `db::timed_warnings`, the timed
+    check an entry uses. Danger and caution are kept, grouped by pair and
+    counted in days. An entry's own warnings never compared doses across
+    entries, so a G dose and a drink logged separately were never checked.
+    Hidden in discreet mode.
+  - **Worth knowing about:** substances with a `patterns.rs` note now, as
+    chips that open their page. Hidden in discreet mode.
+- **Descriptive, like the rest of Stats:** no scores, no good or bad colour, no
+  alert. Severity reads as the checker's own words ("Higher risk", "Use care").
+- **Found while building it (not fixed here):** the class backstop has no rule
+  for two plain depressants, and the bundled DoseWiki lists no interactions for
+  GHB, 1,4-butanediol or alcohol. So GHB or 1,4-BD with alcohol, or with a
+  Z-drug, gets no warning anywhere: when logging, in Check, or on this card.
+
+---
+
 ## Shipped in v0.41.0: journal search on the desktop (owner's request, 2026-12-14)
 
 - **Search above the journal list**, by title, write-up or substance. The phone

@@ -892,7 +892,7 @@ fn name_after_first_dose(conn: &Connection, experience_id: i64, substance: &str)
 
 /// Reference data and classes as this journal knows them: the cached DoseWiki
 /// reference, and the person's own catalogue ahead of the built-in classes.
-struct DbRef<'a>(&'a Connection);
+pub(crate) struct DbRef<'a>(pub(crate) &'a Connection);
 
 impl field_notes_core::check::Reference for DbRef<'_> {
     fn lookup(&self, name: &str) -> Option<PwInfo> {

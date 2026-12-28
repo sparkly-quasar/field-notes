@@ -74,6 +74,9 @@ pub struct UsageStats {
     pub sleep_checkin: bool,
     /// Every night they rated, oldest first (`db::sleep_nights`).
     pub sleep: Vec<db::SleepNight>,
+    /// Times in the last 28 days two substances the checker warns about were
+    /// active together, across entries (insights.rs), whatever the range.
+    pub overlaps: Vec<crate::insights::Overlap>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1018,6 +1021,7 @@ pub fn usage_stats(conn: &Connection, since: Option<&str>) -> rusqlite::Result<U
         bedtime,
         sleep_checkin,
         sleep,
+        overlaps: crate::insights::overlaps(conn, Utc::now())?,
     })
 }
 

@@ -11,6 +11,21 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.46.0
+
+- **The last four weeks, at a glance.** Stats now opens with a plain summary:
+  how many days you logged something, how many days each drug class came up and
+  which clearly changed, and days with a psychedelic, entactogen or
+  dissociative beside days with only other things. If it's happened on three
+  days or more, it also shows days with a stimulant by day and a sedative,
+  drink or opioid by night (coffee doesn't count).
+- **Combinations across separate entries.** The summary lists doses the
+  interaction checker warns about that were active together, even when you
+  logged them as separate entries. It knows only some combinations, so one
+  missing from the list isn't an all-clear.
+- **Only numbers are read.** It's worked out from doses, times and drug classes,
+  never from anything you write. Discreet mode hides the combinations.
+
 ## v0.45.1
 
 - **Your plan comes with you.** Start a trip report from a plan and the live

@@ -11,6 +11,7 @@
   import { hiding, shown as nameShown } from "$lib/discreet.svelte";
   import { usageStats, setBedtime, setSleepCheckin, setSubstanceKind, type UsageStats, type StatsDosePoint, type StatsSession, type StatsSubstance } from "$lib/api";
   import Trends from "$lib/Trends.svelte";
+  import Insights from "$lib/Insights.svelte";
   import StatsPick, { pickItem, type PickExp } from "$lib/StatsPick.svelte";
   import {
     RANGES, type RangeKey, sinceFor, ts, microdoseCounts, frequency, perDay, byHour, daysSince, median,
@@ -685,6 +686,14 @@
         <div class="tile"><span class="big">{data.substances.length}</span><span class="cap">{data.substances.length === 1 ? "substance" : "substances"}</span></div>
       </div>
       <p class="note pickhint">Pick a drug class or a substance to narrow everything below to it.</p>
+      <!-- The last four weeks, whatever the range: a year's data covers them. -->
+      <Insights
+        data={yearData ?? data}
+        {label}
+        onPick={(key) => { const c = choices.find((x) => x.sub.key === key); if (c) pickSubstance(c.id); }}
+        {onOpen}
+        {onCheck}
+      />
     {/if}
     {#if microWindows.some((w) => w.count)}{@render microRow()}{/if}
     {#if sub}

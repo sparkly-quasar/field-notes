@@ -9,6 +9,7 @@ mod crisis;
 pub mod db;
 mod devices;
 pub(crate) use field_notes_core::interactions;
+mod insights;
 mod keychain;
 mod kinds;
 mod patterns;

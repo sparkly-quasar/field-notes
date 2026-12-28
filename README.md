@@ -188,7 +188,14 @@ export need the installed app.
   review your history grouped by substance. Add one with its drug class and how
   long it lasts; log something Field Notes doesn't know and the receipt asks
   once.
-- **Stats** (desktop and phone): dose over time against the reference's dose
+- **Stats** (desktop and phone) opens on **the last four weeks** at a glance:
+  how many days you logged anything, the days each drug class came up and which
+  clearly changed, days with a stimulant by day and a sedative, drink or opioid
+  by night (coffee aside), days with a psychedelic-type experience against days
+  with only other things, any substances with a dependence note, and pairs the
+  interaction checker flags that were active together, even when you logged
+  them as separate entries. It's counted from doses, times and drug classes;
+  nothing you write is read. Below it: dose over time against the reference's dose
   ranges, spacing between experiences (median, most recent and shortest gap), how often, a calendar, and what you've taken
   together, plus **Trends**: what changed lately against the period before (how
   often, time between, amount per experience, redosing, which drug classes your
