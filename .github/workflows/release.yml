@@ -36,16 +36,19 @@ jobs:
             rust-targets: "wasm32-unknown-unknown"
             sidecar-target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
+    outputs:
+      # The same text on every platform, so it doesn't matter whose is kept.
+      notes: ${{ steps.notes.outputs.body }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Extract release notes for this tag
         # The single source of truth for "what changed" is CHANGELOG.md. We pull
         # out the section whose heading matches the tag and hand it to
-        # tauri-action as the release body — which is also what tauri-action
-        # writes into latest.json's `notes`, i.e. what the in-app updater shows.
+        # tauri-action as the release body. The updater-json job below also puts
+        # it in latest.json's `notes`, i.e. what the in-app updater shows.
         # Runs on every matrix platform (bash is available on all three runners)
-        # so each job produces an identical body and latest.json stays consistent.
+        # so each job produces an identical body.
         id: notes
         shell: bash
         run: |
@@ -176,6 +179,10 @@ jobs:
           # (see RELEASING.md).
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
+          # The updater-json job writes latest.json once, after every platform.
+          # Left to tauri-action, each platform rewrites the same file as it
+          # finishes, and two finishing together broke v0.47.0's first build.
+          includeUpdaterJson: false
           # The updater reads /releases/latest/download/latest.json, and GitHub's
           # "latest" excludes prereleases. So marking a v*-beta / v*-rc tag as a
           # prerelease is what keeps it out of everyone's auto-update — it must not
@@ -203,12 +210,35 @@ jobs:
             exit 1
           fi
 
+  updater-json:
+    # Writes latest.json, which the in-app updater reads, from what the platform
+    # jobs uploaded. Fails if any platform's installer or signature is missing.
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write latest.json and add it to the release
+        shell: bash
+        env:
+          NOTES: ${{ needs.release.outputs.notes }}
+        run: |
+          scripts/updater-json.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          # --clobber so re-running the job replaces the file.
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/latest.json" --clobber
+
   install-guide:
     # Appends the step-by-step install guide (.github/release-install.md) to the
-    # draft's body once every platform has uploaded. latest.json was already
-    # written by tauri-action from the CHANGELOG-only body, so the in-app update
-    # prompt never sees this; it lives only on the GitHub release page.
-    needs: release
+    # draft's body once every platform has uploaded. latest.json gets its notes
+    # straight from CHANGELOG.md, so the in-app update prompt never sees this;
+    # it lives only on the GitHub release page.
+    needs: updater-json
     runs-on: ubuntu-latest
     permissions:
       contents: write

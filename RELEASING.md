@@ -98,7 +98,10 @@ To get builds onto your own devices without offering them to everyone:
 ## 4. Check the GitHub release page
 
 This step is automatic now. When all three platform builds have uploaded, the
-workflow's `install-guide` job appends **`.github/release-install.md`** to the
+workflow's `updater-json` job writes `latest.json` from the uploaded installers
+and their signatures (`scripts/updater-json.sh`). It fails if any platform is
+missing, because that platform would never be offered the update. Then the
+`install-guide` job appends **`.github/release-install.md`** to the
 draft body, below the `CHANGELOG.md` section, with `@VERSION@` / `@TAG@` filled
 in. The guide has step-by-step install instructions per OS with direct
 download links, the SmartScreen and Gatekeeper workarounds, and a note on which
