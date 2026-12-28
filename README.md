@@ -341,8 +341,12 @@ trust whoever runs the server, set up like this:
 - **Use a long password,** and leave "keep my journal unlocked on this server"
   off unless the server has to unlock itself after a reboot: it puts your
   password in the owner's system keychain.
+- **Save your recovery code.** You get one when you set up your journal, or from
+  your phone's settings later. It's the only way to choose a new password if you
+  forget yours, and nobody can look it up for you. With no code, the owner can let
+  you start a new journal; the locked one is set aside, not deleted.
 - **Download a backup now and then** from your phone's settings. It stays locked
-  with your password, and nobody can reset a forgotten one.
+  with your password.
 - **Lock your phone's screen.** A paired phone holds a key to your journal.
 - **Agree as a group, up front,** on who runs the server, what they can and
   can't see, and what happens when someone leaves.

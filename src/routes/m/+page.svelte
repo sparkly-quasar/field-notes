@@ -48,6 +48,8 @@
     personUnlock,
     personSetPin,
     personPinUnlock,
+    personRecover,
+    personSetRecovery,
     personRemember,
     personLock,
     personLockAfter,
@@ -726,8 +728,14 @@
     unlocking = true;
     try {
       const created = !!me?.new_journal;
-      me = await personUnlock(pw1);
+      const st = await personUnlock(pw1);
       if (created) {
+        // Their way back if they forget it. If this fails, Today offers it again.
+        await personSetRecovery(pw1).then((r) => showCode(r.code)).catch(() => {});
+      }
+      me = st;
+      if (created) {
+        me = await dbStatus().catch(() => st);
         try {
           localStorage.setItem(CREATED_KEY, String(Date.now()));
         } catch {
@@ -743,6 +751,72 @@
       unlocking = false;
     }
   }
+
+  // A forgotten password (people.rs, rule 8). The code is shown once, over
+  // everything else, until they say they've saved it; it isn't kept on this device.
+  let newCode = $state<string | null>(null);
+  let codeCopied = $state(false);
+  let forgot = $state(false);
+  let codeIn = $state("");
+  function showCode(code: string | null) {
+    newCode = code;
+    codeCopied = false;
+  }
+  async function copyCode() {
+    if (!newCode) return;
+    try {
+      await navigator.clipboard.writeText(newCode);
+      codeCopied = true;
+    } catch {
+      err = "Couldn't copy. Write it down, or press and hold it to copy.";
+    }
+  }
+  function leaveForgot() {
+    forgot = false;
+    lockErr = null;
+    codeIn = pw1 = pw2 = "";
+  }
+  async function recover() {
+    lockErr = null;
+    if (pw1.length < 8) return void (lockErr = "Choose a new password of at least 8 characters.");
+    if (pw1 !== pw2) return void (lockErr = "Those two don't match. Type the same password twice.");
+    unlocking = true;
+    try {
+      const r = await personRecover(codeIn, pw1);
+      showCode(r.code);
+      me = r.status;
+      leaveForgot();
+      startJournal();
+    } catch (e) {
+      lockErr = e instanceof Error ? e.message : String(e);
+    } finally {
+      unlocking = false;
+    }
+  }
+
+  // Anyone without a code (every journal from before they existed) is offered one,
+  // while they still know their password. "Not now" is remembered on this device.
+  const CODE_LATER_KEY = "fieldnotes.recoveryLater";
+  let codeLater = $state(typeof localStorage !== "undefined" && !!localStorage.getItem(CODE_LATER_KEY));
+  function dismissCodeNudge() {
+    codeLater = true;
+    try {
+      localStorage.setItem(CODE_LATER_KEY, "1");
+    } catch {
+      // Shown again next time; harmless.
+    }
+  }
+  let codeAsk = $state(false);
+  let codePw = $state("");
+  const makeCode = () =>
+    run("code", async () => {
+      const r = await personSetRecovery(codePw);
+      codePw = "";
+      codeAsk = false;
+      me = r.status;
+      closeSheet();
+      showCode(r.code);
+    });
 
   // A week after choosing a password, one reminder that a backup is the only way
   // back if it's forgotten. Remembered per device: the one they chose it on.
@@ -798,6 +872,8 @@
     rememberPw = "";
     changingPw = false;
     pwChanged = false;
+    codeAsk = false;
+    codePw = "";
     pinAsk = false;
     pinNew = pinNew2 = pinPw = "";
     backedUp = false;
@@ -850,10 +926,18 @@
       pwChanged = false;
       if (pwNew.length < 8) throw new Error("Choose a new password of at least 8 characters.");
       if (pwNew !== pwNew2) throw new Error("The new password and the repeat don't match.");
+      const had = me?.recovery;
       me = await personChangePassword(pwCurrent, pwNew);
+      // The old code opened the old password, so it's gone: replace it.
+      const r = had ? await personSetRecovery(pwNew).catch(() => null) : null;
       pwCurrent = pwNew = pwNew2 = "";
       changingPw = false;
       pwChanged = true;
+      if (r) {
+        me = r.status;
+        closeSheet();
+        showCode(r.code);
+      }
     });
 
   let pinNew = $state("");
@@ -2268,7 +2352,7 @@
             <span class="live-dot" aria-hidden="true"></span>{hiding() ? "Live" : session.title || "Live trip report"}
           </button>
         {/if}
-        {#if !locked && (isOther || !inTauri())}
+        {#if !locked && !newCode && (isOther || !inTauri())}
           <button class="pill me" onclick={openMe} aria-label={isOther ? "Your journal and devices" : "Settings"}><Icon name="settings" size={18} /></button>
         {/if}
         <DiscreetToggle />
@@ -2325,7 +2409,23 @@
       </section>
     {/if}
 
-    {#if locked && me}
+    {#if newCode}
+      <!-- ================= A NEW RECOVERY CODE: shown once ================= -->
+      <section class="pane bare lock">
+        <h1>Save your recovery code</h1>
+        <p>If you forget your password, this code lets you choose a new one and keep your entries.</p>
+        <p class="recovery-code">{newCode}</p>
+        <button onclick={copyCode}>{codeCopied ? "Copied" : "Copy code"}</button>
+        <p>
+          Keep it in a password manager or on paper, not only on this phone. Anyone who has both this code and one of
+          your paired devices can open your journal, so don't share it, including with the person who runs the server.
+        </p>
+        <p class="banner caution small">It's shown only this once. The server doesn't keep it, so nobody can look it up for you. Any earlier code has stopped working.</p>
+        {#if err}<p class="err" role="alert">{err}</p>{/if}
+        <button class="primary" onclick={() => { showCode(null); err = null; }}>I've saved it</button>
+        <button class="help wide" onclick={openHelp}>Help</button>
+      </section>
+    {:else if locked && me}
       <!-- ================= LOCKED: another person's journal ================= -->
       <section class="pane bare lock">
         {#if me.new_journal}
@@ -2357,13 +2457,51 @@
           <p class="muted small">Not sure? Close this page and talk it over with them. Your journal isn't created until you choose a password.</p>
           <h2>Choose a password</h2>
         {:else}
-          <h1>Your journal is locked</h1>
+          <h1>{me.person_name ? `${me.person_name}'s journal is locked` : "Your journal is locked"}</h1>
           <p>
-            The server restarted, so it forgot your password.
-            {canPin && !usePassword ? "Type this device's PIN to open your journal again." : "Type it to open your journal again."}
+            Your entries are safe. Journals lock when the server restarts, which includes updates, and after a while
+            unused.
+            {#if !forgot}
+              {canPin && !usePassword ? "Type this device's PIN to open yours again." : "Type the password you chose when you set it up."}
+            {/if}
           </p>
+          {#if me.person_name}
+            <p class="muted small">
+              Not {me.person_name}? This device was connected with someone else's link. Ask the person who runs the
+              server for your own.
+            </p>
+          {/if}
         {/if}
-        {#if canPin && !usePassword}
+        {#if forgot && !me.new_journal}
+          <h2>Forgot your password?</h2>
+          <p>
+            First, look in this phone's or browser's saved passwords, and on any other device you use Field Notes on: a
+            PIN there still works.
+          </p>
+          {#if me.recovery}
+            <form onsubmit={(e) => { e.preventDefault(); recover(); }}>
+              <label for="rec-code">Your recovery code</label>
+              <input id="rec-code" bind:value={codeIn} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <label for="rec-pw">New password (at least 8 characters)</label>
+              <input id="rec-pw" type="password" bind:value={pw1} autocomplete="new-password" autocapitalize="off" spellcheck="false" />
+              <label for="rec-pw2">The new password again</label>
+              <input id="rec-pw2" type="password" bind:value={pw2} autocomplete="new-password" autocapitalize="off" spellcheck="false" />
+              {#if lockErr}<p class="err" role="alert">{lockErr}</p>{/if}
+              <button class="primary" type="submit" disabled={unlocking || !codeIn.trim() || !pw1}>{unlocking ? "Opening…" : "Set new password"}</button>
+            </form>
+          {:else}
+            <p>
+              This journal has no recovery code, so without its password nobody can open it, including the person who
+              runs the server.
+            </p>
+          {/if}
+          <p class="muted small">
+            {me.recovery ? "No code either? To" : "To"} start over, ask the person who runs the server to choose <strong>Forgot password</strong> beside your name, in Settings, People &amp;
+            devices on their computer. You'll choose a new password here and begin an empty journal. The locked one is set
+            aside, not deleted, in case you remember its password.
+          </p>
+          <button type="button" class="ghost small" onclick={leaveForgot}>Back</button>
+        {:else if canPin && !usePassword}
         <form onsubmit={(e) => { e.preventDefault(); unlockWithPin(); }}>
           <label for="lock-pin">Your PIN</label>
           <input id="lock-pin" type="password" bind:value={pinCode} inputmode="numeric" autocomplete="off" maxlength="12" />
@@ -2380,8 +2518,8 @@
             <label for="lock-pw2">The same password again</label>
             <input id="lock-pw2" type="password" bind:value={pw2} autocomplete="new-password" autocapitalize="off" spellcheck="false" />
             <p class="banner caution small">
-              Only you know this. If you forget it, your journal can't be recovered: nobody can reset it, including the
-              person who runs the server.
+              Only you know this, and nobody can reset it for you, including the person who runs the server. Next you'll
+              get a recovery code to save: it's the way back in if you forget your password.
             </p>
           {/if}
           {#if lockErr}<p class="err" role="alert">{lockErr}</p>{/if}
@@ -2389,6 +2527,9 @@
             {unlocking ? (me.new_journal ? "Creating…" : "Unlocking…") : me.new_journal ? "Create my journal" : "Unlock"}
           </button>
         </form>
+        {/if}
+        {#if !forgot && !me.new_journal}
+          <button type="button" class="ghost small" onclick={() => { leaveForgot(); forgot = true; }}>Forgot your password?</button>
         {/if}
         <button class="help wide" onclick={openHelp}>Help</button>
       </section>
@@ -2449,11 +2590,23 @@
       {/each}
       <SleepCheckin />
       <RefSuggest quiet={!!session} />
+      {#if isOther && me?.recovery === false && !codeLater}
+        <section class="pane" role="status">
+          <p>
+            <strong>Get a recovery code.</strong> It lets you choose a new password if you ever forget yours. Without one,
+            a forgotten password can't be undone.
+          </p>
+          <div class="pair">
+            <button class="primary" onclick={() => { openMe(); codeAsk = true; }}>Get a code</button>
+            <button onclick={dismissCodeNudge}>Not now</button>
+          </div>
+        </section>
+      {/if}
       {#if backupNudge}
         <section class="pane" role="status">
           <p>
-            <strong>It's been a week since you chose your password.</strong> If you ever forget it, a backup is the only
-            way back to your journal. It stays locked with your password.
+            <strong>It's been a week since you started your journal.</strong> A backup is the only way back if this server
+            is lost or you're removed from it. It stays locked with your password.
           </p>
           <div class="pair">
             <button class="primary" disabled={busy} onclick={downloadBackup}>{busyKey === "backup" ? "Preparing…" : "Download a backup"}</button>
@@ -2946,7 +3099,7 @@
     </div>
 
     <!-- ================= nav ================= -->
-    {#if !locked}
+    {#if !locked && !newCode}
     <nav aria-label="Sections">
       <button class:on={view === "today"} aria-current={view === "today" ? "page" : undefined} onclick={() => goTo("today")}><Icon name="today" />Today</button>
       <button class:on={view === "journal" && journalMode !== "stats"} aria-current={view === "journal" ? "page" : undefined} onclick={() => {
@@ -3530,7 +3683,7 @@
           <p>
             Download a copy to this device. It stays locked with your password and opens only with that. To open it,
             use Field Notes on a computer of your own: Settings, Backup &amp; restore, Restore from backup (this replaces
-            the journal on that computer). It's the only way back if you forget your password.
+            the journal on that computer). It's the way back if the server is lost, or you're removed from it.
           </p>
           <button disabled={busy} onclick={downloadBackup}>{busyKey === "backup" ? "Preparing…" : "Download a backup"}</button>
           {#if backedUp}<p class="muted small" role="status">Saved to your downloads.</p>{/if}
@@ -3546,8 +3699,8 @@
               <input id="pw-new2" type="password" bind:value={pwNew2} autocomplete="new-password" autocapitalize="off" spellcheck="false" />
               {#if err}<p class="err" role="alert">{err}</p>{/if}
               <p class="muted small">
-                Your other devices stay paired and keep working, but any PIN you've set turns off. Backups you've
-                already downloaded still open with the old password.
+                Your other devices stay paired and keep working, but any PIN you've set turns off, and if you have a
+                recovery code you'll get a new one. Backups you've already downloaded still open with the old password.
               </p>
               <span class="pair">
                 <button class="primary" type="submit" disabled={busy || !pwCurrent || !pwNew}>{busyKey === "changepw" ? "Changing…" : "Change password"}</button>
@@ -3557,6 +3710,32 @@
           {:else}
             {#if pwChanged}<p class="muted small" role="status">Password changed.</p>{/if}
             <button onclick={() => { changingPw = true; pwChanged = false; }}>Change password…</button>
+          {/if}
+
+          {#if me.recovery !== undefined}
+            <h3 class="sec">Recovery code</h3>
+            <p>
+              {#if me.recovery}
+                <strong>You have one.</strong> If you forget your password, choose "Forgot your password?" on the locked
+                screen and type it. Lost it? Get a new one, and the old one stops working.
+              {:else}
+                <strong>You don't have one.</strong> A code lets you choose a new password if you forget yours. Without it,
+                a forgotten password can't be undone.
+              {/if}
+            </p>
+            {#if codeAsk}
+              <form onsubmit={(e) => { e.preventDefault(); makeCode(); }}>
+                <label for="code-pw">Your password</label>
+                <input id="code-pw" type="password" bind:value={codePw} autocomplete="current-password" autocapitalize="off" spellcheck="false" />
+                {#if err}<p class="err" role="alert">{err}</p>{/if}
+                <span class="pair">
+                  <button class="primary" type="submit" disabled={busy || !codePw}>{busyKey === "code" ? "Making a code…" : "Show my code"}</button>
+                  <button type="button" onclick={() => { codeAsk = false; codePw = ""; }}>Cancel</button>
+                </span>
+              </form>
+            {:else}
+              <button onclick={() => (codeAsk = true)}>{me.recovery ? "Get a new code…" : "Get a code…"}</button>
+            {/if}
           {/if}
 
           <h3 class="sec">Unlock with a PIN on this device</h3>
@@ -3809,6 +3988,7 @@
   .pill.icon.on { color: var(--accent); border-color: var(--accent); }
   .lock h1 { margin-top: 0.6rem; }
   .lock a { color: var(--accent); }
+  .recovery-code { font-family: ui-monospace, monospace; font-size: 1.25rem; line-height: 1.6; letter-spacing: 0.04em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
   .lock .know { margin: 0.8rem 0; padding-left: 1.2rem; display: grid; gap: 0.6rem; line-height: 1.5; }
   .devices li { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .paired-new { margin: 0.6rem 0; }

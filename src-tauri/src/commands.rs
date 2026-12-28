@@ -1683,6 +1683,18 @@ pub fn person_remove(
     Ok(people.list())
 }
 
+/// Someone forgot their password and has no recovery code: set their locked journal
+/// aside so they can start a new one (people.rs, rule 8). `confirm` is their name,
+/// typed. Returns the folder the old journal is in now.
+#[tauri::command]
+pub fn person_start_over(people: State<'_, crate::people::People>, id: u32, confirm: String) -> Result<String, String> {
+    let name = people.name(id).ok_or("No such person.")?;
+    if !confirm.trim().eq_ignore_ascii_case(&name) {
+        return Err(format!("Type {name} to confirm."));
+    }
+    Ok(people.start_over(id)?.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub fn portal_devices(devices: State<'_, Devices>) -> Vec<DeviceInfo> {
     devices.list()

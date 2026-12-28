@@ -42,6 +42,15 @@
 //!    password goes in the keychain (any that were are forgotten at once), and
 //!    every journal locks when it isn't being used: "until a restart" isn't offered.
 //!
+//! 8. **A forgotten password has one way back, and only its person holds it.** A
+//!    person can have a recovery code: random, long, shown once on their device and
+//!    never written here. What the server keeps (`recovery.json` in their folder) is
+//!    the password sealed under that code, which opens nothing without it, and at
+//!    [`CODE_LEN`] random characters it can't be guessed offline. Making one needs
+//!    the password; using one means choosing a new password, and replaces the code.
+//!    With no code, the owner can let them start over ([`People::start_over`]):
+//!    that opens nothing, and sets the locked journal aside rather than deleting it.
+//!
 //! The limit, said plainly in the app too: while a journal is unlocked it is open in
 //! this program's memory, so someone with full control of the computer and the
 //! skill to inspect a running process could reach it. Rules 6 and 7 shorten that
@@ -71,6 +80,12 @@ pub const LOCK_CHOICES: &[u32] = &[60, 8 * 60, 24 * 60, 0];
 /// Unless they choose otherwise: long enough to outlast most sits without asking
 /// for the password again, short enough that a journal doesn't stay open for days.
 pub const DEFAULT_LOCK_MINS: u32 = 8 * 60;
+
+/// A recovery code's characters (rule 8): no I, L, O or U, so it survives being
+/// copied by hand. 32 of them, so each is 5 random bits.
+const CODE_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/// How many, shown in groups of four: 100 random bits.
+const CODE_LEN: usize = 20;
 
 /// One device's PIN (rule 5). `key` unseals the copy of the password that only that
 /// device holds; on its own it opens nothing.
@@ -112,6 +127,8 @@ pub struct PersonInfo {
     pub has_journal: bool,
     pub unlocked: bool,
     pub remembered: bool,
+    /// They have a recovery code, so they can get past a forgotten password alone.
+    pub recovery: bool,
 }
 
 /// `db_status` for another person's device.
@@ -127,6 +144,8 @@ pub struct PersonStatus {
     pub remembered: bool,
     /// The device asking has a PIN it can unlock with.
     pub pin: bool,
+    /// They have a recovery code (rule 8).
+    pub recovery: bool,
     /// Minutes unused before the journal locks itself; 0 is only on a restart.
     pub lock_after: u32,
     /// This server hosts a community (rule 7): no keeping the password, no
@@ -210,6 +229,7 @@ impl People {
             has_journal: self.journal_path(p.id).exists(),
             unlocked: self.dbs.lock().unwrap().get(&p.id).is_some_and(|d| d.is_unlocked()),
             remembered: p.remembered,
+            recovery: self.recovery_path(p.id).exists(),
         }
     }
 
@@ -312,6 +332,7 @@ impl People {
             person_name: p.name.clone(),
             remembered: p.remembered,
             pin: self.read_pins(id).contains_key(&device),
+            recovery: self.recovery_path(id).exists(),
             lock_after: self.lock_mins(p),
             community: self.is_community(),
         })
@@ -533,6 +554,8 @@ impl People {
         // Every device's sealed copy is of the old password now. Forget their PINs
         // so they ask for the password once and can set a PIN again.
         let _ = self.write_pins(id, &HashMap::new());
+        // So is what the recovery code opens. Their device asks for a new code.
+        let _ = remove_if_there(&self.recovery_path(id));
         // Keep a remembered password in step, or the next restart can't open it.
         // If the keychain won't take it, stop remembering rather than keep a stale one.
         let mut reg = self.reg.lock().unwrap();
@@ -562,10 +585,7 @@ impl People {
     fn write_pins(&self, id: u32, pins: &HashMap<u64, Pin>) -> Result<(), String> {
         let path = self.pins_path(id);
         if pins.is_empty() {
-            return match std::fs::remove_file(&path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-                _ => Ok(()),
-            };
+            return remove_if_there(&path);
         }
         let tmp = path.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_vec(pins).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -653,6 +673,133 @@ impl People {
         Ok(db)
     }
 
+    // ---- a forgotten password (rule 8) ----
+
+    fn recovery_path(&self, id: u32) -> PathBuf {
+        self.folder(id).join("recovery.json")
+    }
+
+    /// Make a recovery code, proving the password first. Returned once, for the
+    /// person to write down; it replaces any code they had.
+    pub fn set_recovery(&self, id: u32, device: u64, password: &str) -> Result<String, String> {
+        let db = self.db(id).ok_or("No such person.")?;
+        if let Some(w) = self.wait(device) {
+            return Err(format!("Too many wrong passwords. Try again in {} seconds.", w.as_secs().max(1)));
+        }
+        if !db.path.exists() || db::open(&db.path, Some(password)).is_err() {
+            self.failed(device);
+            return Err("That password didn't open your journal.".into());
+        }
+        self.tries.lock().unwrap().remove(&device);
+        let code = new_code()?;
+        let rec = Recovery { sealed: seal_with(&code_key(&code), password)? };
+        let path = self.recovery_path(id);
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec(&rec).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+        Ok(code)
+    }
+
+    /// Open this person's journal with their recovery code and give it a new
+    /// password. Wrong codes count towards the same wait as wrong passwords.
+    /// Returns the journal, and the code that replaces the one just used (`None` if
+    /// it couldn't be made: the new password works, and they can ask for a code later).
+    pub fn recover(&self, id: u32, device: u64, code: &str, new: &str) -> Result<(Arc<Db>, Option<String>), String> {
+        let db = self.db(id).ok_or("No such person.")?;
+        if let Some(w) = self.wait(device) {
+            return Err(format!("Too many wrong tries. Try again in {} seconds.", w.as_secs().max(1)));
+        }
+        if new.chars().count() < MIN_PASSWORD {
+            return Err(format!("Choose a new password of at least {MIN_PASSWORD} characters."));
+        }
+        let rec: Recovery = std::fs::read_to_string(self.recovery_path(id))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .ok_or("This journal has no recovery code.")?;
+        let opened = clean_code(code)
+            .and_then(|c| unseal(&code_key(&c), &rec.sealed))
+            .filter(|_| db.path.exists())
+            .and_then(|pw| db::open(&db.path, Some(&pw)).ok().map(|conn| (pw, conn)));
+        let Some((old, conn)) = opened else {
+            self.failed(device);
+            return Err("That recovery code didn't open your journal. Check it and try again.".into());
+        };
+        self.tries.lock().unwrap().remove(&device);
+        {
+            let mut guard = db.conn.lock().unwrap();
+            if guard.is_none() {
+                *guard = Some(conn);
+            }
+        }
+        // The "new" password may be the one they'd forgotten: then it's already right.
+        if new != old {
+            if let Err(e) = self.change_password(id, device, &old, new) {
+                self.lock(id); // As it was: still locked, and the code still works.
+                return Err(e);
+            }
+        }
+        self.touch(id);
+        Ok((db, self.set_recovery(id, device, new).ok()))
+    }
+
+    /// For someone with no password, PIN or code: put their locked journal aside and
+    /// let them choose a password for a new one, from the devices they already have.
+    /// The owner does this at the computer. It opens nothing and deletes nothing of
+    /// what they wrote: returns the folder the old journal is now in, where its
+    /// password still opens it. Refused while it's open, when they can still get
+    /// their entries out.
+    pub fn start_over(&self, id: u32) -> Result<PathBuf, String> {
+        let db = self.db(id).ok_or("No such person.")?;
+        // Held throughout, so nothing opens it halfway.
+        let guard = db.conn.lock().unwrap();
+        if guard.is_some() {
+            return Err("Their journal is open right now. Ask them to export anything they want to keep and lock it first.".into());
+        }
+        if !db.path.exists() {
+            return Err("They don't have a journal yet. Their phone will ask them to choose a password.".into());
+        }
+        let folder = self.folder(id);
+        let aside = (0..)
+            .map(|n| folder.join(format!("set-aside-{}{}", now(), if n == 0 { String::new() } else { format!("-{n}") })))
+            .find(|p| !p.exists())
+            .unwrap();
+        std::fs::create_dir(&aside).map_err(|e| format!("Couldn't set their journal aside: {e}"))?;
+        // The -wal and -shm files, if a crash left them, hold part of the journal and
+        // go with it, under the same names. The journal goes last: until it moves,
+        // this is still their journal, so on any failure put the others back.
+        let mut moved: Vec<&str> = Vec::new();
+        for name in ["journal.db-wal", "journal.db-shm", "journal.db"] {
+            if !folder.join(name).exists() {
+                continue;
+            }
+            if let Err(e) = std::fs::rename(folder.join(name), aside.join(name)) {
+                for m in moved {
+                    let _ = std::fs::rename(aside.join(m), folder.join(m));
+                }
+                let _ = std::fs::remove_dir(&aside);
+                return Err(format!("Couldn't set their journal aside: {e}"));
+            }
+            moved.push(name);
+        }
+        // Any recovery code still belongs to the old journal, so it stays with it.
+        let recovery = self.recovery_path(id);
+        if recovery.exists() {
+            std::fs::rename(&recovery, aside.join("recovery.json")).map_err(|e| e.to_string())?;
+        }
+        {
+            let _g = self.pins.lock().unwrap();
+            self.write_pins(id, &HashMap::new())?;
+        }
+        drop(guard);
+        let _ = keychain::forget_person(id);
+        let mut reg = self.reg.lock().unwrap();
+        if let Some(p) = reg.people.iter_mut().find(|p| p.id == id) {
+            p.remembered = false;
+        }
+        self.save(&reg)?;
+        Ok(aside)
+    }
+
     /// A copy of this person's journal, for them to keep: still encrypted with
     /// their password, so it's as private on their phone as it is here. It opens
     /// in Field Notes on any computer (Settings, Restore a backup) with that password.
@@ -731,26 +878,75 @@ fn keystream(key: &[u8], data: &mut [u8]) {
 
 /// Returns (the key, hex, for the server; the sealed password, base64, for the device).
 fn seal(password: &str) -> Result<(String, String), String> {
+    let key = crate::devices::new_token()?;
+    let sealed = seal_with(&key, password)?;
+    Ok((key, sealed))
+}
+
+/// Seal under a key (hex) that must never be used for anything else.
+fn seal_with(key_hex: &str, password: &str) -> Result<String, String> {
     use base64::Engine;
+    let key = unhex(key_hex).ok_or("Couldn't seal the password.")?;
     let pw = password.as_bytes();
-    let len = u16::try_from(pw.len()).map_err(|_| "That password is too long to use with a PIN.")?;
+    let len = u16::try_from(pw.len()).map_err(|_| "That password is too long to use with a PIN or a recovery code.")?;
     let mut buf = vec![0u8; (pw.len() + 2).div_ceil(256) * 256];
     getrandom::getrandom(&mut buf).map_err(|e| e.to_string())?;
     buf[..2].copy_from_slice(&len.to_le_bytes());
     buf[2..2 + pw.len()].copy_from_slice(pw);
-    let mut key = [0u8; 32];
-    getrandom::getrandom(&mut key).map_err(|e| e.to_string())?;
     keystream(&key, &mut buf);
-    let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
-    Ok((hex, base64::engine::general_purpose::STANDARD.encode(buf)))
+    Ok(base64::engine::general_purpose::STANDARD.encode(buf))
+}
+
+fn unhex(hex: &str) -> Option<Vec<u8>> {
+    (0..hex.len()).step_by(2).map(|i| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
+}
+
+/// What `recovery.json` holds (rule 8): the password, sealed under the code.
+#[derive(Serialize, Deserialize)]
+struct Recovery {
+    sealed: String,
+}
+
+/// A fresh code, as it's shown: `XXXX-XXXX-XXXX-XXXX-XXXX`.
+fn new_code() -> Result<String, String> {
+    let mut raw = [0u8; CODE_LEN];
+    getrandom::getrandom(&mut raw).map_err(|e| e.to_string())?;
+    let chars: Vec<char> = raw.iter().map(|b| CODE_ALPHABET[(b & 31) as usize] as char).collect();
+    Ok(chars.chunks(4).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("-"))
+}
+
+/// A code as typed, put back the way it was shown: any case, with or without the
+/// dashes, and the letters the alphabet leaves out read as the digits they look like.
+/// `None` if it can't be one.
+fn clean_code(typed: &str) -> Option<String> {
+    let chars: Vec<char> = typed
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .map(|c| match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            c => c,
+        })
+        .collect();
+    let good = chars.len() == CODE_LEN && chars.iter().all(|c| c.is_ascii() && CODE_ALPHABET.contains(&(*c as u8)));
+    good.then(|| chars.chunks(4).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("-"))
+}
+
+/// The key a code seals with. Every code is random and seals once.
+fn code_key(code: &str) -> String {
+    crate::owner_auth::stretch("fieldnotes-recovery", code)
+}
+
+fn remove_if_there(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
 }
 
 fn unseal(key_hex: &str, sealed: &str) -> Option<String> {
     use base64::Engine;
-    let key: Vec<u8> = (0..key_hex.len())
-        .step_by(2)
-        .map(|i| key_hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()))
-        .collect::<Option<_>>()?;
+    let key = unhex(key_hex)?;
     let mut buf = base64::engine::general_purpose::STANDARD.decode(sealed.trim()).ok()?;
     if buf.len() < 2 {
         return None;
@@ -1093,5 +1289,96 @@ mod tests {
         p.forget_pin(2, 1).unwrap();
         p.forget_pin(2, 1).unwrap();
         assert!(!p.status(2, 1).unwrap().pin && p.status(2, 2).unwrap().pin);
+    }
+
+    #[test]
+    fn a_recovery_code_sets_a_new_password_and_keeps_the_entries() {
+        let p = people("recover");
+        p.add("Sam").unwrap();
+        let db = p.unlock(2, 1, "correct horse battery").unwrap();
+        db.with(|c| c.execute("INSERT INTO substances (name) VALUES ('KEPTENTRY')", [])).unwrap();
+        assert!(p.set_recovery(2, 1, "wrong password").is_err(), "making one needs the password");
+        let code = p.set_recovery(2, 1, "correct horse battery").unwrap();
+        assert!(p.status(2, 1).unwrap().recovery && p.list()[0].recovery);
+        // What's on disk holds neither the code nor the password.
+        let disk = std::fs::read_to_string(p.recovery_path(2)).unwrap();
+        assert!(!disk.contains(&code) && !disk.contains("correct horse"));
+
+        // After a restart, from a device that has never unlocked it, typed carelessly.
+        let p = People::load(&p.dir);
+        assert!(p.recover(2, 9, &code, "short").err().unwrap().contains("at least"));
+        assert!(p.recover(2, 9, "0000-0000-0000-0000-0000", "a brand new password").is_err());
+        assert!(!p.db(2).unwrap().is_unlocked());
+        let typed = code.to_lowercase().replace('-', " ").replace('0', "o").replace('1', "l");
+        let (db, next) = p.recover(2, 9, &typed, "a brand new password").unwrap();
+        let kept = db.with(|c| c.query_row("SELECT count(*) FROM substances WHERE name = 'KEPTENTRY'", [], |r| r.get::<_, i64>(0)));
+        assert_eq!(kept.unwrap(), 1);
+
+        // The old password and the used code are done; the new ones work.
+        p.lock(2);
+        assert!(p.unlock(2, 1, "correct horse battery").is_err());
+        assert!(p.recover(2, 1, &code, "yet another password").is_err());
+        p.unlock(2, 1, "a brand new password").unwrap();
+        p.lock(2);
+        // Choosing the password they'd forgotten is fine too.
+        p.recover(2, 1, &next.unwrap(), "a brand new password").unwrap();
+    }
+
+    #[test]
+    fn wrong_recovery_codes_are_slowed_down_like_wrong_passwords() {
+        let p = people("recover-tries");
+        p.add("Sam").unwrap();
+        p.unlock(2, 1, "correct horse battery").unwrap();
+        let code = p.set_recovery(2, 1, "correct horse battery").unwrap();
+        p.lock(2);
+        for _ in 0..FREE_TRIES {
+            assert!(p.recover(2, 1, "not a code", "a brand new password").is_err());
+        }
+        assert!(p.recover(2, 1, &code, "a brand new password").err().unwrap().contains("Too many"));
+        assert!(p.unlock(2, 1, "correct horse battery").err().unwrap().contains("Too many"));
+    }
+
+    #[test]
+    fn changing_the_password_ends_the_old_recovery_code() {
+        let p = people("recover-change");
+        p.add("Sam").unwrap();
+        p.unlock(2, 1, "correct horse battery").unwrap();
+        let code = p.set_recovery(2, 1, "correct horse battery").unwrap();
+        p.change_password(2, 1, "correct horse battery", "a brand new password").unwrap();
+        assert!(!p.status(2, 1).unwrap().recovery);
+        p.lock(2);
+        assert!(p.recover(2, 1, &code, "yet another password").is_err());
+    }
+
+    #[test]
+    fn starting_over_sets_the_locked_journal_aside_whole() {
+        let p = people("start-over");
+        p.add("Sam").unwrap();
+        p.add("Kit").unwrap();
+        assert!(p.start_over(2).is_err(), "no journal yet");
+        assert!(p.start_over(OWNER).is_err(), "never the owner's");
+        p.unlock(2, 1, "correct horse battery").unwrap();
+        p.set_pin(2, 1, "correct horse battery", "4821").unwrap();
+        p.set_recovery(2, 1, "correct horse battery").unwrap();
+        p.unlock(3, 5, "kits own password").unwrap();
+        assert!(p.start_over(2).err().unwrap().contains("open right now"));
+        p.lock(2);
+        std::fs::write(p.folder(2).join("journal.db-wal"), b"").unwrap();
+
+        let aside = p.start_over(2).unwrap();
+        let st = p.status(2, 1).unwrap();
+        assert!(st.new_journal && !st.pin && !st.recovery);
+        assert!(aside.join("journal.db-wal").exists() && aside.join("recovery.json").exists());
+        // The old one still opens with its password, and only that.
+        assert!(db::open(&aside.join("journal.db"), Some("correct horse battery")).is_ok());
+        // A new one, with a new password; someone else's is untouched.
+        p.unlock(2, 1, "a brand new password").unwrap();
+        assert!(p.db(3).unwrap().is_unlocked());
+        // Twice in the same second keeps both.
+        p.lock(2);
+        assert_ne!(p.start_over(2).unwrap(), aside);
+        // Removing the person still deletes everything of theirs.
+        p.remove(2).unwrap();
+        assert!(!aside.exists());
     }
 }

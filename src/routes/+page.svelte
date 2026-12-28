@@ -83,6 +83,7 @@
     peopleList,
     personAdd,
     personRemove,
+    personStartOver,
     type PersonInfo,
     serverPrefs,
     setServerPrefs,
@@ -389,6 +390,10 @@
   const PRIVACY_URL = "https://github.com/sparkly-quasar/field-notes/blob/main/docs/PRIVACY.md";
   let removingPerson = $state<number | null>(null);
   let removeTyped = $state("");
+  let startingOver = $state<number | null>(null);
+  let startOverTyped = $state("");
+  /** Whose journal was just set aside, and where, until they're told or it's closed. */
+  let setAside = $state<{ id: number; path: string } | null>(null);
   // Serving for your other devices: start with the app, open at login, and the
   // opt-in keychain password so a reboot doesn't leave everything locked out.
   let sprefs = $state<ServerPrefs>({ serve_on_launch: false, served_https: null, builtin_tailnet: false, tailscale_app: false, phone_can_update: false, others_can_update: false, discreet_available: false, menu_bar: false, community_hosting: false });
@@ -1978,6 +1983,20 @@
     return p.remembered ? "journal kept unlocked on this server" : "journal unlocked";
   }
 
+  /** They forgot their password and have no code: people.rs, rule 8. */
+  async function startOver(p: PersonInfo) {
+    personErr = null;
+    try {
+      const path = await personStartOver(p.id, startOverTyped);
+      people = await peopleList();
+      setAside = { id: p.id, path };
+      startingOver = null;
+      startOverTyped = "";
+    } catch (e) {
+      personErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   async function removePerson(p: PersonInfo) {
     personErr = null;
     try {
@@ -3520,17 +3539,61 @@
               {#if foldCards && devicesOf(id).length}
                 <button class="link-btn" aria-expanded={cardOpen(id)} onclick={() => toggleCard(id)}>{cardOpen(id) ? "Hide devices" : "Show devices"}</button>
               {/if}
+              {#if p?.has_journal && !p.unlocked}
+                <button class="link-btn" aria-label="{p.name} forgot their password" onclick={() => { startingOver = startingOver === p.id ? null : p.id; startOverTyped = ""; removingPerson = null; }}>Forgot password</button>
+              {/if}
               {#if p}
-                <button class="link-btn" aria-label="Remove {p.name}" onclick={() => { removingPerson = removingPerson === p.id ? null : p.id; removeTyped = ""; }}>Remove</button>
+                <button class="link-btn" aria-label="Remove {p.name}" onclick={() => { startingOver = null; removingPerson = removingPerson === p.id ? null : p.id; removeTyped = ""; }}>Remove</button>
               {/if}
               <button class="ghost small-btn" aria-label={unfinished ? `Finish setup for ${p?.name}` : `Add a device for ${p?.name ?? "you"}`} onclick={() => addDeviceFlow(p)}>{unfinished ? "Finish setup" : "Add a device"}</button>
             </div>
           </div>
+          {#if p && setAside?.id === p.id}
+            <div class="person-remove" role="status">
+              <p class="small">
+                <strong>{p.name} can start a new journal.</strong> When they reload Field Notes on their phone, it asks them
+                to choose a password. Their old journal is still locked, in:
+              </p>
+              <p class="small" style="overflow-wrap: anywhere; user-select: text">{setAside.path}</p>
+              <p class="small">
+                If they remember its password, give them the files in that folder: <strong>journal.db</strong> opens in Field Notes on
+                their own computer with Restore from backup.
+              </p>
+              <button class="ghost small-btn" onclick={() => (setAside = null)}>Done</button>
+            </div>
+          {/if}
+          {#if p && startingOver === p.id && p.has_journal && !p.unlocked}
+            <div class="person-remove">
+              <form onsubmit={(e) => { e.preventDefault(); startOver(p); }}>
+                <p class="small">
+                  {#if p.recovery}
+                    <strong>{p.name} has a recovery code,</strong> so they may not need you: on their locked screen, "Forgot
+                    your password?" lets them choose a new password and keep everything.
+                  {:else}
+                    <strong>{p.name} has no recovery code,</strong> so if they can't find their password or a PIN on one of their
+                    devices, nobody can open this journal.
+                  {/if}
+                </p>
+                <p class="small">
+                  Starting over gives them an empty journal and a new password. The locked one is set aside on this
+                  computer, not deleted. Check with {p.name} first, in person or on a call, and make sure their locked
+                  screen says "{p.name}'s journal": if it names someone else, they opened that person's link and need
+                  their own.
+                </p>
+                <label class="small" for="over-{p.id}">Type <strong>{p.name}</strong> to confirm</label>
+                <span class="remote-form">
+                  <input id="over-{p.id}" bind:value={startOverTyped} autocomplete="off" />
+                  <button class="danger-btn" type="submit" disabled={startOverTyped.trim().toLowerCase() !== p.name.toLowerCase()}>Let {p.name} start over</button>
+                  <button class="ghost small-btn" type="button" onclick={() => (startingOver = null)}>Cancel</button>
+                </span>
+              </form>
+            </div>
+          {/if}
           {#if p && removingPerson === p.id}
             <div class="person-remove">
                       <form onsubmit={(e) => { e.preventDefault(); removePerson(p); }}>
                         <p class="small">
-                          <strong>This deletes {p.name}'s journal and un-pairs all their devices.</strong> It can't be undone,
+                          <strong>This deletes {p.name}'s journal, any set aside before it, and un-pairs all their devices.</strong> It can't be undone,
                           and because their journal is encrypted with their password, nobody can open it first to check
                           what's in it or keep a copy. If they want to keep any entries, they can export them one at a time from their own phone first.
                         </p>

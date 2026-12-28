@@ -510,6 +510,10 @@ pub const EXPOSED: &[&str] = &[
     // with the journal open, and unlock with it while it's locked.
     "person_set_pin",
     "person_pin_unlock",
+    // A recovery code for a forgotten password (people.rs, rule 8): make one with the
+    // password, and use one while it's locked to choose a new password.
+    "person_set_recovery",
+    "person_recover",
     "my_devices",
     "pair_own_device",
     "unpair_my_device",
@@ -580,6 +584,8 @@ pub const OTHERS_ONLY: &[&str] = &[
     "person_remember",
     "person_set_pin",
     "person_pin_unlock",
+    "person_set_recovery",
+    "person_recover",
     "person_change_password",
     "export_my_journal",
 ];
@@ -593,6 +599,7 @@ pub const LOCKED_OK: &[&str] = &[
     "person_lock",
     "person_unlock",
     "person_pin_unlock",
+    "person_recover",
     "check_combo",
     "interaction_classes",
     "list_combos",
@@ -817,6 +824,21 @@ pub fn dispatch_as<R: Runtime>(app: &AppHandle<R>, who: Caller, command: &str, a
                 }
             };
             ok(json!({ "status": people.status(who.person, who.device), "sealed": sealed }))
+        }
+        // The code is in this answer and nowhere else: the server doesn't keep it.
+        "person_set_recovery" => {
+            let people = app.state::<People>();
+            let password: String = arg(&args, "password")?;
+            let code = people.set_recovery(who.person, who.device, &password).map_err(DispatchError::Failed)?;
+            ok(json!({ "status": people.status(who.person, who.device), "code": code }))
+        }
+        "person_recover" => {
+            let people = app.state::<People>();
+            let code: String = arg(&args, "code")?;
+            let new: String = arg(&args, "new")?;
+            let (opened, next) = people.recover(who.person, who.device, &code, &new).map_err(DispatchError::Failed)?;
+            commands::refresh_dose_reference(app, &opened);
+            ok(json!({ "status": people.status(who.person, who.device), "code": next }))
         }
         "person_remember" => {
             let people = app.state::<People>();
@@ -1254,6 +1276,33 @@ mod tests {
         assert!(body.contains("\"pin\":false"), "{body}");
         *app.state::<People>().db(2).unwrap().conn.lock().unwrap() = None;
         assert_eq!(post(port, "person_pin_unlock", Some(&sam), json!({ "pin": "4821", "sealed": sealed })).0, 400);
+    }
+
+    /// A forgotten password, end to end: the code is made with the journal open,
+    /// works while it's locked, and is nobody's but Sam's.
+    #[test]
+    fn a_recovery_code_opens_a_locked_journal_with_a_new_password() {
+        let (app, port, owner, sam) = serving_two();
+        assert_eq!(post(port, "person_set_recovery", Some(&sam), json!({ "password": "x" })).0, 503, "no journal yet");
+        assert_eq!(post(port, "person_unlock", Some(&sam), json!({ "password": "correct horse battery" })).0, 200);
+        assert_eq!(post(port, "create_experience", Some(&sam), new_session("SAMSECRET night")).0, 200);
+        let (status, body) = post(port, "person_set_recovery", Some(&sam), json!({ "password": "correct horse battery" }));
+        assert_eq!(status, 200, "{body}");
+        let r: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(r["status"]["recovery"], true);
+        let use_it = json!({ "code": r["code"], "new": "a brand new password" });
+
+        app.state::<People>().lock(2);
+        assert_eq!(post(port, "person_recover", Some(&owner), use_it.clone()).0, 403);
+        let (status, body) = post(port, "person_recover", Some(&sam), use_it);
+        assert_eq!(status, 200, "{body}");
+        let r2: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(r2["status"]["unlocked"], true);
+        assert!(r2["code"].is_string() && r2["code"] != r["code"], "a used code is replaced");
+        let (_, body) = post(port, "list_experiences", Some(&sam), json!({}));
+        assert!(body.contains("SAMSECRET"), "{body}");
+        // Starting over is the owner's, at the computer: no phone can ask for it.
+        assert!(!EXPOSED.iter().any(|c| c.contains("start_over")));
     }
 
     /// The core promise, against the real request path: everything one person's

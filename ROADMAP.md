@@ -55,8 +55,8 @@ the server stores and syncs ciphertext and never sees the password.
   already runs the checks on the phone, which makes this less of a rewrite than
   it sounds.
 - **Open questions:** sync and conflict model across a person's devices; how a
-  laptop joins (it would hold the key too); recovery (still none without the
-  password, which has to be said plainly); what the operator's own journal does.
+  laptop joins (it would hold the key too); recovery (the code from v0.47.0, made
+  and used on the phone instead); what the operator's own journal does.
 - **Metadata stays visible** to the server even then (who, when, how much).
   Reduce what's stored, and say so in PRIVACY.md, rather than promise otherwise.
 
@@ -299,6 +299,28 @@ them, and leaders or facilitators have power over members.
   Tailscale account and sees only the one device.
 - A short **group agreement template** (in the repo, not the app) would help an
   operator set expectations before anyone joins.
+
+---
+
+## Shipped in v0.47.0: a forgotten password (owner's request, 2026-12-28)
+
+For people whose journal is on someone else's server (people.rs, rule 8).
+
+- **Recovery code:** 100 random bits, shown once. `recovery.json` holds the
+  password sealed under it, never the code. Using it needs a new password and
+  replaces the code; changing the password also replaces it. Wrong codes count
+  towards the same wait as wrong passwords.
+- **Offered** when a journal is created, on Today to anyone without one, and in
+  their settings.
+- **Start over,** by the owner at the computer only (`person_start_over`, not on
+  the portal): moves the locked journal to `people/<id>/set-aside-<time>/` and
+  leaves their devices paired. Refused while the journal is open. Not offered from
+  a phone, so someone holding a stray link can't displace a journal.
+- **The locked screen names the person,** because a pairing link opens its
+  person's journal on whatever device opens it, and the screen gave no clue.
+- **Not done:** pairing links are still reusable until un-paired, putting a
+  set-aside journal back from inside the app, and a recovery code for the owner's
+  own encrypted journal.
 
 ---
 

@@ -39,6 +39,7 @@ const NO_JOURNAL = [
   "db_status",
   "person_unlock",
   "person_pin_unlock",
+  "person_recover",
   "check_combo",
   "interaction_classes",
   "list_combos",
@@ -459,7 +460,7 @@ export async function phoneInvoke<T>(cmd: string, args: Record<string, unknown> 
     try {
       const v = await portalInvoke<T>(cmd, args);
       markOk();
-      if (cmd === "person_unlock" || cmd === "person_pin_unlock") {
+      if (cmd === "person_unlock" || cmd === "person_pin_unlock" || cmd === "person_recover") {
         journalLocked = false;
         void flush();
       }

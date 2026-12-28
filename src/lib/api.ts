@@ -801,6 +801,8 @@ export interface DbStatus {
   remembered?: boolean;
   /** This device has a PIN it can unlock with (people.rs, rule 5). */
   pin?: boolean;
+  /** They have a recovery code (people.rs, rule 8). Absent on older servers. */
+  recovery?: boolean;
   /** Minutes unused before the journal locks itself; 0 is only on a restart (rule 6). */
   lock_after?: number;
   /** The server hosts a community: it never keeps the password (rule 7). */
@@ -969,6 +971,8 @@ export interface PersonInfo {
   has_journal: boolean;
   unlocked: boolean;
   remembered: boolean;
+  /** They have a recovery code, so a forgotten password doesn't need the owner. */
+  recovery: boolean;
 }
 /** Desktop only. */
 export const peopleList = () => invoke<PersonInfo[]>("people_list");
@@ -977,6 +981,11 @@ export const personAdd = (name: string) => invoke<PersonInfo>("person_add", { na
 /** Desktop only. `confirm` must be their name, typed. Deletes their journal. */
 export const personRemove = (id: number, confirm: string) =>
   invoke<PersonInfo[]>("person_remove", { id, confirm });
+
+/** Desktop only. `confirm` must be their name, typed. Sets their locked journal
+ *  aside so they can start a new one, and returns the folder it's in. */
+export const personStartOver = (id: number, confirm: string) =>
+  invoke<string>("person_start_over", { id, confirm });
 
 // From another person's own device. None of these take a person: the server
 // knows whose device is asking.
@@ -996,6 +1005,13 @@ export const personSetPin = (pin: string | null, password: string | null = null)
   invoke<{ status: DbStatus; sealed: string | null }>("person_set_pin", { pin, password });
 /** Unlock your journal with this device's PIN and the sealed copy it kept. */
 export const personPinUnlock = (pin: string, sealed: string) => invoke<DbStatus>("person_pin_unlock", { pin, sealed });
+/** Make a recovery code (needs your password). Shown once: the server doesn't keep it. */
+export const personSetRecovery = (password: string) =>
+  invoke<{ status: DbStatus; code: string }>("person_set_recovery", { password });
+/** Open your locked journal with the code and choose a new password. `code` in the
+ *  answer replaces the one used, or is null if a new one couldn't be made. */
+export const personRecover = (code: string, newPassword: string) =>
+  invoke<{ status: DbStatus; code: string | null }>("person_recover", { code, new: newPassword });
 /** Close this person's journal on the server now (people.rs, rule 6). */
 export const personLock = () => invoke<DbStatus>("person_lock");
 /** How soon, in minutes unused, it closes by itself; 0 is only on a restart. */

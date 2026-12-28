@@ -378,6 +378,7 @@ pub fn run() {
             commands::people_list,
             commands::person_add,
             commands::person_remove,
+            commands::person_start_over,
             commands::server_prefs,
             commands::set_server_prefs,
             commands::keychain_status,

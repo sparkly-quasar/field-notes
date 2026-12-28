@@ -11,6 +11,27 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.47.0
+
+- **Forgot your password? There's a way back now.** If your journal is on
+  someone else's computer, you can have a **recovery code**. On the locked
+  screen, choose **Forgot your password?**, type the code, and pick a new
+  password. Your entries stay as they were.
+- **Get your code while you still know your password.** New journals show one
+  when they're set up. If you already have a journal, open it and choose **Get
+  a code**, on Today or in your settings. It's shown once, so save it in a
+  password manager or on paper. The server can't look it up, and the person who
+  runs it can't use what's stored there to open your journal.
+- **No code? Start over without losing the old journal.** The person who runs
+  the server can choose **Forgot password** beside your name in People &
+  devices. You keep your devices, choose a new password and begin an empty
+  journal. The locked one is set aside, not deleted, in case you remember its
+  password.
+- **The locked screen says whose journal it is,** so you can tell if you
+  opened someone else's link by mistake, and explains why journals lock.
+- **Updating locks everyone's journal,** as always. If you run a server, check
+  that people know their passwords before you install this.
+
 ## v0.46.0
 
 - **The last four weeks, at a glance.** Stats now opens with a plain summary:

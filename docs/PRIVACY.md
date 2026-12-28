@@ -30,12 +30,21 @@ impossible yet.
 - **A PIN on your phone isn't a key on the server.** The server holds half of
   what's needed and your phone holds the other half. A few wrong PINs and the
   server forgets its half, so only your password works again.
+- **A recovery code is yours alone.** If you have one, it lets you choose a new
+  password when you've forgotten yours. It's shown once and never stored on the
+  server. The server keeps a copy of your password locked with that code, which is
+  no use to the owner without it. The code is long and random, so it can't be
+  guessed. Whoever has both the code and one of your paired devices can open your
+  journal.
+- **Starting over opens nothing.** If you have no code, the owner can set your
+  locked journal aside so you can begin a new one. They can't read the old one,
+  and its password still opens it. It stays on their computer until they remove you.
 - **Your journal locks itself.** You can lock it from your phone at any time
   (Settings, under your name). It also locks once nothing has read or written it
   for a while: 8 hours unless you choose 1 hour, 24 hours or "only on a
   restart".
-- **Backups you download stay locked with your password.** Nobody can reset a
-  forgotten one, including the owner.
+- **Backups you download stay locked with the password you had then.** Nobody can
+  reset it, including the owner, and a recovery code doesn't open a backup.
 - **Tags between people stay out of storage.** A dose someone tags you in waits
   only in the program's memory, never on disk, so the owner can't look up who
   tagged whom with what. Who allows whom to tag them is saved, as pairs of ids.
@@ -52,7 +61,8 @@ The owner can turn on **Community mode** (Settings, People & devices). Use it fo
 home with. Then:
 
 - **Nobody's password is ever kept.** "Keep my journal unlocked on this server"
-  goes away, and any passwords already kept are forgotten at once.
+  goes away, and any passwords already kept are forgotten at once. If you have a
+  recovery code, the copy locked with it stays, because only your code opens it.
 - **Every journal locks when it isn't used.** "Only on a restart" isn't offered.
 
 You can see whether a server hosts a community on your phone, under your name:
@@ -79,7 +89,7 @@ keep the entries that would hurt you most out of a shared one for now.
   could reach it. Leave it off unless the server truly has to unlock itself after
   a reboot. Community servers don't offer it.
 - **Some things are visible without opening anything:** your name on the server,
-  how many devices you have, when your journal is locked or unlocked, when your
+  how many devices you have, whether you have a recovery code, when your journal is locked or unlocked, when your
   devices were last seen, and how big your journal file is. Over time, that can
   show roughly when you use it.
 - **Your phone keeps a little on itself:** entries logged while the server was
@@ -114,6 +124,7 @@ work. Until then, this page describes the real situation.
 - Use your own Tailscale account, and have the owner share just the Field Notes
   computer with you.
 - Choose a long password you don't use anywhere else.
+- Save your recovery code somewhere other than your phone.
 - Lock your journal when you're done, or pick a short auto-lock.
 - Agree as a group, up front, on who runs the server, what they can and can't
   see, and what happens when someone leaves. This page is a fair starting point
