@@ -302,6 +302,16 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Shipped in v0.47.1: ending a live report, leaving red mode (owner's request, 2026-12-29)
+
+- **End trip report** sits at the bottom of a live report wherever it's shown:
+  the phone's Today card and the report's own page, and the computer's live
+  screen. The phone opens the end sheet; the computer asks once.
+- **Turn off red** is on every page of the phone while the red screen is on.
+  Ending a report leaves red on, so the screen doesn't go bright in a dark room.
+
+---
+
 ## Shipped in v0.47.0: a forgotten password (owner's request, 2026-12-28)
 
 For people whose journal is on someone else's server (people.rs, rule 8).

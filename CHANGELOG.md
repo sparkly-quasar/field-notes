@@ -11,6 +11,16 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.47.1
+
+- **End trip report is at the bottom of every live trip report.** On the phone
+  it's a full-size button on the report's own page and on its card on Today. On
+  the computer it's at the bottom of the live screen, and asks once before
+  ending.
+- **A way out of the red screen.** While the dim (red) screen is on, every page
+  on the phone has **Turn off red** at the top. Before, the switch went away with the
+  live trip report, so ending one could leave you in red.
+
 ## v0.47.0
 
 - **Forgot your password? There's a way back now.** If your journal is on
