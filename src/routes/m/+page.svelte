@@ -2061,6 +2061,16 @@
 
 <!-- ================= snippets ================= -->
 
+{#snippet endRow(e: ExperienceDetail)}
+  <!-- The bottom of a live trip report, on its card and on its own page. Ending
+       opens a sheet first, so a stray tap here doesn't end anything. -->
+  <div class="end-row">
+    <button class="ghost small" onclick={toggleNight}>{night ? "Turn off red" : "Dim (red) screen"}</button>
+    {#if e.sitting}<button class="ghost small" onclick={() => (sheet = "sitterNote")}>Sitting tips</button>{/if}
+    <button class="end-btn" onclick={() => startEnd(e)}>End trip report</button>
+  </div>
+{/snippet}
+
 <!-- 0–10 as big taps, not a number typed with unsteady hands. Tap again to clear. -->
 {#snippet resumeNote(e: ExperienceDetail, inSheet = false)}
   <div class="resume-note" role="status">
@@ -2359,6 +2369,15 @@
         <button class="help" onclick={openHelp}>Help</button>
       </span>
     </header>
+
+    {#if night}
+      <!-- On every page, live report or not: the red outlasts the report it was
+           turned on for, so the way out can't live only on the report. -->
+      <div class="night-bar">
+        <span>Red screen is on</span>
+        <button class="small" onclick={() => setNight(false)}>Turn off red</button>
+      </div>
+    {/if}
 
     {#if net.offline || net.pending || net.failed.length}
       <!-- ================= without the computer ================= -->
@@ -2705,11 +2724,7 @@
           {/if}
           <button class="ghost small open-link" onclick={openLive}>Open trip report ›</button>
           <!-- Ending sits apart from logging and from Help, so it isn't hit by accident. -->
-          <div class="end-row">
-            <button class="ghost small" onclick={toggleNight}>{night ? "Normal screen" : "Dim (red) screen"}</button>
-            {#if live.sitting}<button class="ghost small" onclick={() => (sheet = "sitterNote")}>Sitting tips</button>{/if}
-            <button class="ghost small" onclick={() => startEnd(live)}>End trip report…</button>
-          </div>
+          {@render endRow(live)}
         </section>
         {#if live.sitting && myDoses.length}
           <!-- While sitting, Now is still about you: your coffee, not their mushrooms. -->
@@ -2866,6 +2881,7 @@
               {#if e.ended_at}<button class="ghost small inline" onclick={() => skipWriteup(e.id, true)}>Doesn't need one</button>{/if}
             </p>
           {/if}
+          {#if e.kind === "session" && !e.ended_at && !building}{@render endRow(e)}{/if}
         </article>
 
         <!-- Sticky, at the thumb: the things you do to an entry. -->
@@ -2874,7 +2890,7 @@
             <button class="primary log" onclick={() => startDose(e)}>+ Dose</button>
             <button class="moment log" onclick={() => startMoment(e)}>+ Moment</button>
             <!-- Ending a live trip isn't here, beside + Moment where a thumb lands:
-                 it's under ⋯ and on the live card. Finish is for a past session. -->
+                 it's at the bottom of the report, under ⋯ and on the live card. Finish is for a past session. -->
             {#if building}
               <button onclick={() => startEnd(e)}>Finish</button>
             {/if}
@@ -3352,7 +3368,7 @@
             {/each}
           </ol>
           <button class="night-btn" aria-pressed={night} onclick={toggleNight}>{night ? "Dim (red) screen is on" : "Turn on dim (red) screen"}</button>
-          <p class="hint">Red keeps your eyes used to the dark and the screen quiet in the room. Switch it back from the live card.</p>
+          <p class="hint">Red keeps your eyes used to the dark and the screen quiet in the room. Turn it off any time at the top of the screen.</p>
           <div class="sheet-actions">
             <button class="primary" onclick={closeSitterNote}>Got it</button>
           </div>
@@ -4127,6 +4143,8 @@
   .receipt-line .ghost { width: auto; margin: 0; flex: none; }
   .end-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 1.5rem; margin-top: 1.2rem; padding-top: 0.6rem; border-top: 1px solid var(--divider); }
   .end-row .ghost { width: auto; margin: 0; }
+  .end-row .end-btn { flex: 1 0 100%; margin: 0; }
+  .night-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.5rem 0.2rem; color: var(--text-2); font-size: var(--fs-sm); }
   .set-out { margin: 0 0 0.6rem; color: var(--text-2); }
   /* Writing sheets: the text box takes whatever room is left, so the heading and
      "You set out to" stay in view above it while typing. Before, the box kept its

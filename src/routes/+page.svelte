@@ -1580,8 +1580,27 @@
     lsNow = Date.now();
     lsTimer = setInterval(() => (lsNow = Date.now()), 1000);
   }
+  /** End trip report on the live screen asks once more: it's one click, mid-trip. */
+  let lsEndAsk = $state(false);
+  let lsEnding = $state(false);
+  let lsEndError = $state("");
+  async function endFromLive() {
+    if (lsEnding) return;
+    lsEnding = true;
+    lsEndError = "";
+    try {
+      await finishExperience();
+      endLiveSession();
+    } catch (e) {
+      lsEndError = `Couldn't end it: ${e}`;
+    } finally {
+      lsEnding = false;
+    }
+  }
   function endLiveSession() {
     liveSession = false;
+    lsEndAsk = false;
+    lsEndError = "";
     if (lsTimer) { clearInterval(lsTimer); lsTimer = null; }
   }
   function elapsedSince(iso: string): string {
@@ -4395,7 +4414,7 @@
           {/if}
         </div>
         <span class="live-bar-actions">
-          <button class="tb" aria-pressed={night} onclick={toggleNight}>{night ? "Normal colours" : "Dim (red)"}</button>
+          <button class="tb" aria-pressed={night} onclick={toggleNight}>{night ? "Turn off red" : "Dim (red)"}</button>
           {#if selected.sitting}<button class="tb" onclick={() => (showSitterNote = true)}>Sitting tips</button>{/if}
           <button class="help-btn" onclick={openHelp}>Get help now</button>
         </span>
@@ -4461,7 +4480,15 @@
       </div>
       <!-- Leaving sits at the bottom, away from Get help and logging. -->
       <div class="live-foot">
-        <button class="ghost" onclick={endLiveSession}>Leave live view</button>
+        {#if lsEndAsk}
+          <p>End this trip report now? You can still add to it and write it up after.</p>
+          <button class="primary" disabled={lsEnding} onclick={endFromLive}>{lsEnding ? "Ending…" : "Yes, end it"}</button>
+          <button class="ghost" disabled={lsEnding} onclick={() => { lsEndAsk = false; lsEndError = ""; }}>Keep going</button>
+          {#if lsEndError}<p role="alert">{lsEndError}</p>{/if}
+        {:else}
+          <button class="ghost" onclick={() => (lsEndAsk = true)}>End trip report</button>
+          <button class="ghost" onclick={endLiveSession}>Leave live view</button>
+        {/if}
       </div>
     </div>
   {/if}
