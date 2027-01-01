@@ -302,6 +302,16 @@ them, and leaders or facilitators have power over members.
 
 ---
 
+## Shipped in v0.48.0: doses not felt yet (owner's request, 2027-01-01)
+
+- A dose is on the arcs chart as soon as it's logged, dotted, and listed under
+  **Soon to be active** (`soonDoses` in arcs.ts). A redose is dotted on top of
+  the line for the doses already counting.
+- **It turns solid at the reference's fastest onset** (owner's decision), not at
+  the peak: the app shouldn't say "soon" about something that may already be felt.
+
+---
+
 ## Shipped in v0.47.1: ending a live report, leaving red mode (owner's request, 2026-12-29)
 
 - **End trip report** sits at the bottom of a live report wherever it's shown:

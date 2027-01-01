@@ -11,6 +11,19 @@ after publishing — see RELEASING.md).
 
 The heading must be exactly `## vX.Y.Z`, matching the tag. Newest on top.
 
+## v0.48.0
+
+- **A dose shows on the chart as soon as you log it.** It starts as a dotted
+  line, and turns solid once its effects may have begun.
+- **Soon to be active.** A new list under the chart has what you've logged but
+  likely don't feel yet, and when effects usually begin. From the earliest time
+  they could begin, a dose moves to **Likely still active**.
+- **Redoses are easier to see coming.** The first dose keeps its solid line, the
+  two together are dotted above it, and the list says which range they reach
+  combined.
+- **The combination check includes doses still coming up,** when you fill it in
+  from what's active.
+
 ## v0.47.1
 
 - **End trip report is at the bottom of every live trip report.** On the phone
