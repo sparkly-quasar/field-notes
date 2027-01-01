@@ -405,7 +405,7 @@ export { clockHour };
 const spanText = (r: Span, unit = "h") => `${+r[0].toFixed(2)}–${+r[1].toFixed(2)} ${unit}`;
 
 /** The amounts taken, as "110 + 40 mg". */
-export function amountsText(s: Series, upTo = Infinity, live = false): string {
+export function amountsText(s: Series, upTo = Infinity, live: Which = false): string {
   const t = dosesFor(s, upTo, live);
   const u = t[0]?.dose.unit ?? "";
   const total = t.reduce((a, d) => a + (d.dose.amount ?? 0), 0);
@@ -502,7 +502,7 @@ export function phaseOf(s: Series, now: number): Phase | null {
 }
 
 /** The tier the line reaches, in words for the row: "strong range combined". */
-export function tierText(s: Series, now: number, live = false): string {
+export function tierText(s: Series, now: number, live: Which = false): string {
   if (s.kind === "drinks") return "drinks scale";
   const t = dosesFor(s, now, live);
   if (!s.tiers || !s.roa) return t.some((d) => d.dose.unit.trim().toLowerCase() === "hit") ? "hits: no tier" : "no tier";
@@ -512,11 +512,12 @@ export function tierText(s: Series, now: number, live = false): string {
 }
 
 /** What the key's tooltip says about a line. */
-export function aboutLines(s: Series, now = Infinity, live = false): string[] {
+export function aboutLines(s: Series, now = Infinity, live: Which = false): string[] {
   const out: string[] = [];
   const doses = dosesFor(s, now, live);
   const list = doses.map((d) => `${d.dose.amount ?? "?"} ${d.dose.unit} at ${clock(d.at)}`).join(", ");
   out.push(doses.length > 1 ? `Logged ${list}. Each dose is a tick on the time axis, and they add into one line.` : `Logged ${list}.`);
+  if (live && soonDoses(s, now).length) out.push("The dotted line is a dose that's logged but likely not felt yet. It turns solid once effects may have begun.");
   if (s.kind === "drinks") {
     out.push("The height is standard drinks still being processed, on its own scale at the right. Drinks aren't compared with the reference's alcohol ranges, which mix UK units and drinks.");
     out.push(
@@ -570,10 +571,45 @@ export function feltEnd(s: Series, d: ArcDose): number {
   return d.at + UNKNOWN_ACTIVE_HOURS * HOUR;
 }
 
-/** Whether a substance is likely active now: a dose still inside its felt
- *  window, or, for drinks, some still being processed. */
+/** Doses taken after this aren't felt yet: `now`, less the fastest onset the
+ *  reference gives. The fastest, so nothing is called "soon" once it may have
+ *  begun. With no onset given, a dose counts from when it's taken. Drinks are
+ *  processed from the first sip, so a drink waits only when it's the first. */
+export function feltUpTo(s: Series, now: number): number {
+  const before = now - (s.stages.onset?.[0] ?? 0) * HOUR;
+  if (s.kind === "drinks" && drinksAt(s, now, before) > 0.05) return now;
+  return before;
+}
+
+/** The doses logged but likely not felt yet: just taken, or logged for later
+ *  (within the day the chart can reach). */
+export function soonDoses(s: Series, now: number): ArcDose[] {
+  const from = feltUpTo(s, now);
+  return s.doses.filter((d) => d.at > from && d.at <= now + 24 * HOUR);
+}
+
+/** What to say about the doses not felt yet, going by the first of them. Null
+ *  when there are none. */
+export function soonPhase(s: Series, now: number): Phase | null {
+  const soon = soonDoses(s, now);
+  const d = soon[0];
+  if (!d) return null;
+  const later = d.at > now;
+  const parts: string[] = [];
+  if (later) parts.push(`Logged for ${clock(d.at)}.`);
+  const on = s.stages.onset;
+  if (on) {
+    const from = clock(d.at + on[0] * HOUR);
+    const to = clock(d.at + on[1] * HOUR);
+    parts.push(`Effects usually begin ${from === to ? `around ${from}` : `${from}–${to}`}${soon.length > 1 ? `, going by the ${clock(d.at)} dose` : ""}.`);
+  }
+  return { label: later ? "Logged for later" : "Not felt yet", tone: "wait", detail: parts.join(" ") };
+}
+
+/** Whether a substance is likely active now: a dose that may have begun and is
+ *  still inside its felt window, or, for drinks, some still being processed. */
 export function isActive(s: Series, now: number): boolean {
-  const t = taken(s, now);
+  const t = taken(s, feltUpTo(s, now));
   if (!t.length) return false;
   if (s.kind === "drinks") return drinksAt(s, now, now) > 0.05;
   return t.some((d) => feltEnd(s, d) > now);
@@ -582,19 +618,23 @@ export function isActive(s: Series, now: number): boolean {
 /** The doses behind what's active now: those still inside their felt window,
  *  and for drinks, every drink since the last time none were being processed. */
 function liveDoses(s: Series, now: number): ArcDose[] {
-  const t = taken(s, now);
+  const t = taken(s, feltUpTo(s, now));
   if (s.kind !== "drinks") return t.filter((d) => feltEnd(s, d) > now);
   let clear = -Infinity;
   for (const [at, v] of drinksTrack(s, now, now)) if (v <= 0) clear = at;
   return t.filter((d) => d.at >= clear);
 }
 
-/** The doses to describe: those still counting now (`live`), or all taken by `now`. */
-function dosesFor(s: Series, now: number, live: boolean): ArcDose[] {
-  return live ? liveDoses(s, now) : taken(s, now);
+/** Which doses to describe: all taken by now (false), those active now (true),
+ *  those not felt yet ("soon"), or the last two together ("both"). */
+export type Which = boolean | "soon" | "both";
+function dosesFor(s: Series, now: number, which: Which): ArcDose[] {
+  if (which === "soon") return soonDoses(s, now);
+  if (which === "both") return [...(isActive(s, now) ? liveDoses(s, now) : []), ...soonDoses(s, now)];
+  return which ? liveDoses(s, now) : taken(s, now);
 }
 
-/** The window to draw for what's active now: from the earliest dose still
+/** The window to draw for what's active now or soon: from the earliest dose still
  *  counting (at most 12 hours back) to half an hour past the slowest end of
  *  felt effects, and at least an hour past now. */
 export function nowWindow(active: Series[], now: number): [number, number] {
@@ -602,9 +642,9 @@ export function nowWindow(active: Series[], now: number): [number, number] {
   let start = now;
   let end = now + HOUR;
   for (const s of active) {
-    const live = liveDoses(s, now);
+    const live = dosesFor(s, now, "both");
     for (const d of live) start = Math.min(start, d.at);
-    if (s.kind === "drinks") end = Math.max(end, (drinksClearAt(s, now) ?? now) + HOUR / 2);
+    if (s.kind === "drinks") end = Math.max(end, (drinksClearAt(s, live.at(-1)?.at ?? now) ?? now) + HOUR / 2);
     else for (const d of live) end = Math.max(end, feltEnd(s, d) + HOUR / 2);
   }
   return [Math.max(start - 15 * 60_000, now - 12 * HOUR), Math.min(end, now + 24 * HOUR)];

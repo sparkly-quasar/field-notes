@@ -25,9 +25,11 @@
     phaseOf,
     tierText,
     isActive,
+    soonDoses,
+    soonPhase,
     type Series,
   } from "$lib/arcs";
-  import { arcChart, namesFor, type Mark } from "$lib/arcchart";
+  import { arcChart, isShown, minuteFor, namesFor, type Mark } from "$lib/arcchart";
   import { shown as nameShown } from "$lib/discreet.svelte";
   import MyTimings from "$lib/MyTimings.svelte";
   import { holdSplash } from "$lib/splash";
@@ -90,10 +92,9 @@
   });
   $effect(() => releaseSplash);
 
-  // Redrawn once a minute, not on every second the live clock ticks. A finished
-  // trip report is drawn as of its last dose at the earliest, so every arc is whole.
-  const lastAt = $derived(Math.max(0, ...doses.map((d) => Date.parse(d.taken_at)).filter((t) => Number.isFinite(t))));
-  const minute = $derived(past ? Math.max(Math.floor(now / 60_000) * 60_000, lastAt) : Math.floor(now / 60_000) * 60_000);
+  // Redrawn once a minute, not on every second the live clock ticks, and at
+  // once when a dose is logged: `now` may not have ticked since.
+  const minute = $derived(minuteFor(doses, now, past, past ? now : Date.now()));
 
   const CHART_KEY = "fieldnotes.arcsChart";
   let chartOpen = $state(
@@ -114,10 +115,10 @@
     }
   }
   const series = $derived(buildSeries(doses, (n) => infos[n.trim().toLowerCase()]));
-  // Only what's active now: felt effects, not after-effects. A finished trip
+  // Only what's active now (felt effects, not after-effects) or soon. A finished trip
   // report shows everything it had. Colours follow the full list, so a line
   // keeps its colour as others drop out.
-  const drawn = $derived(past ? series : series.filter((s) => isActive(s, minute)));
+  const drawn = $derived(past ? series : series.filter((s) => isShown(s, minute)));
   const colorFor = (s: Series) => colorOf(series.indexOf(s));
 
   let width = $state(600);
@@ -182,8 +183,18 @@
 
   const rows = $derived(
     drawn
+      .filter((s) => isActive(s, minute))
       .map((s) => ({ s, color: colorFor(s), phase: phaseOf(s, minute) }))
       .filter((r) => r.phase),
+  );
+  // Logged but likely not felt yet. A redose is here while the dose before it is
+  // in the rows above.
+  const soon = $derived(
+    past
+      ? []
+      : drawn
+          .filter((s) => soonDoses(s, minute).length)
+          .map((s) => ({ s, color: colorFor(s), phase: soonPhase(s, minute)! })),
   );
   const shown = $derived(ready && drawn.length > 0);
   const drawChart = $derived(showChart && (past || !compact || chartOpen));
@@ -211,7 +222,7 @@
 </script>
 
 {#if shown}
-  <section class="arcs" aria-label={planned ? "Planned arcs" : past ? "Arcs" : "Likely still active"}>
+  <section class="arcs" aria-label={planned ? "Planned arcs" : past ? "Arcs" : rows.length ? "Likely still active" : "Soon to be active"}>
     {#if drawChart}
     <div class="chart" bind:clientWidth={width}>
       {#if picked.length && pickX != null}
@@ -311,13 +322,13 @@
             onmouseleave={() => { if (!open) focus = null; }}
           >
             <svg viewBox="0 0 30 14" aria-hidden="true">
-              {#if l.s.kind === "drinks"}<path d="M1 13 L6 8 L10 10 L15 4 L19 6 L29 13" class="line" />
+              {#if l.s.kind === "drinks"}<path d="M1 13 L6 8 L10 10 L15 4 L19 6 L29 13" class={l.line ? "line" : "preview"} />
               {:else if l.s.kind === "block"}<rect x="2" y="2" width="26" height="11" class="block" />
               {:else if l.s.kind === "marker"}<circle cx="5" cy="7" r="4" class="dot" /><path d="M11 7 H29" class="tail" />
-              {:else}<path d="M1 13 C7 13 8 3 15 3 S23 3 29 13" class="line" class:untiered={!l.s.tiers} />{/if}
+              {:else}<path d="M1 13 C7 13 8 3 15 3 S23 3 29 13" class={l.line ? "line" : "preview"} class:untiered={!!l.line && !l.s.tiers} />{/if}
             </svg>
             <span class="nm">{titleOf(l.s)}</span>
-            <span class="sub">{amountsText(l.s, minute, !past)}</span>
+            <span class="sub">{amountsText(l.s, minute, past ? false : "both")}</span>
             <span class="i" aria-hidden="true">i</span>
           </button>
         </li>
@@ -341,7 +352,7 @@
           <p>Each dot is a moment you added, at the time you added it, on the highest of its entry's lines then. Point at one to read it.</p>
         {:else if l}
           <strong>{titleOf(l.s)}{l.s.roa ? `, ${l.s.roa.name.toLowerCase()}` : ""}</strong>
-          {#each aboutLines(l.s, minute, !past) as line}<p>{line}</p>{/each}
+          {#each aboutLines(l.s, minute, past ? false : "both") as line}<p>{line}</p>{/each}
           {#if infoOf(l.s)?.mine}<p>{infoOf(l.s)?.dose_note}</p>{/if}
         {/if}
       </div>
@@ -355,7 +366,7 @@
     {/if}
     {/if}
 
-    {#if !past}
+    {#if !past && rows.length}
     <h4 class="rows-h">Likely still active</h4>
     <ul class="rows">
       {#each rows as r (r.s.key)}
@@ -370,12 +381,27 @@
       {/each}
     </ul>
     {/if}
+    {#if soon.length}
+    <h4 class="rows-h">Soon to be active</h4>
+    <ul class="rows">
+      {#each soon as r (r.s.key)}
+        <li>
+          <span class="swatch soon" style="border-color: {r.color}" aria-hidden="true"></span>
+          <div class="what">
+            <div><strong>{titleOf(r.s)}</strong> <span class="muted">{amountsText(r.s, minute, "soon")}</span> <span class="tier">{tierText(r.s, minute, "both")}</span></div>
+            {#if r.phase.detail}<div class="detail">{r.phase.detail}</div>{/if}
+          </div>
+          <span class="pill {r.phase.tone}">{r.phase.label}</span>
+        </li>
+      {/each}
+    </ul>
+    {/if}
     <div class="actions">
       {#if compact && showChart && !past}
         <button type="button" class="act" aria-expanded={chartOpen} onclick={toggleChart}>{chartOpen ? "Hide chart" : "Show chart"}</button>
       {/if}
-      {#if onCheck && rows.length}
-        <button type="button" class="act" onclick={() => onCheck([...new Set(rows.map((r) => r.s.name))])}>Check what's still active</button>
+      {#if onCheck && drawn.length}
+        <button type="button" class="act" onclick={() => onCheck([...new Set(drawn.map((s) => s.name))])}>{!soon.length ? "Check what's still active" : rows.length ? "Check what's active or coming up" : "Check what's coming up"}</button>
       {/if}
     </div>
     <p class="fine">
@@ -451,7 +477,7 @@
   .line.untiered { stroke-dasharray: 6 4; }
   .band { fill: currentColor; fill-opacity: 0.18; stroke: none; }
   .block { fill: currentColor; fill-opacity: 0.14; stroke: currentColor; stroke-dasharray: 3 4; }
-  .preview { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
+  .preview { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-dasharray: 0.5 5; stroke-linecap: round; stroke-linejoin: round; }
   .tail { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 2 5; stroke-linecap: round; }
   .dot { fill: currentColor; }
   .moment { fill: var(--a-bg); stroke: var(--a-ink); stroke-width: 1.5; }
@@ -486,6 +512,7 @@
   }
   .rows li:first-child { border-top: 0; }
   .swatch { width: 10px; height: 10px; border-radius: 50%; margin-top: 0.4rem; }
+  .swatch.soon { background: none; border: 2px dotted; box-sizing: border-box; }
   .what { min-width: 0; }
   .muted { color: var(--a-muted); font-variant-numeric: tabular-nums; }
   .tier { font-size: 0.78rem; color: var(--a-muted); border: 1px solid var(--a-line); border-radius: 6px; padding: 0 0.35rem; white-space: nowrap; }

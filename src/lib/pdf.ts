@@ -292,7 +292,7 @@ const CHART_PX = 600;
 /**
  * The arcs chart, as the screen draws it (arcchart.ts), with its key and the
  * screen's own fine print. Nothing at all when nothing would be drawn: a live
- * report with nothing active, or no doses.
+ * report with nothing active or coming up, or no doses.
  */
 function arcsSection(L: Layout, a: ArcsIn) {
   const { minute, series, drawn } = arcModel(a.doses, a.infos, a.now, a.past);
@@ -346,7 +346,7 @@ function arcsSection(L: Layout, a: ArcsIn) {
     }
     for (const l of c.lines) {
       const col = colour(l.s);
-      if (l.preview) ops += `${rgb(col, 0.3)} RG ${f2(1.5 * k)} w 0 J [${f2(4 * k)} ${f2(4 * k)}] 0 d ${pathOps(l.preview, at)}S\n`;
+      if (l.preview) ops += `${rgb(col)} RG ${f2(2.25 * k)} w 1 J [${f2(0.5 * k)} ${f2(5 * k)}] 0 d ${pathOps(l.preview, at)}S\n`;
       if (l.line) {
         const dash = !l.s.tiers && l.s.kind === "shape" ? `[${f2(6 * k)} ${f2(4 * k)}] 0 d` : "[] 0 d";
         ops += `${rgb(col)} RG ${f2(2.25 * k)} w 0 J ${dash} ${pathOps(l.line, at)}S\n`;
@@ -407,9 +407,9 @@ function arcsSection(L: Layout, a: ArcsIn) {
           ? `${rgb(colour(l.s), 0.14)} rg ${col} RG 0.8 w [2.5 3] 0 d ${f2(x + 1)} ${f2(y - 4)} 20 8 re B `
           : l.s.kind === "marker"
             ? `${col} rg ${circle(x + 4, y, 3.2)}f ${col} RG 1.6 w 1 J [1.6 4] 0 d ${f2(x + 10)} ${f2(y)} m ${f2(x + 22)} ${f2(y)} l S `
-            : `${col} RG 2 w ${!l.s.tiers && l.s.kind === "shape" ? "[4.5 3] 0 d " : ""}${f2(x)} ${f2(y - 4)} m ${f2(x + 5)} ${f2(y - 4)} ${f2(x + 6)} ${f2(y + 4)} ${f2(x + 11)} ${f2(y + 4)} c ${f2(x + 16)} ${f2(y + 4)} ${f2(x + 17)} ${f2(y - 4)} ${f2(x + 22)} ${f2(y - 4)} c S `,
+            : `${col} RG 2 w ${!l.line ? "1 J [0.5 4] 0 d " : !l.s.tiers && l.s.kind === "shape" ? "[4.5 3] 0 d " : ""}${f2(x)} ${f2(y - 4)} m ${f2(x + 5)} ${f2(y - 4)} ${f2(x + 6)} ${f2(y + 4)} ${f2(x + 11)} ${f2(y + 4)} c ${f2(x + 16)} ${f2(y + 4)} ${f2(x + 17)} ${f2(y - 4)} ${f2(x + 22)} ${f2(y - 4)} c S `,
       l.s.name,
-      amountsText(l.s, minute, !a.past),
+      amountsText(l.s, minute, a.past ? false : "both"),
     );
   }
   if (c.dots.length) {
@@ -501,7 +501,7 @@ export function experiencePdf(e: ExperienceDetail, parts: PdfParts = ALL_PARTS, 
       now: end ? Date.parse(end) : now.getTime(),
       past: !!end,
       moments: parts.moments ? e.timeline : [],
-      heading: end ? "Arcs" : "Likely still active",
+      heading: end ? "Arcs" : "Active or coming up",
     });
   }
 

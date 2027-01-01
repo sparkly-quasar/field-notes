@@ -2,7 +2,7 @@
 // `npm test`: the arcs chart's layout (arcchart.ts), shared by the screen and the PDFs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arcChart, arcModel, lookupAll, namesFor } from "./arcchart.ts";
+import { arcChart, arcModel, lookupAll, minuteFor, namesFor } from "./arcchart.ts";
 
 const range = (min, max) => ({ min, max });
 const LSD = {
@@ -48,4 +48,35 @@ test("a finished report's chart is drawn whole, with its moments on the line", (
   assert.ok(mystery.marker, "no timings: a marker, not left out");
   assert.equal(c.dots.length, 1);
   assert.ok(c.dots[0].y < c.base, "the moment sits on the line, above the baseline");
+});
+
+const chartAt = (doses, now) => {
+  const { minute, series, drawn } = arcModel(doses, { lsd: LSD }, now, false);
+  return arcChart({ series, drawn, minute, past: false, width: 600, moments: [], colorFor: () => "", titleOf: (s) => s.name });
+};
+
+test("a dose logged seconds ago is on the chart at once, dotted until it may be felt", () => {
+  const doses = [dose("LSD", 100, "µg", 0.01)]; // 36 seconds past the minute
+  const at = T0 + 0.01 * 3_600_000;
+  const fresh = chartAt(doses, at).lines;
+  assert.equal(fresh.length, 1);
+  assert.match(fresh[0].preview, /^M[\d.]+,[\d.]+L[MLZ\d.,-]+$/);
+  assert.equal(fresh[0].line, "");
+  const [felt] = chartAt(doses, at + 30 * 60_000).lines;
+  assert.equal(felt.preview, "");
+  assert.ok(felt.line);
+});
+
+test("a redose keeps the solid line and dots the combined one from where they part", () => {
+  const now = T0 + 3 * 3_600_000;
+  const c = chartAt([dose("LSD", 100, "µg", 0), dose("LSD", 50, "µg", 3)], now);
+  const [l] = c.lines;
+  assert.ok(l.line && l.preview);
+  assert.ok(Number(l.preview.slice(1).split(",")[0]) >= c.nowX - 2, "dotted only from now on");
+});
+
+test("the chart's time catches up with a dose the slow clock hasn't reached", () => {
+  const d = [dose("LSD", 100, "µg", 0)];
+  assert.equal(minuteFor(d, T0 - 50_000, false, T0 + 1000), T0);
+  assert.equal(minuteFor(d, T0 - 50_000, false, T0 - 1000), T0 - 60_000, "one logged for later doesn't move now");
 });

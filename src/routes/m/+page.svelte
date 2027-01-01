@@ -2840,7 +2840,7 @@
               <ActiveArcs doses={e.doses} moments={e.timeline} now={Date.parse(e.ended_at)} past />
             {:else if !e.ended_at && e.sitting && e.doses.length}
               <!-- A live report you're sitting for: theirs alone. -->
-              <h2 class="sec">Likely still active in them</h2>
+              <h2 class="sec">What's in them now</h2>
               <ActiveArcs doses={e.doses} moments={e.timeline} now={nowTick} />
             {:else if !e.ended_at && !building}
               <!-- Your own live report: the same chart as its card on Today (this

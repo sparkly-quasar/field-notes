@@ -17,9 +17,11 @@ import {
   combined,
   drinksClearAt,
   drinksTrack,
+  feltUpTo,
   heightFor,
   isActive,
   nowWindow,
+  soonDoses,
   windowOf,
   type Series,
 } from "./arcs.ts";
@@ -64,14 +66,27 @@ export async function lookupAll(doses: Dose[], lookup: (name: string) => Promise
   return out;
 }
 
+/** The time the chart is drawn as of. Whole minutes, so it isn't redrawn every
+ *  second, but never before a dose already taken: one logged just now shows at
+ *  once rather than at the next minute. `clock` is the actual time, for a `now`
+ *  that ticks slowly. A finished report is drawn as of its last dose at the
+ *  earliest, so every arc is whole. */
+export function minuteFor(doses: Dose[], now: number, past: boolean, clock = now): number {
+  const upTo = past ? Infinity : Math.max(now, clock);
+  const at = doses.map((d) => Date.parse(d.taken_at)).filter((t) => Number.isFinite(t) && t <= upTo);
+  return Math.max(Math.floor(now / 60_000) * 60_000, ...at);
+}
+
+/** What a live chart draws: what's active now, and what's logged but not felt yet. */
+export const isShown = (s: Series, now: number) => isActive(s, now) || soonDoses(s, now).length > 0;
+
 /** What the chart draws and as of when, as ActiveArcs works it out: a finished
- *  trip report (`past`) is drawn whole, as of its last dose at the earliest;
- *  a live one only what's active now. Colours follow `series`, the full list. */
+ *  trip report (`past`) is drawn whole; a live one only what's active now or
+ *  soon. Colours follow `series`, the full list. */
 export function arcModel(doses: Dose[], infos: Record<string, PwInfo | null | undefined>, now: number, past: boolean) {
-  const lastAt = Math.max(0, ...doses.map((d) => Date.parse(d.taken_at)).filter((t) => Number.isFinite(t)));
-  const minute = past ? Math.max(Math.floor(now / 60_000) * 60_000, lastAt) : Math.floor(now / 60_000) * 60_000;
+  const minute = minuteFor(doses, now, past);
   const series = buildSeries(doses, (n) => infos[n.trim().toLowerCase()]);
-  const drawn = past ? series : series.filter((s) => isActive(s, minute));
+  const drawn = past ? series : series.filter((s) => isShown(s, minute));
   return { minute, series, drawn };
 }
 
@@ -180,17 +195,28 @@ export function arcChart(o: ChartIn) {
   }
 
   const lines = drawn.map((s) => {
-    const lastNow = s.doses.filter((d) => d.at <= minute).at(-1);
+    // The solid line is the doses that may be felt by now. Any newer ones are
+    // added in `preview`, the dotted line, from where it leaves the solid one.
+    const upTo = past ? minute : feltUpTo(s, minute);
+    const lastNow = past || isActive(s, minute) ? s.doses.filter((d) => d.at <= upTo).at(-1) : undefined;
     // `path` is every point of the line as drawn (solid and dotted tail), so a
     // moment can be put on the line itself rather than on a second reckoning of it.
     const base = { s, color: colorFor(s), line: "", band: "", tail: "", preview: "", path: [] as [number, number][], marker: null as null | { x: number; y: number; to: number } };
     const tick = s.doses.map((d) => ({ x: x(d.at), future: d.at > minute }));
-    const hasFuture = s.doses.some((d) => d.at > minute);
+    const soon = past ? [] : soonDoses(s, minute);
+    const lastSoon = soon.at(-1);
+    const dotted = (list: [number, number][]) => {
+      const solid = base.path;
+      const i = list.findIndex(([, b], j) => !solid[j] || Math.abs(solid[j][1] - b) > 0.75);
+      if (i < 0) return;
+      base.preview = live(list.slice(Math.max(0, i - 1)));
+      // Moments sit on the dotted line when it's the only one.
+      if (!solid.length) base.path = list;
+    };
     if (s.kind === "drinks") {
-      if (hasFuture) base.preview = live(drinksTrack(s, t1, Infinity, step).map(([t, v]) => [x(t), y(heightFor(s, v))]));
       if (lastNow) {
-        const clear = drinksClearAt(s, minute);
-        const track: [number, number][] = drinksTrack(s, clear ? Math.min(t1, clear) : t1, minute, step).map(([t, v]) => [x(t), y(heightFor(s, v))]);
+        const clear = drinksClearAt(s, upTo);
+        const track: [number, number][] = drinksTrack(s, clear ? Math.min(t1, clear) : t1, upTo, step).map(([t, v]) => [x(t), y(heightFor(s, v))]);
         base.line = live(track);
         base.path = track;
         const after = s.stages.after;
@@ -204,16 +230,11 @@ export function arcChart(o: ChartIn) {
           }
         }
       }
+      if (lastSoon) dotted(drinksTrack(s, t1, lastSoon.at, step).map(([t, v]) => [x(t), y(heightFor(s, v))]));
     } else if (s.kind === "shape") {
       const start = s.doses[0].at;
       const slow = bounds(s.stages, 1);
       const mid = bounds(s.stages, 0.5);
-      if (hasFuture) {
-        const end = Math.min(t1, s.doses.at(-1)!.at + slow.off * 3_600_000);
-        const p: [number, number][] = [];
-        for (let t = start; t <= end; t += step) p.push([x(t), y(heightFor(s, combined(s, t, 0.5, Infinity)))]);
-        base.preview = live(soft(p, s, s.doses.map((d) => d.at)));
-      }
       if (lastNow) {
         const solidEnd = lastNow.at + mid.off * 3_600_000;
         const end = Math.min(t1, lastNow.at + slow.off * 3_600_000);
@@ -228,18 +249,18 @@ export function arcChart(o: ChartIn) {
         let solid = 0;
         for (let t = start; t <= lineEnd; t += step) {
           if (t <= end) {
-            const a = combined(s, t, 0, minute);
-            const b = combined(s, t, 1, minute);
+            const a = combined(s, t, 0, upTo);
+            const b = combined(s, t, 1, upTo);
             up.push([x(t), y(heightFor(s, Math.max(a, b)))]);
             dn.push([x(t), y(heightFor(s, Math.min(a, b)))]);
           }
-          const h = heightFor(s, combined(s, t, 0.5, minute));
+          const h = heightFor(s, combined(s, t, 0.5, upTo));
           middle.push([x(t), y(tailUntil ? Math.max(h, afterLift(t, peakEnd, solidEnd, tailUntil)) : h)]);
           if (t <= solidEnd) solid++;
         }
         // Softened whole, then cut, so the solid line ends where it would have
         // and the dotted tail picks up from its last point.
-        const taken = s.doses.filter((d) => d.at <= minute).map((d) => d.at);
+        const taken = s.doses.filter((d) => d.at <= upTo).map((d) => d.at);
         const softened = soft(middle, s, taken);
         const line = softened.slice(0, solid);
         up = soft(up, s, taken);
@@ -250,9 +271,23 @@ export function arcChart(o: ChartIn) {
         const rest = softened.slice(Math.max(0, solid - 1));
         if (tailUntil && rest.length > 1) base.tail = live(rest);
       }
-    } else if (s.kind === "block" && lastNow) {
+      if (lastSoon) {
+        const end = Math.min(t1, lastSoon.at + slow.off * 3_600_000);
+        const p: [number, number][] = [];
+        for (let t = start; t <= end; t += step) p.push([x(t), y(heightFor(s, combined(s, t, 0.5, lastSoon.at)))]);
+        dotted(soft(p, s, s.doses.filter((d) => d.at <= lastSoon.at).map((d) => d.at)));
+      }
+    } else if (s.kind === "block") {
       const on = s.stages.onset ? ((s.stages.onset[0] + s.stages.onset[1]) / 2) * 3_600_000 : 0;
-      const h = heightFor(s, amountAt(s, minute, minute));
+      if (lastSoon) {
+        const top = y(heightFor(s, amountAt(s, Math.max(minute, lastSoon.at), lastSoon.at)));
+        const from = x(lastSoon.at + on);
+        const to = x(lastSoon.at + s.stages.total![1] * 3_600_000);
+        base.preview = `M${from},${y(0)}L${from},${top}L${to},${top}L${to},${y(0)}`;
+        base.path = [[from, top], [to, top]];
+      }
+      if (!lastNow) return { ...base, ticks: tick };
+      const h = heightFor(s, amountAt(s, minute, upTo));
       const a = x(lastNow.at + on);
       const b = x(lastNow.at + s.stages.total![0] * 3_600_000);
       const c = x(lastNow.at + s.stages.total![1] * 3_600_000);
@@ -260,8 +295,9 @@ export function arcChart(o: ChartIn) {
       base.line = `M${a},${y(0)}L${a},${y(h)}L${b},${y(h)}`;
       // Flat across the block's top, out to the end of its band.
       base.path = [[a, y(h)], [c, y(h)]];
-    } else if (s.kind === "marker" && lastNow) {
-      base.marker = { x: x(lastNow.at), y: y(0.5), to: x(Math.max(minute, lastNow.at + 1_800_000)) };
+    } else if (s.kind === "marker" && (lastNow ?? lastSoon)) {
+      const at = (lastNow ?? lastSoon)!.at;
+      base.marker = { x: x(at), y: y(0.5), to: x(Math.max(minute, at + 1_800_000)) };
     }
     return { ...base, ticks: tick };
   });

@@ -335,3 +335,47 @@ test("a cactus dose is drawn by its mescaline estimate, on mescaline's ranges", 
   assert.equal(fresh.doses[0].amount, null);
   assert.equal(fresh.tiers, null);
 });
+
+// ---- logged, but not felt yet
+
+test("a dose just logged is soon to be active until its fastest onset", async () => {
+  const { isActive, soonDoses, soonPhase } = await import("./arcs.ts");
+  const [s] = buildSeries([dose("MDMA", 110, "mg", 0)], info);
+  assert.equal(isActive(s, T0), false);
+  assert.equal(soonDoses(s, T0).length, 1);
+  assert.equal(soonPhase(s, T0).label, "Not felt yet");
+  assert.match(soonPhase(s, T0).detail, /^Effects usually begin .+–.+\.$/);
+  // Fastest onset is 20 minutes: from there it may be felt, so it's active.
+  assert.equal(isActive(s, T0 + H / 3), true);
+  assert.equal(soonPhase(s, T0 + H / 3), null);
+});
+
+test("a redose waits on its own while the first dose stays active", async () => {
+  const { isActive, soonDoses, tierText } = await import("./arcs.ts");
+  const now = T0 + 2 * H;
+  const [s] = buildSeries([dose("MDMA", 110, "mg", 0), dose("MDMA", 40, "mg", 2)], info);
+  assert.equal(isActive(s, now), true);
+  assert.equal(amountsText(s, now, true), "110 mg");
+  assert.equal(amountsText(s, now, "soon"), "40 mg");
+  assert.equal(amountsText(s, now, "both"), "110 + 40 mg");
+  assert.equal(tierText(s, now, "both"), "strong range combined");
+  assert.equal(soonDoses(s, now).length, 1);
+});
+
+test("a dose logged for later says so, and no timings means active at once", async () => {
+  const { isActive, soonDoses, soonPhase } = await import("./arcs.ts");
+  const [later] = buildSeries([dose("MDMA", 110, "mg", 1)], info);
+  assert.equal(soonPhase(later, T0).label, "Logged for later");
+  const [marker] = buildSeries([dose("4-HO-McPT", 15, "mg", 0)], info);
+  assert.equal(isActive(marker, T0), true);
+  assert.equal(soonDoses(marker, T0).length, 0);
+});
+
+test("the first drink waits for its onset; one on top of others counts at once", async () => {
+  const { isActive, soonDoses } = await import("./arcs.ts");
+  const [s] = buildSeries([dose("Alcohol", 1, "drink", 0), dose("Alcohol", 1, "drink", 0.5)], info);
+  assert.equal(isActive(s, T0), false);
+  assert.equal(soonDoses(s, T0).filter((d) => d.at <= T0).length, 1);
+  assert.equal(isActive(s, T0 + 0.5 * H), true);
+  assert.equal(soonDoses(s, T0 + 0.5 * H).length, 0);
+});

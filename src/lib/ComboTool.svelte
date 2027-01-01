@@ -192,7 +192,7 @@
   {/if}
 
   {#if plotted.length}
-    <ActiveArcs doses={plotted} {now} {lookup} compact={false} />
+    <ActiveArcs doses={plotted} {now} {lookup} compact={false} past planned />
   {/if}
 
   {#if onCheck}
